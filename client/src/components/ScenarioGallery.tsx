@@ -59,6 +59,7 @@ const THEME_LABELS: Record<string, string> = {
 };
 
 const SCENARIO_TAG_OVERRIDE: Record<string, string> = {
+  ming_silk_reform: '历史制度推演 · 嘉靖四十年',
   palace_tea: '深宫权谋 · 凤仪宫三日',
   celebrity_scandal: '娱乐圈公关 · 热搜暗战',
   chibi_eve: '历史推演 · 建安十三年',
@@ -384,7 +385,7 @@ export const ScenarioGallery: React.FC<Props> = ({
               <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
                 <Flame size={17} color="#E8BE76" />
                 <h2 className="serif" style={{ margin: 0, fontSize: 18.5, fontWeight: 900, color: '#FAF3E3' }}>
-                  新手必玩 · 一秒入戏
+                  精选必玩 · 一秒入戏
                 </h2>
                 <span
                   className="pill"
@@ -395,10 +396,10 @@ export const ScenarioGallery: React.FC<Props> = ({
                     fontSize: 11,
                   }}
                 >
-                  6人快局 · 8幕定生死
+                  旗舰史实局 + 6人快节奏
                 </span>
               </div>
-              <span style={{ fontSize: 12, color: '#8F9BB0' }}>节奏紧凑、人物关系一眼看懂，推荐首局先试</span>
+              <span style={{ fontSize: 12, color: '#8F9BB0' }}>硬账本博弈与高能快局随心切换，推荐首局先试</span>
             </div>
 
             <div
@@ -409,13 +410,15 @@ export const ScenarioGallery: React.FC<Props> = ({
                 gap: 18,
               }}
             >
-              {quickStarters.map((sc) => {
+              {quickStarters.map((sc, idx) => {
                 const busy = loadingScenarioId === sc.id;
+                const isFlagshipWide = quickStarters.length === 3 && idx === 0;
+                const maxCastDisplay = isFlagshipWide ? 8 : 6;
                 const coverImg = SCENARIO_COVER_ART[sc.id];
                 const castList: CastPreviewLike[] =
                   sc.castPreview && sc.castPreview.length > 0
-                    ? sc.castPreview.slice(0, 6)
-                    : (SCENARIO_CAST_PREVIEW[sc.id] || []).slice(0, 6);
+                    ? sc.castPreview.slice(0, maxCastDisplay)
+                    : (SCENARIO_CAST_PREVIEW[sc.id] || []).slice(0, maxCastDisplay);
                 const roleOptions: PlayableRoleOption[] =
                   sc.playableRoles && sc.playableRoles.length > 0
                     ? sc.playableRoles
@@ -428,13 +431,20 @@ export const ScenarioGallery: React.FC<Props> = ({
                     className="scenario-card scenario-card--illustrated"
                     onClick={() => !busy && onStartScenario(sc.id)}
                     style={{
-                      borderColor: 'rgba(212, 163, 89, 0.28)',
-                      background: 'linear-gradient(165deg, rgba(25, 32, 46, 0.96), rgba(13, 18, 26, 0.98))',
-                      boxShadow: '0 14px 36px rgba(0, 0, 0, 0.42)',
+                      gridColumn: isFlagshipWide ? '1 / -1' : undefined,
+                      borderColor: isFlagshipWide
+                        ? 'rgba(200, 125, 85, 0.46)'
+                        : 'rgba(212, 163, 89, 0.28)',
+                      background: isFlagshipWide
+                        ? 'linear-gradient(155deg, rgba(34, 24, 24, 0.96), rgba(15, 19, 29, 0.98))'
+                        : 'linear-gradient(165deg, rgba(25, 32, 46, 0.96), rgba(13, 18, 26, 0.98))',
+                      boxShadow: isFlagshipWide
+                        ? '0 18px 46px rgba(0, 0, 0, 0.5), 0 0 28px rgba(184, 75, 57, 0.14)'
+                        : '0 14px 36px rgba(0, 0, 0, 0.42)',
                     }}
                   >
                     {/* Tall Atmospheric Cover Banner */}
-                    <div className="scenario-cover-wrap" style={{ height: 156 }}>
+                    <div className="scenario-cover-wrap" style={{ height: isFlagshipWide ? 174 : 156 }}>
                       {coverImg ? (
                         <img src={coverImg} alt={sc.title} className="scenario-cover-img" />
                       ) : (
@@ -506,7 +516,7 @@ export const ScenarioGallery: React.FC<Props> = ({
                             fontSize: 10.5,
                           }}
                         >
-                          {sc.npcCount}人局 · {sc.maxTicks || 8}幕快节奏
+                          {sc.durationLabel || `${sc.npcCount}人局 · ${sc.maxTicks || 8}幕快节奏`}
                         </span>
                       </div>
                     </div>
@@ -564,7 +574,7 @@ export const ScenarioGallery: React.FC<Props> = ({
                           <div
                             style={{
                               display: 'grid',
-                              gridTemplateColumns: `repeat(${Math.min(6, castList.length)}, minmax(0, 1fr))`,
+                              gridTemplateColumns: `repeat(${Math.min(maxCastDisplay, castList.length)}, minmax(0, 1fr))`,
                               gap: 6,
                               alignItems: 'start',
                             }}

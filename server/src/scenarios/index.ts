@@ -5,9 +5,11 @@ import { chibiEveScenario } from './chibiEve.js';
 import { echoValleyScenario } from './echoValley.js';
 import { frostRingScenario } from './frostRing.js';
 import { layoffEveScenario } from './layoffEve.js';
+import { mingSilkReformScenario } from './mingSilkReform.js';
 import { palaceTeaScenario } from './palaceTea.js';
 
 export const BUILTIN_SCENARIOS: ScenarioTemplate[] = [
+  mingSilkReformScenario,
   palaceTeaScenario,
   celebrityScandalScenario,
   chibiEveScenario,

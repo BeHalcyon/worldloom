@@ -235,6 +235,60 @@ export const ENDING_CATALOG: EndingDefinition[] = [
       '凌晨的公关作战室彻底熄灯，广场上只剩铺天盖地的玩梗与旧账合集。这一场塌房风暴，成了内娱吃瓜史上永不褪色的名场面。',
     unlockHint: '在《顶流塌房 48 小时》终局触发 恐慌 ≥ 64 或 信任 ≤ 34。',
   },
+
+  // ---- Ming Silk Reform Custom Historical Counterfactual Endings ------------
+  {
+    id: 'ending_ming_grain_for_silk',
+    scenarioId: 'ming_silk_reform',
+    title: '以粮换桑 · 东南暂安',
+    subtitle: 'GRAIN FOR SILK · COUNTERFACTUAL TRIUMPH',
+    rank: 'S',
+    badgeColor: '#4BA39B',
+    category: 'triumph',
+    verdict: '分水堤寸土未损，外省平价漕粮解了严州春荒；你以「先借粮、再分年契约改桑」破开硬账本死结，既守住东南民命，又保住了抗倭前线军饷！',
+    epilogue:
+      '嘉靖四十年春，新安江两岸麦浪青青、桑苗初成，历史上的「毁堤淹田」惨祸竟在你的落子间悄然消弭。胡宗宪得以安心筹措戚家军粮草破倭，海瑞留任淳安推行平赋轻徭，而布政使司里那叠强买民田的空白文契，终成一堆无人敢掀的废纸。',
+    unlockHint: '在《改稻为桑》中保住分水堤、补足浙西余粮并走通「以粮换桑」反事实路线。',
+  },
+  {
+    id: 'ending_ming_thunder_memorial',
+    scenarioId: 'ming_silk_reform',
+    title: '密疏直奏 · 严党震动',
+    subtitle: 'THUNDER OVER WEST PARK',
+    rank: 'S',
+    badgeColor: '#D4A359',
+    category: 'truth',
+    verdict: '毁堤手谕与沈家二十年分润真账借清流密道直抵西苑与裕王府！郑泌昌、何茂才当场失势，杨金水急忙切割避祸，大明朝堂倒严风云提前掀起！',
+    epilogue:
+      '司礼监奉旨南下严查浙江亏空，海瑞以正七品知县之身硬生生撬动了盘踞二十年的严党藩臬铁壁。虽因朝堂震荡令东南军饷一时吃紧，但经此一役，江南再无人敢借「改稻为桑」肆意吞并民产，青史记下了嘉靖四十年这声震动西苑的惊雷。',
+    unlockHint: '在《改稻为桑》中查获沈家真账或毁堤铁证，并发出直奏密疏撬动严党贪腐大局。',
+  },
+  {
+    id: 'ending_ming_scapegoat_peace',
+    scenarioId: 'ming_silk_reform',
+    title: '替罪切割 · 苦撑残局',
+    subtitle: 'THE IMPERIAL SCAPEGOAT',
+    rank: 'A',
+    badgeColor: '#8B9EB7',
+    category: 'order',
+    verdict: '五十万匹丝绸与朝廷体面在刀尖上勉强保住，代价却是沈一石与基层官吏被推出来抄家顶罪——杭州衙门恢复了死寂的体面，而真正的病灶深埋地下。',
+    epilogue:
+      '织造局机杼再度响起，运河上的皇商旗号却换了新姓。胡宗宪望着案头批准拨付的半数军饷长叹一声：上面要体面，下面要活命，这一回总算糊住了窟窿，可嘉靖朝的财政黑洞，迟早还要吞掉更多人。',
+    unlockHint: '在《改稻为桑》中选择弃商顶罪或折中维稳，保住丝绸秩序却未根治兼并弊政。',
+  },
+  {
+    id: 'ending_ming_flood_mutiny',
+    scenarioId: 'ming_silk_reform',
+    title: '堤毁民变 · 东南危殆',
+    subtitle: 'DELUGE AND REBELLION',
+    rank: 'CHAOS',
+    badgeColor: '#E05A47',
+    category: 'chaos',
+    verdict: '分水堤崩决或欺上报喜彻底点燃严州怒火！淳安建德断炊成灾、乡勇聚众抗官，沿海抗倭军饷断绝，西苑震怒派钦差南下血洗浙江官场！',
+    epilogue:
+      '暴雨冲垮了新安江大堤，也冲垮了大明东南最后一层体面。齐大柱带着失地乡亲退入深山，海瑞弃官上疏血泪控诉，而严党与织造局互相推诿撕咬之际，沿海倭寇的战船已趁乱逼近台州外海。',
+    unlockHint: '在《改稻为桑》中放任毁堤淹田或强行欺上压民，导致余粮枯竭、民变爆发。',
+  },
 ];
 
 // ============================================================================
@@ -259,6 +313,33 @@ interface MissionSpec {
 }
 
 const SCENARIO_MISSIONS: Record<string, MissionSpec[]> = {
+  ming_silk_reform: [
+    {
+      id: 'mis_ming_grain_for_silk',
+      scenarioId: 'ming_silk_reform',
+      title: '以粮换桑 · 护东南不乱',
+      roleName: '东南柱石',
+      description: '截断毁堤淹田阴谋，借邻省平价粮稳住浙西民心与秩序，同时守住抗倭与丝绸底线。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '官民信任 ≥ 54', metric: 'trust', comparator: '>=', targetValue: 54 },
+        { id: 'c2', label: '民变恐慌 ≤ 44', metric: 'panic', comparator: '<=', targetValue: 44 },
+        { id: 'c3', label: '关键拍板 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+    {
+      id: 'mis_ming_clean_law',
+      scenarioId: 'ming_silk_reform',
+      title: '铁证上疏 · 撼动严党',
+      roleName: '铁骨清流',
+      description: '查获分水堤手谕、沈家分润暗账或严府私札等铁证，以实证戳穿浙江官场黑幕。',
+      accentColor: '#D4A359',
+      conditions: [
+        { id: 'c1', label: '掌握铁证线索 ≥ 2', metric: 'clues', comparator: '>=', targetValue: 2 },
+        { id: 'c2', label: '关键拍板 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+  ],
   layoff_eve: [
     {
       id: 'mis_layoff_soft_landing',
@@ -691,8 +772,35 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
 
   let chosen: EndingDefinition;
 
-  // Scenario-specific custom endings for quick-starter dramas (respecting decisive narrativeFlags!)
-  if (world.scenarioId === 'palace_tea') {
+  // Scenario-specific custom endings for quick-starter & flagship historical dramas (respecting decisive narrativeFlags & ledger!)
+  if (world.scenarioId === 'ming_silk_reform') {
+    const grainDays = world.scenarioLedger?.find((l) => l.id === 'grain_days')?.value ?? 20;
+    const reformWon = flags.has('ming_counterfactual_reform') || resolvedChoiceIds.has('ch_ming3_grain_for_silk_memorial');
+    const exposedYan = flags.has('ming_expose_yan_faction') || resolvedChoiceIds.has('ch_ming3_expose_yan_memorial');
+    const coverupBackfired =
+      flags.has('ming_coverup_backfire') || resolvedChoiceIds.has('ch_ming3_fake_prosperity');
+    const dikeBreached = flags.has('dike_breached');
+    const dikeSaved = flags.has('dike_saved');
+    const shenScapegoated = flags.has('shen_scapegoated');
+
+    if (coverupBackfired && !(v.trust >= 66 && v.panic <= 36)) {
+      chosen = pickById('ending_ming_flood_mutiny');
+    } else if (reformWon && !dikeBreached && v.panic < 72 && v.trust >= 42) {
+      chosen = pickById('ending_ming_grain_for_silk');
+    } else if (exposedYan && v.panic < 78) {
+      chosen = pickById('ending_ming_thunder_memorial');
+    } else if ((dikeBreached && grainDays <= 14) || v.panic >= 68 || v.trust <= 30 || v.order <= 30) {
+      chosen = pickById('ending_ming_flood_mutiny');
+    } else if (dikeSaved && grainDays >= 24 && v.trust >= 54 && v.panic <= 48) {
+      chosen = pickById('ending_ming_grain_for_silk');
+    } else if ((flags.has('shen_ledger_opened') || clues.length >= 2) && v.trust >= 48) {
+      chosen = pickById('ending_ming_thunder_memorial');
+    } else if (shenScapegoated || v.order >= 46) {
+      chosen = pickById('ending_ming_scapegoat_peace');
+    } else {
+      chosen = pickById('ending_ming_flood_mutiny');
+    }
+  } else if (world.scenarioId === 'palace_tea') {
     const palaceMasterstroke =
       flags.has('palace_truth_resolved') ||
       flags.has('palace_empress_cleared') ||
@@ -783,7 +891,9 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
     flags.has('scandal_reconciled') ||
     flags.has('palace_truth_resolved') ||
     flags.has('layoff_reconciled') ||
-    flags.has('chibi_fire_victory')
+    flags.has('chibi_fire_victory') ||
+    flags.has('ming_counterfactual_reform') ||
+    flags.has('ming_expose_yan_faction')
       ? 60
       : 0;
   const vitalScore =

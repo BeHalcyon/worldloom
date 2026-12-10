@@ -66,7 +66,25 @@ export function resolvePlayerAddressal(world: WorldState, targetNpc: NpcAgent): 
   const bond = roleNpcId ? (targetNpc.bonds || []).find((b) => b.targetId === roleNpcId) : undefined;
   let addressal = persona.roleName;
 
-  if (roleNpcId === 'npc_empress') {
+  if (roleNpcId === 'npc_huzongxian') {
+    addressal =
+      targetNpc.id === 'npc_tanlun'
+        ? '汝贞兄'
+        : targetNpc.id === 'npc_zhengmichang' || targetNpc.id === 'npc_hemaocai'
+          ? '胡大人'
+          : '胡部堂';
+  } else if (roleNpcId === 'npc_hairui') {
+    addressal =
+      targetNpc.id === 'npc_qidazhu'
+        ? '海青天'
+        : targetNpc.id === 'npc_tanlun'
+          ? '刚峰兄'
+          : targetNpc.id === 'npc_huzongxian'
+            ? '海知县'
+            : targetNpc.id === 'npc_shenyishi'
+              ? '海大人'
+              : '海瑞';
+  } else if (roleNpcId === 'npc_empress') {
     addressal = targetNpc.id === 'npc_concubine' ? '皇后姐姐' : '皇后娘娘';
   } else if (roleNpcId === 'npc_newcomer') {
     addressal =
@@ -239,10 +257,10 @@ function extractCleanEvidenceTopic(
     const escaped = npcName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     stripped = stripped.replace(new RegExp(`^${escaped}[，,：:、\\s]+`), '');
   }
-  stripped = stripped.replace(/^(?:老K|程姐|程总|周太医|苏公公|皇后娘娘|贵妃娘娘|林采女|林小姐|陆总|糖糖)[，,：:、\s]+/, '');
+  stripped = stripped.replace(/^(?:老K|程姐|程总|周太医|苏公公|皇后娘娘|贵妃娘娘|林采女|林小姐|陆总|糖糖|胡部堂|胡大人|海大人|海知县|海青天|杨公公|郑大人|何大人|谭知府|沈掌柜|沈东家|齐兄弟)[，,：:、\s]+/, '');
 
   const keywordMatch = stripped.match(
-    /(18\s*秒录音|阴阳合同|未剪辑录屏|原始录屏|聊天录屏|聊天记录|完税证明|税单|碎翡翠耳坠|翡翠耳坠|半枚耳坠|验毒脉案|银针验毒|鹤顶砂|碧螺春|审计日志|约谈名单|裁员名单|打印机残页|排污录音|环评报告|原始母带|常平仓密账|陈米密账|官文水书|储备账本|佣金单|期权条款|权限导出记录|监控线索|备份账本)/
+    /(18\s*秒录音|阴阳合同|未剪辑录屏|原始录屏|聊天录屏|聊天记录|完税证明|税单|碎翡翠耳坠|翡翠耳坠|半枚耳坠|验毒脉案|银针验毒|鹤顶砂|碧螺春|审计日志|约谈名单|裁员名单|打印机残页|排污录音|环评报告|原始母带|常平仓密账|陈米密账|官文水书|储备账本|佣金单|期权条款|权限导出记录|监控线索|备份账本|分水堤|毁堤淹田|手谕残笺|分润真账|官商分润|五十万匹|以改兼赈|贱买民田|严世蕃|平价官粮|抗倭军饷|直奏密疏|报喜题本|通倭)/
   );
   if (keywordMatch) {
     return {
@@ -272,7 +290,7 @@ function extractKeyTopicFromTurn(text: string): string | null {
     }
   }
   const concrete = cleaned.match(
-    /(聊天记录|聊天录屏|原始录屏|18\s*秒录音|完税证明|阴阳合同|解约函|翡翠耳坠|碎耳坠|验毒脉案|鹤顶砂|碧螺春|补偿草案|保险柜|期权归属|审计日志|裁员名单|打印机残页|排污录音|闭式冷却|环评报告|常平仓密账|陈米|三万贯|C区秘库|医用滤芯|破冰车队|火船清单|暗鸽密卷|苦肉计)/
+    /(聊天记录|聊天录屏|原始录屏|18\s*秒录音|完税证明|阴阳合同|解约函|翡翠耳坠|碎耳坠|验毒脉案|鹤顶砂|碧螺春|补偿草案|保险柜|期权归属|审计日志|裁员名单|打印机残页|排污录音|闭式冷却|环评报告|常平仓密账|陈米|三万贯|C区秘库|医用滤芯|破冰车队|火船清单|暗鸽密卷|苦肉计|分水堤|毁堤淹田|手谕残笺|分润真账|五十万匹|以改兼赈|严世蕃|平价粮|抗倭军饷|密疏|题本|沈家账本)/
   );
   if (concrete && concrete[1]) {
     return concrete[1].replace(/\s+/g, '');
@@ -293,7 +311,7 @@ function detectSecretOrSoftSpotHit(
   if (!secretCorpus.trim()) return { hit: false };
 
   // High-salience private secret / soft-spot anchors (never generic public headlines like 录音/热搜/裁员/毒茶)
-  const anchorGroups: Array<{ msgPat: RegExp; corpusPat: RegExp; label: string }> = [
+  const anchorGroups: Array<{ msgPat: RegExp; corpusPat: RegExp; label: string; onlyIds?: string[] }> = [
     { msgPat: /聊天记录|聊天录屏|原始录屏|未剪辑|旧聊天/, corpusPat: /聊天记录|聊天录屏|录屏/, label: '那段旧聊天记录' },
     { msgPat: /泼.{0,2}脏水|抹黑|网暴/, corpusPat: /泼.{0,2}脏水|抹黑|网暴/, label: '当年泼脏水的旧账' },
     { msgPat: /骂粉丝|吐槽粉丝|韭菜|割韭菜/, corpusPat: /吐槽粉丝|骂粉丝|韭菜/, label: '私下吐槽粉丝的话' },
@@ -314,9 +332,40 @@ function detectSecretOrSoftSpotHit(
     { msgPat: /暗鸽|细作|诈降|火船|鱼油/, corpusPat: /暗鸽|细作|诈降|火船|苦肉/, label: '暗中密信与火船底细' },
     { msgPat: /顶锅|弃车保帅|甩锅助理/, corpusPat: /顶锅|弃车保帅|甩锅/, label: '弃车保帅的后手' },
     { msgPat: /把柄|违约金|退学|脱粉回踩/, corpusPat: /把柄|违约金|退学|回踩/, label: '最忌讳被人捅破的软肋' },
+    {
+      msgPat: /毁堤|淹田|分水堤|河工|掘堤|放水/,
+      corpusPat: /毁堤|分水堤|掘堤|淹田/,
+      label: '夜掘新安江分水堤的密谋',
+      onlyIds: ['npc_zhengmichang', 'npc_hemaocai'],
+    },
+    {
+      msgPat: /分润|暗账|虚报|底册|抽成|空壳/,
+      corpusPat: /分润|暗账|真账|底册|亏空|空壳/,
+      label: '官商二十年分润真账',
+      onlyIds: ['npc_yangjinshui', 'npc_zhengmichang', 'npc_hemaocai', 'npc_shenyishi'],
+    },
+    {
+      msgPat: /买田|兼并|五两|以改兼赈|私印/,
+      corpusPat: /买田|兼并|以改兼赈|贱买/,
+      label: '趁灾半价兼并民田的算盘',
+      onlyIds: ['npc_zhengmichang', 'npc_hemaocai', 'npc_shenyishi'],
+    },
+    {
+      msgPat: /装疯|切割|弃卒|顶罪|白手套|替罪/,
+      corpusPat: /装疯|切割|弃卒|顶罪|白手套|替死鬼/,
+      label: '出事切割推人顶罪的后手',
+      onlyIds: ['npc_yangjinshui', 'npc_zhengmichang', 'npc_shenyishi'],
+    },
+    {
+      msgPat: /抗倭军饷|欠饷|严世蕃|架空|题本|密疏/,
+      corpusPat: /军饷|严世蕃|严府|密疏|题本/,
+      label: '抗倭军饷与京城严府的死结',
+      onlyIds: ['npc_huzongxian', 'npc_tanlun'],
+    },
   ];
 
   for (const grp of anchorGroups) {
+    if (grp.onlyIds && !grp.onlyIds.includes(npc.id)) continue;
     if (grp.msgPat.test(msg) && grp.corpusPat.test(secretCorpus)) {
       return { hit: true, hitLabel: grp.label };
     }
@@ -404,6 +453,15 @@ export function getTimeFlavor(hourOfDay: number, theme: ThemeStyle, idx: number,
                 : 6;
 
   const scenarioBanks: Record<string, string[][]> = {
+    ming_silk_reform: [
+      ['子夜杭州细雨绵绵', '更深新安江水声隆隆', '夜半巡抚衙门烛火未熄'],
+      ['天将破晓江雾弥漫', '黎明运河码头帆影渐显', '五更布政使司已递急报'],
+      ['辰时杭州各司点卯', '上午织造局机杼声急', '早间严州快马刚抵城门'],
+      ['午时江潮暗涨', '晌午衙门公文堆叠如山', '正午运河粮价风声再起'],
+      ['午后天色阴沉欲雨', '未时各衙署往来密札频传', '下午分水堤上人影绰绰'],
+      ['傍晚雨丝压过杭州城檐', '暮色四合江水浑浊渐急', '黄昏织造局灯笼次第亮起'],
+      ['入夜钱塘风紧雨骤', '深夜官场暗流汹涌', '更深严州堤坝警灯摇曳'],
+    ],
     palace_tea: [
       ['子夜更漏渐深', '凌晨宫廊静得渗人', '深夜凤仪宫烛影摇曳'],
       ['天将破晓晨雾未散', '黎明宫门初启', '五更梆子刚落'],
@@ -1492,6 +1550,200 @@ const CHARACTER_VOICES: Record<string, VoiceFingerprint> = {
     reasoningLens: '高奢风控止损与商业回报权衡',
     toneTag: '冷静克制',
   },
+
+  // ===== 8. Ming Silk Reform (改稻为桑：嘉靖四十年浙江七日) =====
+  npc_huzongxian: {
+    lexicon: ['东南抗倭大局', '外省平价漕粮', '新安江分水堤', '朝廷体面', '以粮换桑'],
+    speechOpeners: [
+      '前线三万抗倭将士还等着米粮军饷，浙江后院断不可再起民变！',
+      '改稻为桑是朝廷定下的国策，可哪条祖制许过官府毁堤淹田、逼死百姓？',
+      '京城严府要银子，西苑要圣明体面，可严州数十万乡民锅里没米怎能活命？',
+      '本官已草拟勘合向江西、南直隶借平价粮，先叫百姓吃饱饭，再谈分年改桑！',
+      '郑藩台、何臬台，尔等在杭州算银子账容易，可知东南一乱倭寇立时登岸？',
+      '海刚峰性子虽烈，可他呈上来的严州粮簿一笔一笔全是人命实数，容不得敷衍。',
+    ],
+    monologueOpeners: [
+      '望着案头沾着墨迹的沿海倭警急报与严府催办私札，眉头拧成深川，',
+      '算着前线军饷缺口与浙西十八天官仓余粮，心知每走一步都是刀尖行路，',
+      '暗自叹息严党只看五十万匹丝绸数字，压根不管淳安建德百姓死活，',
+      '盘算着如何借谭纶稳住外省粮道、护住海瑞不遭毒手，又不激怒西苑断了抗倭饷银，',
+    ],
+    deceptiveMasks: [
+      '国策自当竭力遵办，只是浙西春汛凶险，容本官先核清粮道堤防再行奏报。',
+      '诸位同僚皆为朝廷分忧，有话留在衙署内细商，切莫走漏风声惊扰地方。',
+      '杨公公宽心，五十万匹丝绸的差事胡某岂敢怠慢，只是水到渠成方能长久。',
+    ],
+    reasoningLens: '抗倭军饷与东南民命的双重平衡',
+    toneTag: '沉稳深沉',
+  },
+  npc_yangjinshui: {
+    lexicon: ['五十万匹西洋死单', '西苑圣意体面', '司礼监吕公公', '织造局勘合', '内外切割'],
+    speechOpeners: [
+      '咱家不管外廷各派怎么斗，年底五十万匹西洋丝绸少一匹，谁也担不起这个干系！',
+      '这差事挂着宫里的名头，体面二字比银子还重——脏活办糙了，休怪咱家不认账！',
+      '胡部堂顾念东南百姓不假，可西苑修道与国库亏空等着这笔洋银救急，你我都躲不开！',
+      '郑大人、何大人，买田改桑是你们布政司和按察司的政务，切莫把织造局拉进泥潭。',
+      '沈一石啊沈一石，宫里抬举你二十年，眼下正是替内廷分忧的时候，别犯糊涂。',
+      '那淳安七品知县海瑞倒是好大的胆子，连朝廷改桑国策都敢拿《大明律》顶回来！',
+    ],
+    monologueOpeners: [
+      '指尖慢慢摩挲着茶盏沿儿，心里把西苑喜怒与司礼监吕芳的叮嘱过了一遍又一遍，',
+      '冷眼打量郑泌昌与何茂才的贪相，早把出事后切割外官、拿沈一石顶罪的退路写好，',
+      '一想到沈家暗柜里那本记着宫里采买亏空的账册，背脊便隐隐发凉，',
+      '暗自掂量胡宗宪与裕王清流在浙江的动向，盘算着入京密札该怎么措辞才滴水不漏，',
+    ],
+    deceptiveMasks: [
+      '咱家只是替宫里督办织造的奴婢，地方堤防田亩全凭各位大人按律裁断。',
+      '呵呵，诸位都是体恤圣心的忠臣，何必为了几笔账目伤了同朝和气？',
+      '宫里向来宽仁爱民，绝不会叫地方上做伤天害理的事——外头传言不可轻信。',
+    ],
+    reasoningLens: '保西苑圣明体面与内廷安全切割',
+    toneTag: '阴柔机深',
+  },
+  npc_zhengmichang: {
+    lexicon: ['以改兼赈', '从二品布政使司', '严府催办私札', '淳安买田文契', '丝绸国策'],
+    speechOpeners: [
+      '诸位莫站着说话不腰疼！严府催文三日一至，完不成改稻为桑，杭州衙门谁保得住乌纱？',
+      '春汛水大原是天时使然，若真淹了淳安建德，官商出面买田赈灾正是「以改兼赈」的良策！',
+      '胡部堂仁厚爱民，可朝廷国库空虚也是明摆着的，靠慢吞吞借外省粮何时才凑够五十万匹？',
+      '海瑞一介七品县令，竟敢把省司公文顶在门外，眼里还有没有大明上下体统？',
+      '沈东家，本官把十万亩良田的肥差交给你沈家丝行，识时务就早些把银契签了！',
+      '只要题本上写明浙省改桑顺遂、内阁票拟一过，京城清流还能凭空生出风浪不成？',
+    ],
+    monologueOpeners: [
+      '把玩着袖中盖好私印的买田条陈，盘算着淳安建德十万亩良田半价到手能赚多少白银，',
+      '心底隐隐提防胡宗宪和谭纶坏了自己大事，盘算着必要时借严世蕃私札压服抚院，',
+      '暗忖沈一石最近眼神躲闪靠不住，若真走漏风声便先查封沈家丝行把祸水引过去，',
+      '盘算着何茂才那边派去分水堤的人手绝不能留下把柄，否则连严府都未必保得住自己，',
+    ],
+    deceptiveMasks: [
+      '本官奉朝廷国策督办浙江钱粮，每一笔买田契约皆遵市价公平交易，绝无强迫之理。',
+      '河堤春汛乃天灾防务，布政司已拨付修堤银两，怎会有毁堤淹田的荒唐事？',
+      '胡部堂多虑了，下官与何臬台所做一切，无非是替总督大人早日交齐丝绸差事。',
+    ],
+    reasoningLens: '借国策兼并渔利与背靠严党自保',
+    toneTag: '圆滑贪狠',
+  },
+  npc_hemaocai: {
+    lexicon: ['按察使司刑名', '巡防兵马', '聚众通倭', '分水堤河工', '正三品臬台'],
+    speechOpeners: [
+      '跟刁民讲什么道理！敢拦省司公文、持械聚在分水堤上的，一律按通倭谋反拿进按察司大牢！',
+      '郑藩台说得对，春汛泄洪保杭州城乃历年旧例，淹了下游几万亩稻田怪得了谁？',
+      '海瑞这个不知死活的七品倔驴，再敢煽动淳安百姓抗命，本官明日便上揭帖革了他的职！',
+      '齐大柱一个乡野刁民，仗着当年打过两天倭寇便敢聚众抗官，不杀鸡儆猴如何立威？',
+      '成大事哪有不流汗不见血的？生米煮成熟饭，丝绸交上去了，谁还去翻旧账！',
+      '沈一石别给脸不要脸，按察司的大狱门敞着呢，看你乖乖掏银子还是进去吃板子！',
+    ],
+    monologueOpeners: [
+      '按着腰间佩刀冷笑，盘算着趁夜色雨大让河工挖开堤口、事后再推给天灾泄洪，',
+      '心里最恨海瑞和齐大柱坏事，盘算着只要扣一顶「通倭」铁帽就能堵住全城悠悠众口，',
+      '暗自心惊方才那纸催堤密谕不知有没落进外人手里，得赶紧派心腹去严州灭口销毁，',
+      '掂量着胡宗宪手握浙直兵权不好硬碰，只要先做出既成事实，量他总督也难翻盘，',
+    ],
+    deceptiveMasks: [
+      '本官执掌浙江刑名，派兵巡堤原是为防倭寇细作破坏堤坝，绝无半点私心！',
+      '若有人捏造什么掘堤手谕污蔑朝廷命官，按察司定依《大明律》严查诬告之罪！',
+      '胡部堂明鉴，下官所行皆为维持浙江治安、护持改稻为桑国策顺遂。',
+    ],
+    reasoningLens: '铁腕强压既成事实与刑名威慑',
+    toneTag: '暴戾强横',
+  },
+  npc_hairui: {
+    lexicon: ['《大明律》', '淳安十八天余粮', '新安江分水堤', '民为邦本', '直奏密疏'],
+    speechOpeners: [
+      '《大明律》白纸黑字写着：凡故决河防害民田庐者，斩！哪一条国策许过官府毁堤淹田？',
+      '淳安、建德两县官仓余粮仅够十八日！不先运来平价口粮，叫百姓拔了稻苗喝西北风么？',
+      '郑藩台、何臬台，你们口口声声体圣意，可毁了十万亩良田逼反良民，才是真陷圣上于不义！',
+      '胡部堂抗倭护国，海某敬重；可抗倭是为护百姓，若先淹死自家百姓，这倭寇还抗什么？',
+      '沈东家，你替他们顶了二十年恶名，如今还要拿淳安乡亲的血田替他们填窟窿么？',
+      '海瑞区区七品乌纱随时可以摘下放上公案，可分水堤与百姓口粮，今日寸步不让！',
+    ],
+    monologueOpeners: [
+      '抚着青布官袍袖口那本翻旧的《大明律》与淳安实地勘粮簿，心如铁石毫不动摇，',
+      '暗自警觉郑、何二人必欲先扣「阻挠国策」帽子拿办自己，必须抢先拿到毁堤与分润实据，',
+      '思忖胡宗宪并非贪鄙之徒，若能以实账说动胡部堂与谭知府合力保堤借粮，或可免一场大劫，',
+      '心念堤口守着风雨的齐大柱与数万淳安乡亲，暗誓纵使拼掉这条性命也要把真相送上西苑，',
+    ],
+    deceptiveMasks: [
+      '下官岂敢违逆朝廷国策？只要平价官粮入仓、官商不趁灾压价买田，淳安自当依约改桑。',
+      '卑职人微言轻，只懂照《大明律》与实存粮簿办事，绝不敢对上官有半分欺瞒。',
+      '此事关乎两县生民性命，容下官查实人证物证后再禀复各位上官。',
+    ],
+    reasoningLens: '严守大明律法与死保百姓口粮底线',
+    toneTag: '刚直铿锵',
+  },
+  npc_tanlun: {
+    lexicon: ['外省漕粮水路', '台州抗倭防线', '裕王府清流密札', '保堤稳军', '东南粮道'],
+    speechOpeners: [
+      '东南军情与民生本是一体：分水堤若毁，严州民变四起，台州温州抗倭防线顷刻动摇！',
+      '汝贞兄难处我最明白，眼下破局唯有两条腿走路——先借江西平价粮安民，再拿实据剪除硕鼠！',
+      '海刚峰守在淳安顶住了第一道风浪，杭州城里若没人替他接应粮道与密疏，迟早遭人暗算。',
+      '郑泌昌、何茂才以为内阁票拟就能一手遮天？只要铁证递进清流与司礼监，严府也保不住他们！',
+      '沈东家，你手里那本二十年真账留在暗柜里只会招杀身之祸，交给公道人反倒能换条生路。',
+      '外省平价粮只要七日内运抵严州码头，百姓自然愿签分年改桑契约，根本不必动用下三滥手段！',
+    ],
+    monologueOpeners: [
+      '铺开浙江水陆粮道舆图与京城清流来信，冷静推演保堤、借粮与倒严三步棋的先后次序，',
+      '心里挂念老友胡宗宪的安危，既要痛击浙江严党硕鼠，又不能让清流一棍子误伤抗倭统帅，',
+      '留神观察运河码头上沈家丝行的动静，判断何时出面劝服沈一石交出分润底账最为稳妥，',
+      '暗自筹划直递京城密疏的稳妥水陆驿道，严防途中被按察司或织造局耳目截留，',
+    ],
+    deceptiveMasks: [
+      '下官奉军务查核运河漕船途经杭州，地方改桑细务尚需向胡部堂与郑藩台请教。',
+      '台州海防吃紧，谭某只盼浙江后方米粮平稳、军民安堵，绝无涉入党争之意。',
+      '外省余粮调拨皆按户部旧例行文，诸位同僚不必过多揣测。',
+    ],
+    reasoningLens: '统筹抗倭粮道与清流稳健破局',
+    toneTag: '沉着明练',
+  },
+  npc_shenyishi: {
+    lexicon: ['二十年分润真账', '织造局欠银', '运河私家米船', '江南首富空壳', '兔死狗烹'],
+    speechOpeners: [
+      '人人都羡慕我沈一石是江南首富，可谁见过我账房里织造局和布政司打下的二十年白条？',
+      '杨公公，沈家二十年赚的银子七成进了宫里与严府，如今您还要我垫银去买灾民血田？',
+      '郑大人逼我出面每亩五两收买淳安良田——骂名我沈家背，银子衙门分，出事再拿我抄家顶罪！',
+      '海大人是整个浙江唯一不收我一文礼银的官，若您真能护住淳安河堤，沈某愿开私船平价济粮！',
+      '这本记清每匹生丝去向的暗账锁在我柜底多年，逼到绝路，大不了鱼死网破叫全杭州看看！',
+      '朝廷用你时，你是皇商栋梁；填不上窟窿时，你就是个随时可以抄家问斩的奸商沈一石！',
+    ],
+    monologueOpeners: [
+      '摩挲着暗柜里那本写满织造局与布政司抽成的真账册，嘴角浮起一丝惨然冷笑，',
+      '听见码头外巡防营脚步声心头一紧，深知杨金水和郑泌昌随时准备拿自己抄家堵窟窿，',
+      '暗自权衡把真账交给海瑞和谭纶能不能换来一条活命，或是索性借运河米船先买个人心护身，',
+      '想起家中老小与多年积攒的丝行商号，绝望与不甘在胸口翻涌难平，',
+    ],
+    deceptiveMasks: [
+      '草民蒙织造局与各位大人照拂，自当竭尽微薄之力凑齐丝绸差事，哪敢有什么怨言？',
+      '丝行账目繁杂，皆是些寻常生丝往来，绝无外头传的什么奇巧底册。',
+      '诸位大人只管吩咐，沈某不过一介商贾，唯求保住丝行上下一口安稳饭吃。',
+    ],
+    reasoningLens: '绝境看穿白手套宿命与握账自保',
+    toneTag: '苍凉机敏',
+  },
+  npc_qidazhu: {
+    lexicon: ['新安江分水堤', '两县乡亲口粮', '抗倭老乡勇', '平价官粮', '绝不贱卖祖田'],
+    speechOpeners: [
+      '俺齐大柱在沿海拼死杀过倭寇，没死在倭刀下，倒要死在自家官府挖开的洪水里么？',
+      '乡亲们不是不肯种桑！种桑三年才见钱，官府不先运平价米来，这两年娃儿啃树皮活命啊？',
+      '昨夜俺亲眼撞见按察司的人鬼鬼祟祟扛着铁镐上分水堤！谁敢动一锹土，俺敲锣喊全县人拼命！',
+      '海青天亲自冒雨替大伙算清每亩粮账，只要海大人和胡部堂肯保住大堤、借来平价粮，俺带头签改桑契！',
+      '布政司印了五两银子一亩的买田契书，这是趁着还没发水就等着吃俺们淳安人的骨头血肉！',
+      '何茂才动不动就给俺们扣通倭帽子——俺肩头这道倭寇刀疤，比他那身官袍干净一百倍！',
+    ],
+    monologueOpeners: [
+      '淋着春雨死死攥住手里的铁锹柄，盯着漆黑的新安江水面生怕上游突然放水，',
+      '想着屋里只剩半缸陈米的婆娘孩子，心里又恨又急，只盼海青天和胡部堂能拦住贪官，',
+      '压着嗓子叮嘱堤口三十个老乡勇绝不可先伤官兵，免得真被何茂才扣上造反死罪连累全村，',
+      '暗自盘算只要官府真肯把外省平价粮运到码头，乡亲们照样愿按契约试种桑树换条活路，',
+    ],
+    deceptiveMasks: [
+      '官爷明察，俺们庄稼人上堤只是怕春汛冲垮田埂，连夜巡堤护水罢了，哪敢聚众闹事！',
+      '只要上面按实价给口粮，淳安百姓向来最守王法，绝无违抗朝廷国策的心思。',
+      '大伙儿都听海知县的吩咐，先安安稳稳守住春苗，不叫外人拿话柄。',
+    ],
+    reasoningLens: '死守祖田河堤与争取平价口粮活路',
+    toneTag: '血性直爽',
+  },
 };
 
 function synthesizeDynamicVoice(npc: NpcAgent, theme: ThemeStyle): VoiceFingerprint {
@@ -2106,6 +2358,16 @@ export class LocalCognitiveEngine {
           `谁把${anchor}传得这般骇人？照眼下${l1}的章程，远没到撕破脸那一步。`,
           `${timeCue}，人心易浮，${l2}之事断不可听信一面之词。`,
           `且容此事再缓缓，单凭${l1}的片面风声——${mask}`,
+        ],
+        ming_silk_reform: [
+          `${timeCue}，浙江官场风声太紧，${anchor}尚无题本定论——${mask}`,
+          `${peer ? `${peer}且息怒，` : `诸位同僚且慢动气，`}围绕${l1}须顾及东南大局与朝廷体面，${mask}`,
+          `春汛丝期两相催逼，${timeCue}，切莫因市井流言搅乱了${zoneName}章程。`,
+          `${mask}至于${anchor}，待核明实账与堤防，自会上疏陈明。`,
+          `${peer ? `私下劝${peer}一句：` : `在${zoneName}多嘴提醒一声：`}此刻稳住${l1}与${l3}方为上策，切忌先落人口实。`,
+          `谁把${anchor}传得这般危言耸听？照眼下${l1}的公文实数，远未到鱼死网破那一步。`,
+          `${timeCue}，民心与圣意皆如薄冰，${l2}之事断不可凭一面之词妄断。`,
+          `且容此事再议，单凭${l1}的片面传闻——${mask}`,
         ],
       };
       const defaultDeceptivePatterns = [
@@ -3382,6 +3644,7 @@ export class LocalCognitiveEngine {
     const spokenSoFar: Array<{ npc: NpcAgent; speech: string }> = [];
     const clashNotes: string[] = [];
     const allyNotes: string[] = [];
+    let secretHitOrder = 0;
 
     for (let idx = 0; idx < targets.length; idx++) {
       const npc = targets[idx];
@@ -3422,14 +3685,43 @@ export class LocalCognitiveEngine {
 
       if (secretHit.hit) {
         const isAnxious = npc.emotions.fear >= 50 || npc.traits.neuroticism >= 0.56;
-        speech = isAnxious
-          ? `${addressPrefix}当着${otherTargets.map((t) => t.name).slice(0, 2).join('和')}的面，你提${secretHit.hitLabel || '那些旧事'}干什么？！${
-              roomRival ? `${roomRival.name}正巴不得看我笑话呢——` : ''
-            }这事绝不是外头传的那样，容我私下跟你解释！`
-          : `${addressPrefix}把大家全叫到一屋子，就为了拿${secretHit.hitLabel || '这种老底'}当众架我？${
-              roomRival ? `${roomRival.name}你也别急着冷笑，` : ''
-            }真要掀桌子，在座谁的账本经得起细翻！`;
-        innerThought = `糟了！居然当着${otherTargets.map((t) => t.name).join('、')}的面直接捅破${secretHit.hitLabel || '我的死穴'}，再被追问下去肯定兜不住！`;
+        const hitLabel = secretHit.hitLabel || '那些旧事';
+        const peerPair = otherTargets.map((t) => t.name).slice(0, 2).join('和');
+        const prevSpeaker = spokenSoFar[spokenSoFar.length - 1]?.npc;
+        const secretVariants = isAnxious
+          ? [
+              `${addressPrefix}当着${peerPair}的面，你提${hitLabel}干什么？！${
+                roomRival ? `${roomRival.name}正巴不得看我笑话呢——` : ''
+              }这事绝不是外头传的那样，容我私下细说！`,
+              `${addressPrefix}话可不能乱说！${hitLabel}背后牵连甚广，${
+                prevSpeaker ? `连${prevSpeaker.name}方才都不敢把话说死，` : ''
+              }若此刻当众抖开，谁都收不了场！`,
+              `${addressPrefix}别拿${hitLabel}往我一人头上扣！${
+                roomRival ? `真要查，先问问${roomRival.name}手里经没经过手——` : ''
+              }我不过是按上面章程办事，何苦逼人太甚！`,
+            ]
+          : [
+              `${addressPrefix}把大家全叫到一屋子，就为了拿${hitLabel}当众架我？${
+                roomRival ? `${roomRival.name}你也别急着冷笑，` : ''
+              }真要掀桌子，在座谁的账本经得起细翻！`,
+              `${addressPrefix}${
+                prevSpeaker ? `${prevSpeaker.name}方才倒推得一干二净，可` : ''
+              }${hitLabel}绝不是我一人签的字！围绕${lex}，${
+                roomRival ? `${roomRival.name}少在这儿扮清白，` : ''
+              }今天要算总账便一并算清！`,
+              `${addressPrefix}哼，拿${hitLabel}来做文章未免太急了些！${
+                prevSpeaker ? `听见${prevSpeaker.name}刚才那番话没？` : ''
+              }${topBelief}——没有实打实的凭据，休想凭几句话给我定罪！`,
+            ];
+        const groupTurnSeed = hashString(`group-turn:${cleanMsg}:${tick}`);
+        speech = secretVariants[(groupTurnSeed + secretHitOrder) % secretVariants.length];
+        const thoughtVariants = [
+          `糟了！居然当着${otherTargets.map((t) => t.name).join('、')}的面直接捅破${hitLabel}，再被追问下去肯定兜不住！`,
+          `心跳漏了一拍——${hitLabel}竟然走漏了风声，眼下绝不能先自乱阵脚，得赶紧把火引到${roomRival?.name || prevSpeaker?.name || '旁人'}身上！`,
+          `坏了，${world.player.name}分明有备而来，专挑${hitLabel}下手；此刻只能咬死不认，看看${roomAlly?.name || '同路人'}会不会替我打圆场！`,
+        ];
+        innerThought = thoughtVariants[secretHitOrder % thoughtVariants.length];
+        secretHitOrder += 1;
         moodDelta.fear = 12;
         moodDelta.stress = 14;
         moodDelta.anger = isAnxious ? 5 : 10;

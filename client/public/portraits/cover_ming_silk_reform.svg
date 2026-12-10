@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240">
+  <defs>
+    <linearGradient id="mingSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0D141F"/>
+      <stop offset="52%" stop-color="#1C232E"/>
+      <stop offset="100%" stop-color="#361E19"/>
+    </linearGradient>
+    <linearGradient id="mingRiver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1D2B33"/>
+      <stop offset="100%" stop-color="#0B1117"/>
+    </linearGradient>
+    <radialGradient id="lanternGlow" cx="22%" cy="48%" r="34%">
+      <stop offset="0%" stop-color="#E87242" stop-opacity="0.62"/>
+      <stop offset="48%" stop-color="#B84B39" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#B84B39" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="silkGlow" cx="80%" cy="54%" r="32%">
+      <stop offset="0%" stop-color="#F0C778" stop-opacity="0.52"/>
+      <stop offset="52%" stop-color="#C87D55" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#C87D55" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="scrollPaper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EFE0BE"/>
+      <stop offset="100%" stop-color="#CFA972"/>
+    </linearGradient>
+    <linearGradient id="silkBolt" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C99642"/>
+      <stop offset="50%" stop-color="#F6DC9B"/>
+      <stop offset="100%" stop-color="#9A6826"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Stormy Zhejiang Night Backdrop -->
+  <rect width="640" height="240" fill="url(#mingSky)"/>
+  <rect width="640" height="240" fill="url(#lanternGlow)"/>
+  <rect width="640" height="240" fill="url(#silkGlow)"/>
+
+  <!-- Distant Zhejiang Misty Mountains -->
+  <path d="M0 144 Q64 98 134 128 T276 112 T424 126 T564 96 L640 116 L640 162 L0 162 Z" fill="#131923" opacity="0.9"/>
+  <path d="M180 154 Q260 114 344 140 T518 118 L640 144 L640 166 L180 166 Z" fill="#1A1E28" opacity="0.88"/>
+
+  <!-- Diagonal Spring Storm Rain -->
+  <g stroke="#9BC0CE" stroke-width="1" stroke-opacity="0.18" stroke-linecap="round">
+    <line x1="76" y1="18" x2="54" y2="78"/>
+    <line x1="142" y1="10" x2="118" y2="76"/>
+    <line x1="214" y1="22" x2="188" y2="92"/>
+    <line x1="286" y1="14" x2="262" y2="80"/>
+    <line x1="358" y1="26" x2="330" y2="104"/>
+    <line x1="432" y1="12" x2="404" y2="86"/>
+    <line x1="504" y1="20" x2="478" y2="92"/>
+    <line x1="578" y1="16" x2="554" y2="82"/>
+    <line x1="312" y1="54" x2="288" y2="124"/>
+    <line x1="392" y1="48" x2="366" y2="122"/>
+  </g>
+
+  <!-- Surging Xin'an River & Stone Flood Dike (新安江分水堤) -->
+  <rect x="0" y="156" width="640" height="84" fill="url(#mingRiver)"/>
+  <!-- Stone Dike Embankment -->
+  <path d="M182 162 L442 152 L456 178 L168 182 Z" fill="#232934" stroke="#4D5C6B" stroke-width="1.2"/>
+  <line x1="218" y1="161" x2="214" y2="181" stroke="#394452" stroke-width="1.5"/>
+  <line x1="266" y1="159" x2="264" y2="180" stroke="#394452" stroke-width="1.5"/>
+  <line x1="318" y1="157" x2="318" y2="179" stroke="#394452" stroke-width="1.5"/>
+  <line x1="372" y1="155" x2="374" y2="178" stroke="#394452" stroke-width="1.5"/>
+  <!-- Sluice Gap Foam & Surging Current -->
+  <path d="M294 164 Q312 156 332 166 Q356 178 386 172" fill="none" stroke="#85C7C4" stroke-width="2.4" stroke-opacity="0.58" stroke-linecap="round"/>
+  <path d="M254 190 Q314 182 374 192 T490 190" fill="none" stroke="#64A9A6" stroke-width="1.6" stroke-opacity="0.34" stroke-linecap="round"/>
+  <path d="M140 206 Q230 196 324 208 T526 206" fill="none" stroke="#E08E52" stroke-width="1.4" stroke-opacity="0.24" stroke-linecap="round"/>
+
+  <!-- Dike Warning Torches -->
+  <g>
+    <line x1="234" y1="160" x2="234" y2="138" stroke="#664B38" stroke-width="2.2"/>
+    <path d="M234 124 Q240 132 234 139 Q228 132 234 124 Z" fill="#FF9248"/>
+    <circle cx="234" cy="133" r="10" fill="#FF8C42" opacity="0.25"/>
+    <line x1="348" y1="156" x2="348" y2="134" stroke="#664B38" stroke-width="2.2"/>
+    <path d="M348 120 Q354 128 348 135 Q342 128 348 120 Z" fill="#FF9248"/>
+    <circle cx="348" cy="129" r="11" fill="#FF8C42" opacity="0.26"/>
+    <line x1="416" y1="154" x2="416" y2="134" stroke="#664B38" stroke-width="2"/>
+    <path d="M416 121 Q421 128 416 134 Q411 128 416 121 Z" fill="#FFB35C"/>
+  </g>
+
+  <!-- Left Foreground: Ming Zhejiang Yamen Flying Eaves & Vermilion Lanterns -->
+  <g>
+    <path d="M0 102 Q72 96 156 68 Q174 62 194 52 L198 62 Q132 92 0 116 Z" fill="#131116" stroke="#C87D55" stroke-width="1.1" stroke-opacity="0.55"/>
+    <path d="M0 116 L176 74 L170 86 L0 128 Z" fill="#231618"/>
+    <rect x="26" y="114" width="12" height="126" fill="#291516"/>
+    <rect x="122" y="92" width="11" height="148" fill="#221214"/>
+    <!-- Hanging Silk Palace Lantern -->
+    <line x1="158" y1="78" x2="158" y2="96" stroke="#D4A359" stroke-width="1.5"/>
+    <ellipse cx="158" cy="112" rx="13" ry="17" fill="#C94A4A" stroke="#F0C778" stroke-width="1.3"/>
+    <ellipse cx="158" cy="112" rx="6" ry="15" fill="#FF9852" opacity="0.62"/>
+    <rect x="150" y="94" width="16" height="4" rx="1.5" fill="#D4A359"/>
+    <rect x="150" y="127" width="16" height="4" rx="1.5" fill="#D4A359"/>
+    <line x1="158" y1="131" x2="158" y2="146" stroke="#E05A47" stroke-width="2"/>
+  </g>
+
+  <!-- Right Foreground: Mulberry Branches, Raw Silk Bolts & Ming Imperial Memorial (题本) -->
+  <g>
+    <!-- Golden Mulberry Twig -->
+    <path d="M640 46 Q586 58 538 86 Q506 102 478 98" fill="none" stroke="#7A5B36" stroke-width="2.4" stroke-linecap="round"/>
+    <ellipse cx="566" cy="64" rx="11" ry="6" transform="rotate(-24 566 64)" fill="#3F7A6A" stroke="#7CC4B2" stroke-width="0.8"/>
+    <ellipse cx="534" cy="76" rx="12" ry="6.5" transform="rotate(-12 534 76)" fill="#4BA39B" stroke="#92DBD2" stroke-width="0.8"/>
+    <ellipse cx="502" cy="94" rx="10" ry="5.5" transform="rotate(14 502 94)" fill="#3B7D72" stroke="#7CC4B2" stroke-width="0.8"/>
+
+    <!-- Stacked Imperial Silk Bolts (西洋丝绸) -->
+    <g transform="translate(474, 152) rotate(-8)">
+      <rect x="0" y="0" width="96" height="22" rx="11" fill="url(#silkBolt)" stroke="#6B4414" stroke-width="1"/>
+      <ellipse cx="8" cy="11" rx="5" ry="9" fill="#8C591E" stroke="#F6DC9B" stroke-width="0.8"/>
+      <rect x="18" y="20" width="96" height="22" rx="11" fill="url(#silkBolt)" stroke="#6B4414" stroke-width="1"/>
+      <ellipse cx="26" cy="31" rx="5" ry="9" fill="#8C591E" stroke="#F6DC9B" stroke-width="0.8"/>
+      <rect x="34" y="0" width="12" height="42" fill="#B83B32" opacity="0.82"/>
+    </g>
+
+    <!-- Open Ming Memorial Scroll (题本) with Vermilion Seal -->
+    <g transform="translate(514, 96) rotate(4)">
+      <rect x="0" y="0" width="84" height="106" rx="3" fill="url(#scrollPaper)" stroke="#7A5628" stroke-width="1.4"/>
+      <rect x="-4" y="-3" width="92" height="7" rx="3" fill="#5A391C"/>
+      <rect x="-4" y="102" width="92" height="7" rx="3" fill="#5A391C"/>
+      <!-- Vertical Ming Calligraphy Rule Lines -->
+      <g stroke="#6E4E28" stroke-width="0.9" stroke-opacity="0.45">
+        <line x1="66" y1="14" x2="66" y2="90"/>
+        <line x1="52" y1="14" x2="52" y2="90"/>
+        <line x1="38" y1="14" x2="38" y2="90"/>
+        <line x1="24" y1="14" x2="24" y2="90"/>
+      </g>
+      <g stroke="#2B1C12" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.72">
+        <line x1="59" y1="20" x2="59" y2="48"/>
+        <line x1="59" y1="54" x2="59" y2="76"/>
+        <line x1="45" y1="18" x2="45" y2="62"/>
+        <line x1="31" y1="22" x2="31" y2="54"/>
+      </g>
+      <!-- Vermilion Official Seal (朱批印) -->
+      <rect x="13" y="64" width="22" height="22" rx="2" fill="none" stroke="#B8322A" stroke-width="2" opacity="0.9"/>
+      <rect x="16" y="67" width="16" height="16" fill="#B8322A" opacity="0.22"/>
+      <path d="M18 71 H30 M24 69 V81 M18 78 H30" stroke="#B8322A" stroke-width="1.4"/>
+    </g>
+  </g>
+</svg>

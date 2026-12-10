@@ -1069,6 +1069,104 @@ const SIGNATURE_BREAKING_POINTS: Record<string, BreakingPointBlueprint> = {
     relationshipShifts: { npc_agent: -16, npc_star: -24, npc_ex: 10 },
     severity: 'high',
   },
+
+  // ===== 8. Ming Silk Reform (改稻为桑：嘉靖四十年浙江七日) =====
+  npc_huzongxian: {
+    label: '悬督抚令旗强拦掘堤并发勘合急借外省平价粮',
+    headline: '胡宗宪拍案亮出浙直总督令旗！严令封守新安江大堤并星夜发勘合向江西借粮！',
+    actionSummary: '眼看郑泌昌、何茂才欲借春汛毁堤逼民，胡宗宪不再隐忍，亲自调派督抚亲兵进驻淳安分水堤，并顶着严党压力行文邻省筹借平价官粮。',
+    speech: '前线三万抗倭将士的命是命，淳安建德数十万百姓的命也是命！今日我胡宗宪把总督令旗插在分水堤上——谁敢擅挖一锹土，先按军法斩首再题本奏闻！',
+    innerCause: '东南民变迫在眉睫，再向严党退让便会彻底失守抗倭后院',
+    motiveEval: '唯有先保住河堤、打通外省平价粮道，才能在西苑与百姓之间寻出一条生路',
+    strategicChoice: '以浙直总督军政大权强行止损，逼藩臬退回谈判桌',
+    vitalsImpact: { trust: 14, order: 12, panic: -12, morale: 12 },
+    relationshipShifts: { npc_hairui: 24, npc_tanlun: 18, npc_qidazhu: 20, npc_hemaocai: -28, npc_zhengmichang: -22 },
+    severity: 'critical',
+  },
+  npc_yangjinshui: {
+    label: '连夜发出内廷密札切割外官并严逼沈家交丝',
+    headline: '杨金水骤然翻脸切割！江南织造局连夜封存勘合，宣称毁堤买田皆系外廷私行！',
+    actionSummary: '察觉浙江风波已瞒不住西苑，杨金水抢先向司礼监吕芳发去密札撇清织造局干系，同时铁面无情逼沈一石按期交足生丝顶罪。',
+    speech: '咱家丑话说在前头！江南织造局只奉旨督办五十万匹西洋丝绸，至于谁动了分水堤、谁私印了买田文契，那是外廷布政司和按察司的账，与宫里半分干系没有！',
+    innerCause: '分润底账与毁堤风声逼近内廷红线，必须立刻自保切割',
+    motiveEval: '只要赶在西苑动怒前把脏水推给外官与沈一石，司礼监便能全身而退',
+    strategicChoice: '弃卒切割并倒打一耙，令严党藩臬顿时腹背受敌',
+    vitalsImpact: { order: 6, panic: 10, trust: -12 },
+    relationshipShifts: { npc_zhengmichang: -26, npc_hemaocai: -24, npc_shenyishi: -34, npc_huzongxian: -10 },
+    severity: 'critical',
+  },
+  npc_zhengmichang: {
+    label: '抛出严府催办私札向浙江各司强压「以改兼赈」',
+    headline: '郑泌昌公堂亮出京城催文！布政使司强发三千份买田契书限三日签押改桑！',
+    actionSummary: '见改桑进度停滞且风声渐紧，布政使郑泌昌狗急跳墙，抬出严府催办私札逼迫地方强推买田，并扬言不签契者按抗旨阻挠国策参劾。',
+    speech: '诸位都睁眼瞧瞧京城催文！五十万匹西洋丝绸差一匹都是欺君大罪——淳安建德春汛难保，由官商出面买田改桑正是以改兼赈的唯一出路，谁再阻挠本官立刻上揭帖参奏！',
+    innerCause: '丝绸死单与严府问责双重逼近，兼并肥差眼看落空',
+    motiveEval: '拿国策大帽压死胡宗宪与海瑞，趁乱把生米煮成熟饭',
+    strategicChoice: '高压强推买田文契，激化官民与藩抚矛盾',
+    vitalsImpact: { resources: 8, panic: 16, trust: -18, order: -8, morale: -14 },
+    relationshipShifts: { npc_hairui: -28, npc_qidazhu: -30, npc_huzongxian: -20, npc_shenyishi: -24 },
+    severity: 'critical',
+  },
+  npc_hemaocai: {
+    label: '调派按察司巡防兵硬闯淳安欲以「通倭」拿办护堤乡勇',
+    headline: '何茂才震怒发兵！按察使司派兵直扑淳安县衙，扬言拿办「通倭刁民」齐大柱！',
+    actionSummary: '恼羞成怒的按察使何茂才无视胡宗宪劝阻，竟派巡防营兵丁直逼淳安，企图给守堤百姓扣上「通倭作乱」死罪并震慑海瑞。',
+    speech: '反了天了！一帮刁民敢持械堵住分水堤，还有个七品县令在背后撑腰？按察司兵马立刻拿办带头通倭的齐大柱，谁敢阻拦按同党论处！',
+    innerCause: '掘堤密谋受阻且手谕恐将败露，企图以刑名武力先下手灭口',
+    motiveEval: '只要坐实淳安乡勇通倭，既能顺势放水淹田又能一举拔掉海瑞',
+    strategicChoice: '强行派兵抓人激怒全县，把浙江推向民变边缘',
+    vitalsImpact: { panic: 20, trust: -20, order: -14, morale: -16 },
+    relationshipShifts: { npc_hairui: -34, npc_qidazhu: -36, npc_huzongxian: -26, npc_tanlun: -22 },
+    severity: 'critical',
+  },
+  npc_hairui: {
+    label: '怀揣《大明律》冒雨拦堤并当众宣读淳安十八日余粮实账',
+    headline: '海瑞青袍立于分水堤头！手捧《大明律》当众宣读严州粮簿，震动杭州官场！',
+    actionSummary: '面对按察司兵马与藩台威压，正七品知县海瑞毫不退缩，将亲勘的淳安建德余粮实数与强买田契当众张贴公堂，并宣布连夜起草直奏密疏。',
+    speech: '《大明律》明文：故决河防害民田庐者斩！淳安官仓只剩十八日余粮，不先借平价米来，海瑞今日就站在这分水堤上——要掘堤，先从本县尸首上踏过去！',
+    innerCause: '百姓口粮与河堤危在旦夕，官场推诿已至忍无可忍之境',
+    motiveEval: '宁以七品乌纱和一条性命撞破铁幕，也要把真实粮账摊到天下人眼前',
+    strategicChoice: '孤身护堤亮账立誓上疏，彻底点燃清流与民心反扑',
+    vitalsImpact: { trust: 16, morale: 16, panic: -8, order: 6 },
+    relationshipShifts: { npc_qidazhu: 28, npc_tanlun: 20, npc_huzongxian: 14, npc_hemaocai: -30, npc_zhengmichang: -28 },
+    severity: 'critical',
+  },
+  npc_tanlun: {
+    label: '启动台州军粮通道并星夜发出直抵裕王府的浙江实情密札',
+    headline: '谭纶果断出手！打通外省漕粮急运水路，并将严州实勘密札星夜发往京城！',
+    actionSummary: '眼看杭州局势濒临失控，台州知府谭纶果断借抗倭粮道先拨急粮稳住严州，同时经裕王清流暗线把浙江兼并黑幕直报京师。',
+    speech: '东南防倭与浙西百姓唇齿相依！台州水路先调急粮济淳安，严州毁堤与分润实情我也已封蜡发往京城——郑藩台、何臬台，这回内阁票拟可遮不住天下耳目了！',
+    innerCause: '局势拖延将同时危及海防与民命，必须兵政双轨破局',
+    motiveEval: '外粮入浙可安民心，密札入京可震慑严党，方能替胡宗宪解开死结',
+    strategicChoice: '同步打通粮道与清流密道，扭转浙江一边倒的强压格局',
+    vitalsImpact: { trust: 14, resources: 10, morale: 12, panic: -10, order: 8 },
+    relationshipShifts: { npc_huzongxian: 20, npc_hairui: 22, npc_zhengmichang: -24, npc_hemaocai: -24 },
+    severity: 'high',
+  },
+  npc_shenyishi: {
+    label: '决绝掀开暗柜二十年官商分润真账并开私家米船济民',
+    headline: '沈一石绝地掀桌！运河码头当众捧出二十年官商分润底册，满城衙门大震！',
+    actionSummary: '彻底看穿杨金水与郑泌昌准备抄家灭口的冷酷算计，沈一石不再充当替罪白手套，当众亮出记清织造局与严党抽成的真账本并开船平价放米。',
+    speech: '世人只骂我沈一石是囤田奸商，今天就把这二十年的真账翻给杭州城瞧瞧！织造局抽了多少、布政司吞了多少、我沈家早被掏成什么空壳——要我顶罪，咱们一块儿上西苑对账！',
+    innerCause: '兔死狗烹绝境已至，与其含冤抄家不如掀翻黑幕自救',
+    motiveEval: '唯有把所有人的名字摊在阳光下，自己和丝行老小才有一线生机',
+    strategicChoice: '公开二十年官商分润铁账，直接炸穿织造局与严党利益链',
+    vitalsImpact: { trust: 14, resources: 8, panic: 10, order: -8, morale: 10 },
+    relationshipShifts: { npc_yangjinshui: -36, npc_zhengmichang: -34, npc_hemaocai: -30, npc_hairui: 26, npc_tanlun: 20 },
+    severity: 'critical',
+  },
+  npc_qidazhu: {
+    label: '敲响铜锣聚起两县抗倭老乡勇冒雨死守新安江分水堤',
+    headline: '淳安铜锣震天！齐大柱率数百抗倭乡勇与乡亲连夜筑垒死守新安江分水堤！',
+    actionSummary: '听闻按察司派人夜动堤坝且欲扣「通倭」大帽，血性庄稼汉齐大柱敲响铜锣聚起两县乡民，高举当年抗倭功牌誓与大堤共存亡。',
+    speech: '父老乡亲们都看清楚！俺齐大柱肩上这道倭寇刀疤还在，今天有人想挖大堤淹咱祖田，还想扣俺们通倭的帽子——只要官府不运平价粮来，咱两县人就拿血肉挡在这堤口上！',
+    innerCause: '活命田产与全村清白遭到致命威胁，底层忍耐彻底击穿',
+    motiveEval: '亮出抗倭功牌与守堤决心，既震慑掘堤兵丁又盼青天官老爷主持公道',
+    strategicChoice: '大规模乡民护堤对峙，迫使杭州大员直面生死民意',
+    vitalsImpact: { panic: 14, order: -12, morale: 14, trust: -6 },
+    relationshipShifts: { npc_hairui: 24, npc_hemaocai: -38, npc_zhengmichang: -32, npc_huzongxian: 8 },
+    severity: 'critical',
+  },
 };
 
 function buildDynamicBreakingPoint(npc: NpcAgent, zoneName: string, theme: ThemeStyle): BreakingPointBlueprint {
@@ -1607,6 +1705,11 @@ export class CausalPlotEngine {
     if (flags.has('chibi_fire_victory')) {
       if (['npc_zhangzhao', 'npc_caizhong', 'npc_jianggan'].includes(npcId)) return true;
     }
+    if (flags.has('ming_counterfactual_reform')) {
+      if (['npc_huzongxian', 'npc_hairui', 'npc_tanlun', 'npc_qidazhu', 'npc_shenyishi'].includes(npcId)) {
+        return true;
+      }
+    }
     return false;
   }
 
@@ -1633,6 +1736,10 @@ export class CausalPlotEngine {
     if (flags.has('layoff_reconciled')) {
       const layoffSet = new Set(['npc_vp', 'npc_cto', 'npc_tech_lead', 'npc_union_fe', 'npc_hrbp']);
       if (layoffSet.has(npcIdA) && layoffSet.has(npcIdB)) return true;
+    }
+    if (flags.has('ming_counterfactual_reform')) {
+      const mingSet = new Set(['npc_huzongxian', 'npc_hairui', 'npc_tanlun', 'npc_qidazhu', 'npc_shenyishi']);
+      if (mingSet.has(npcIdA) && mingSet.has(npcIdB)) return true;
     }
     return false;
   }
@@ -2095,7 +2202,20 @@ export class CausalPlotEngine {
           `且看这西市风波如何收场——论起“${shared.title}”的是非曲直，在下这票投给${favored.name}！`,
         ],
       };
-      const witnessCandidates = witnessPools[world.theme] || witnessPools.corporate;
+      const scenarioWitnessPools: Record<string, string[]> = {
+        ming_silk_reform: [
+          `在${zone.name}亲耳听完这番交锋，${favored.name}字字切中“${shared.title}”实账要害，${disfavored.name}那套官场托词分明站不住脚！`,
+          `堂前众人皆有耳目，${favored.name}把粮账与《大明律》摊在明面上，倒叫${disfavored.name}半句体面话都接不上！`,
+          `这出浙江改桑大戏越演越真——论起“${shared.title}”的是非利害，明眼人自然看得出${favored.name}占着实理！`,
+        ],
+        palace_tea: [
+          `在${zone.name}听见这番对峙，${favored.name}句句直指“${shared.title}”破绽，${disfavored.name}脸色都白了三分！`,
+          `六宫耳目众多，${favored.name}这番当面拆穿掷地有声，${disfavored.name}怕是再难拿体面话糊弄过去。`,
+          `凤仪宫烛影之下是非难掩——单论“${shared.title}”，旁观者心里早就偏向${favored.name}了。`,
+        ],
+      };
+      const witnessCandidates =
+        scenarioWitnessPools[world.scenarioId] || witnessPools[world.theme] || witnessPools.corporate;
       const witnessLine = uniquifySpeech
         ? uniquifySpeech(witnessCandidates, witness.id)
         : witnessCandidates[seed % witnessCandidates.length];
@@ -2198,6 +2318,7 @@ export class CausalPlotEngine {
       coastal: '回声谷',
       changan: '长安西市',
     };
+    if (world.scenarioId === 'ming_silk_reform') return '浙江官场';
     if (world.scenarioId === 'palace_tea') return '凤仪宫';
     if (world.scenarioId === 'celebrity_scandal') return '热搜圈';
     if (world.scenarioId === 'chibi_eve') return '江东柴桑';
@@ -2245,6 +2366,7 @@ export class CausalPlotEngine {
         raw
       );
       if (!isCynicalPrivate) return cleaned;
+      if (world.scenarioId === 'ming_silk_reform') return '凡事须以朝廷国策、东南大局与《大明律》为重，绝不容私心坏法';
       if (world.scenarioId === 'palace_tea') return '六宫之事皆须讲规矩、凭实证，绝不容私心妄断';
       if (world.scenarioId === 'celebrity_scandal') return '一切都以公开证据与最终结果说话';
       const publicDefenses: Record<ThemeStyle, string> = {
@@ -2393,6 +2515,36 @@ export class CausalPlotEngine {
     };
 
     const poolsByScenario: Record<string, { t1: string[]; t2: string[]; t3: string[]; t4: string[] }> = {
+      ming_silk_reform: {
+        t1: [
+          `${target.name}，且留步！在这${zone.name}当着众人面，关于“${topic}”休要再拿国策体面敷衍——${iBelief}，今日须把账本算个明白！`,
+          `好个冤家路窄啊，${target.name}！新安江春汛逼近、五十万匹丝绸死单压顶，“${topic}”闹得杭州人人自危，你在${zone.name}坐得住么？`,
+          `${target.name}，莫装糊涂了！淳安建德官仓余粮见底，“${topic}”分明关乎数十万百姓活命——${iBelief}，敢不敢当堂对质？`,
+          `巧得很，${target.name}！我正愁寻不着正主，“${topic}”背后到底藏着多少官商私账与田契猫腻，今日在${zone.name}一并摊开！`,
+          `大明律法与东南民命当前，${target.name}却借着“${topic}”在${zone.name}暗做文章！${iBelief}，真当满浙官民都是瞎子不成？`,
+        ],
+        t2: [
+          `${initiator.name}，休在${zone.name}含血喷人！空口白牙便欲拿大罪压朝廷命官？${tBelief}——有本事拿实账与题本说话！`,
+          `呵，好一张利嘴啊，${initiator.name}！“${topic}”牵涉国库亏空与西苑圣意，你倒急着在${zone.name}唱高调——${tBelief}，休想扣大帽子！`,
+          `荒谬至极，${initiator.name}！我行事处处合乎朝廷章程与地方实情，关于“${topic}”岂容你一面之词污蔑？${tBelief}，寸步不让！`,
+          `莫把道听途说的流言当铁证，${initiator.name}！在${zone.name}慷慨陈词半日，可曾想过交不足丝绸、断了抗倭军饷谁来担责？${tBelief}！`,
+          `真是站着说话不觉腰酸，${initiator.name}！你只顾着在${zone.name}博清名，可曾算过京城严府与司礼监这本难念的经？${tBelief}！`,
+        ],
+        t3: [
+          `事到如今还在巧舌如簧，${target.name}！在${zone.name}扯着“${topic}”打官腔，连淳安农夫都骗不过！今日不交实账绝不罢休！`,
+          `好一个“拿实账说话”！${target.name}，待“${topic}”的真凭实据随直奏密疏摆上御案，看你还能拿什么保住头顶这顶乌纱！`,
+          `每多拖延半日，严州便多一分决堤断炊之险、沿海便多一分欠饷之忧！${target.name}，你执意在${zone.name}捂着“${topic}”不松口，就不怕东南生变么？`,
+          `嘴上满是体恤圣心与筹措国用，暗地里净干些兼并民田、卸磨杀驴的勾当！${target.name}，今日在${zone.name}就“${topic}”把新账旧账算清！`,
+          `别再拿朝廷体面当遮羞布了，${target.name}！“${topic}”早已把你们的算盘照得通透，这回在${zone.name}休想蒙混过关！`,
+        ],
+        t4: [
+          `话不投机半句多，${initiator.name}！你尽管在${zone.name}大放厥词，待八百里加急题本抵京批红之时，且看${placeName}究竟是谁笑到最后！`,
+          `吓唬谁呢，${initiator.name}！既然你执意拿“${topic}”发难，那今日情面尽断——往后在浙江官场各凭实据与手段，走着瞧！`,
+          `狂言易出，收场难料！${initiator.name}，记好你此刻在${zone.name}说的每个字，莫等司礼监严查下来反噬自家头上才追悔莫及！`,
+          `哼，这点把戏也敢在${zone.name}卖弄！${initiator.name}，我手里的底牌尚未亮出一半，嘉靖四十年这局大棋才刚过中盘！`,
+          `是非曲直自有朝廷公论与青史明断！${initiator.name}，懒得在此与你作口舌之争，待西苑旨意南下再见真章！`,
+        ],
+      },
       palace_tea: {
         t1: [
           `${target.name}，且留步！在这${zone.name}众目睽睽之下，关于“${topic}”休要再拿体面话搪塞——${iBelief}，今日须当面剖个明白！`,

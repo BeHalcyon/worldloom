@@ -429,6 +429,7 @@ export interface FateCard {
     };
     weather?: WeatherType;
     ruleDelta?: Partial<WorldEnvironment['rules']>;
+    ledgerDelta?: Record<string, number>;
   };
   cooldownTicks: number;
   lastUsedTick?: number;
@@ -617,6 +618,22 @@ export interface PlayerPersona {
   goalSummary: string;
 }
 
+export interface ScenarioLedgerItem {
+  id: string;
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  unit: string;
+  targetLabel?: string;
+  tone: 'gold' | 'teal' | 'danger' | 'neutral';
+  hint: string;
+  /** When true, higher values indicate higher risk/danger (e.g. imperial suspicion) */
+  invertTone?: boolean;
+  warnAt?: number;
+  dangerAt?: number;
+}
+
 export interface ScenarioTemplate {
   id: string;
   title: string;
@@ -648,6 +665,10 @@ export interface ScenarioTemplate {
   isQuickStarter?: boolean;
   /** Curated playable protagonist & director roles for instant 3-second entry */
   playableRoles?: PlayableRoleOption[];
+  /** Hard scenario-specific institutional / fiscal ledger counters enforced in prompts & UI */
+  initialLedger?: ScenarioLedgerItem[];
+  /** Hard institutional & historical rules injected into every AI & local reasoning step */
+  institutionalRules?: string[];
 }
 
 export interface WorldState {
@@ -702,6 +723,10 @@ export interface WorldState {
   playableRoles?: PlayableRoleOption[];
   groupDialogues?: GroupDialogueEntry[];
   narrativeFlags?: string[];
+  /** Hard scenario-specific institutional / fiscal ledger tracked across acts */
+  scenarioLedger?: ScenarioLedgerItem[];
+  /** Hard historical & institutional rules governing agent behavior */
+  institutionalRules?: string[];
 }
 
 // ---- V2 Gameplay Loop: Dilemmas, Missions, Clues, Confrontations & Endings -
@@ -757,6 +782,7 @@ export interface DilemmaChoice {
     grantClue?: Omit<ClueItem, 'discoveredAtTick' | 'usedInConfrontation'>;
     credibilityDelta?: number;
     narrativeFlags?: string[];
+    ledgerDelta?: Record<string, number>;
     outcomeHeadline: string;
     outcomeNarrative: string;
   };
@@ -766,6 +792,7 @@ export interface DilemmaChoice {
     description: string;
     vitals?: Partial<WorldVitals>;
     ruleDelta?: Partial<WorldEnvironment['rules']>;
+    ledgerDelta?: Record<string, number>;
     headline?: string;
   };
 }
@@ -803,6 +830,7 @@ export interface PendingRipple {
   description: string;
   vitals?: Partial<WorldVitals>;
   ruleDelta?: Partial<WorldEnvironment['rules']>;
+  ledgerDelta?: Record<string, number>;
   headline?: string;
 }
 

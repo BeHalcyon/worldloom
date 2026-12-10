@@ -38,6 +38,37 @@ import { CognitiveCore, formatClockLabel, type ThoughtStreamCallback } from './c
 import { SpatialEngine } from './spatialEngine.js';
 
 const DEFAULT_ROLES_BY_SCENARIO: Record<string, PlayableRoleOption[]> = {
+  ming_silk_reform: [
+    {
+      id: 'role_ming_huzongxian',
+      mode: 'role',
+      npcId: 'npc_huzongxian',
+      roleName: '胡宗宪',
+      title: '浙直总督兼浙江巡抚 · 夹缝柱石',
+      oneLiner: '前线抗倭欠饷如山，京城严党与织造局又逼着改稻为桑——既不能毁堤逼民，又不能断了军饷。',
+      goalSummary: '截住毁堤毒计、借邻省平价粮稳住浙西，以粮换桑保东南不乱',
+      accentColor: '#C87D55',
+    },
+    {
+      id: 'role_ming_hairui',
+      mode: 'role',
+      npcId: 'npc_hairui',
+      roleName: '海瑞',
+      title: '淳安县知县 · 正七品铁骨',
+      oneLiner: '一介七品知县直面布政使、按察使与织造太监：手握《大明律》，宁丢乌纱绝不许淹田兼并。',
+      goalSummary: '查实毁堤与沈家分润暗账，借清流与密疏撬动浙江贪腐大局',
+      accentColor: '#4BA39B',
+    },
+    {
+      id: 'role_ming_god',
+      mode: 'god',
+      roleName: '历史导演',
+      title: '上帝视角 · 执掌嘉靖四十年',
+      oneLiner: '俯瞰内廷司礼监、严党藩臬、抗倭督抚与淳安百姓的硬账本博弈，亲手验证历史反事实。',
+      goalSummary: '拨动丝绸、余粮、军饷与圣意警觉，推演截然不同的大明东南终局',
+      accentColor: '#D4A359',
+    },
+  ],
   chibi_eve: [
     {
       id: 'role_chibi_zhouyu',
@@ -483,6 +514,8 @@ export class SimulationEngine {
       playerPersona: initialPersona,
       groupDialogues: [],
       narrativeFlags: [],
+      scenarioLedger: scenario.initialLedger ? deepClone(scenario.initialLedger) : undefined,
+      institutionalRules: scenario.institutionalRules ? [...scenario.institutionalRules] : undefined,
     };
 
     // Hydrate rich 60-character depth (personalStory, vulnerability, named bonds) & mission progress
@@ -939,6 +972,9 @@ export class SimulationEngine {
       // Process any delayed Dilemma Ripple consequences due this tick
       this.processDueRipples(world, newEvents);
 
+      // Apply scenario-specific hard institutional ledger drift (e.g., Ming 1561 spring grain depletion / silk quota)
+      this.applyTickLedgerDrift(world);
+
       // Passive eavesdropping / clue discovery in Player Mode when standing with clue source
       if (world.playMode === 'player') {
         this.tryPassiveClueDiscovery(world, newEvents);
@@ -1250,6 +1286,11 @@ export class SimulationEngine {
       }
     }
 
+    // 7c. Update hard institutional scenario ledger (e.g., Ming silk quota, grain days, war fund, court alert)
+    if (fx.ledgerDelta) {
+      this.applyLedgerDelta(world, fx.ledgerDelta);
+    }
+
     // 8. Record memories in involved NPCs so cognitive core reacts organically!
     const speaker = world.npcs.find((n) => n.id === dilemma.speakerNpcId);
     const affectedNpcs = world.npcs.filter(
@@ -1286,6 +1327,7 @@ export class SimulationEngine {
         description: choice.delayedRipple.description,
         vitals: choice.delayedRipple.vitals,
         ruleDelta: choice.delayedRipple.ruleDelta,
+        ledgerDelta: choice.delayedRipple.ledgerDelta,
         headline: choice.delayedRipple.headline,
       });
     }
@@ -1853,6 +1895,9 @@ export class SimulationEngine {
       }
       if (card.effects.ruleDelta) {
         this.applyRuleDelta(world, card.effects.ruleDelta);
+      }
+      if (card.effects.ledgerDelta) {
+        this.applyLedgerDelta(world, card.effects.ledgerDelta);
       }
 
       if (card.effects.rumor) {
@@ -2698,6 +2743,69 @@ export class SimulationEngine {
     if (delta.morale) v.morale = safeClamp(v.morale + delta.morale, 0, 100, v.morale);
   }
 
+  private applyLedgerDelta(world: WorldState, delta: Record<string, number>): void {
+    if (!world.scenarioLedger || world.scenarioLedger.length === 0) return;
+    for (const item of world.scenarioLedger) {
+      const d = delta[item.id];
+      if (typeof d !== 'number' || !Number.isFinite(d) || d === 0) continue;
+      const min = item.min ?? 0;
+      const max = item.max ?? 100;
+      item.value = Math.round(safeClamp(item.value + d, min, max, item.value));
+      this.refreshLedgerTone(item);
+    }
+  }
+
+  private refreshLedgerTone(item: NonNullable<WorldState['scenarioLedger']>[number]): void {
+    const val = item.value;
+    if (item.invertTone) {
+      if (item.dangerAt !== undefined && val >= item.dangerAt) {
+        item.tone = 'danger';
+      } else if (item.warnAt !== undefined && val >= item.warnAt) {
+        item.tone = 'gold';
+      } else {
+        item.tone = 'teal';
+      }
+    } else {
+      if (item.dangerAt !== undefined && val <= item.dangerAt) {
+        item.tone = 'danger';
+      } else if (item.warnAt !== undefined && val <= item.warnAt) {
+        item.tone = 'gold';
+      } else {
+        item.tone = 'teal';
+      }
+    }
+  }
+
+  private applyTickLedgerDrift(world: WorldState): void {
+    if (world.scenarioId !== 'ming_silk_reform' || !world.scenarioLedger?.length) return;
+    const flags = new Set(world.narrativeFlags || []);
+    const delta: Record<string, number> = {};
+
+    // Hard spring-famine grain reality: without grain loan/Shen's relief barges, grain reserves drain every act
+    if (flags.has('dike_breached')) {
+      delta.grain_days = -2;
+      delta.court_alert = 3;
+      delta.war_fund = -2;
+    } else if (flags.has('grain_loan_started') || flags.has('shen_saved_grain_deal')) {
+      delta.grain_days = 1;
+      delta.silk_quota = 2;
+    } else {
+      delta.grain_days = -1;
+      delta.silk_quota = 1;
+    }
+
+    // Coastal anti-wokou war fund slowly erodes if order & trust collapse
+    if (world.environment.vitals.panic >= 68) {
+      delta.war_fund = (delta.war_fund ?? 0) - 2;
+      delta.court_alert = (delta.court_alert ?? 0) + 3;
+    } else if (flags.has('dike_saved') && world.environment.vitals.trust >= 54) {
+      delta.court_alert = (delta.court_alert ?? 0) - 1;
+      delta.war_fund = (delta.war_fund ?? 0) + 1;
+    }
+
+    this.applyLedgerDelta(world, delta);
+  }
+
   private applyRuleDelta(world: WorldState, delta: Partial<WorldState['environment']['rules']>): void {
     const r = world.environment.rules;
     if (delta.informationTransparency) {
@@ -2768,6 +2876,7 @@ export class SimulationEngine {
       if (ripple.triggerTick <= tick) {
         if (ripple.vitals) this.applyVitalDelta(world, ripple.vitals);
         if (ripple.ruleDelta) this.applyRuleDelta(world, ripple.ruleDelta);
+        if (ripple.ledgerDelta) this.applyLedgerDelta(world, ripple.ledgerDelta);
         if (ripple.headline) world.environment.headline = ripple.headline;
 
         const ev: WorldEvent = {

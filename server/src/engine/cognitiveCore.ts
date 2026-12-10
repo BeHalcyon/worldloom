@@ -127,6 +127,22 @@ function cleanPlainTextLlmReply(raw: string, npcName: string): string {
     .trim();
 }
 
+function formatInstitutionalPromptBlock(world: WorldState): { rulesBlock: string; ledgerLine: string } {
+  const rules = world.institutionalRules || [];
+  const ledger = world.scenarioLedger || [];
+  const rulesBlock =
+    rules.length > 0
+      ? `【本世界硬制度与史实铁律（绝对不可违背）】：\n${rules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
+      : '';
+  const ledgerLine =
+    ledger.length > 0
+      ? `【当前硬账本实况（不得凭空变出银粮或忽视约束）】：${ledger
+          .map((item) => `${item.label}=${item.value}${item.targetLabel || item.unit}（${item.hint}）`)
+          .join('；')}`
+      : '';
+  return { rulesBlock, ledgerLine };
+}
+
 function formatDialogueMoodShiftNote(params: {
   npcName: string;
   dFear: number;
@@ -828,17 +844,22 @@ export class CognitiveCore {
         })
         .join('\n');
 
+      const { rulesBlock, ledgerLine } = formatInstitutionalPromptBlock(world);
       const systemPrompt = [
         `你是电影级社会推演剧《${world.title}》的群戏导演，请一次性演绎一场紧张逼真的【多人当面对质 / 圆桌摊牌】场景！`,
+        rulesBlock,
         `【绝对规则】：`,
         `1. 必须严格按出场顺序为在场的全部 ${targets.length} 位角色各写一条回应，后开口的角色不仅要回应玩家，还必须明确接茬/反呛/帮腔前面刚开口的同场角色！`,
-        `2. 台词必须极富人味、口语化、针锋相对或暗藏机锋；严禁出现游戏系统词、数值指标或 AI 书面腔（如“观察者/公信力/互信/紧张度/最优解/底层逻辑/第X刻”）。`,
+        `2. 台词必须极富人味、口语化、针锋相对或暗藏机锋；严禁出现游戏系统词、数值指标或 AI 书面腔（如“观察者/公信力/互信/紧张度/最优解/底层逻辑/第X刻”）。历史场景严禁串朝代公文词（如明代严禁用清代“密折”，改用题本/奏本/揭帖/密疏）。`,
         `3. 严格输出单个合法 JSON 对象：`,
         `{ "reactions": [ { "npcId": "角色npcId", "speech": "35-95字鲜活口语台词（需回应玩家及同场其他人）", "innerThought": "25-60字此刻藏在心底没说出口的真想法", "moodDelta": { "fear": -10..15, "anger": -10..15, "hope": -10..15, "trust": -10..15, "stress": -10..15 }, "attitudeDelta": -15..15 } ], "clashSummary": "25-55字现场化学反应总结（谁站了哪边、谁被当场戳中或孤立）" }`,
-      ].join('\n');
+      ]
+        .filter(Boolean)
+        .join('\n');
 
       const userPrompt = [
         `当前时辰：${world.environment.clockLabel} | 眼下风声：${world.environment.headline}`,
+        ledgerLine,
         world.narrativeFlags && world.narrativeFlags.length > 0
           ? `已落定剧情脉络：${world.narrativeFlags.join('、')}`
           : '',
@@ -1170,13 +1191,15 @@ export class CognitiveCore {
         .map((b) => `与${b.targetName || b.targetId}（${b.relationTag}）：${b.story}`)
         .join('；');
 
+      const { rulesBlock, ledgerLine } = formatInstitutionalPromptBlock(world);
       const systemPrompt = [
         `你是故事世界《${ctx.worldTitle}》里一个活生生的人：【${ctx.npc.name}】（${ctx.npc.role}）。`,
         ctx.npc.personalStory ? `你的过往经历：${ctx.npc.personalStory}` : `你的背景：${ctx.npc.bio}`,
         ctx.npc.vulnerability ? `你的心底软肋：${ctx.npc.vulnerability}` : '',
         `说话腔调与习惯：${ctx.npc.speakingStyle}；贴合时代与身份的常用词：${voice.lexicon.join('、')}。`,
         `你此刻藏在心底、绝不轻易对敌手摊牌的私心：${ctx.npc.secretAgenda}`,
-        `【拟人铁律 — 严禁 AI 味】：像电影或小说里站在现场的真人一样开口说话——允许停顿、冷笑、反问、叹气、话留半句、顾左右而言他。绝对禁止出现任何游戏系统词、数字指标或 AI 书面腔（如“观察者”“公信力”“互信”“紧张度”“最优解”“权衡利弊”“底层逻辑”“暗线”“局势演化”“情绪海啸”“第X刻”“确信XX%”），也不要把你的人设原文生硬复述出来！古风/历史世界严禁使用现代金融或互联网词汇。`,
+        rulesBlock,
+        `【拟人铁律 — 严禁 AI 味】：像电影或小说里站在现场的真人一样开口说话——允许停顿、冷笑、反问、叹气、话留半句、顾左右而言他。绝对禁止出现任何游戏系统词、数字指标或 AI 书面腔（如“观察者”“公信力”“互信”“紧张度”“最优解”“权衡利弊”“底层逻辑”“暗线”“局势演化”“情绪海啸”“第X刻”“确信XX%”），也不要把你的人设原文生硬复述出来！古风/历史世界严禁使用现代金融或互联网词汇，明代严禁误用清代“密折”（改用题本/奏本/揭帖/密疏）。`,
         `【信息边界】：你只能知道下方“同区在场的人 / 你亲耳听到的传闻 / 你的记忆 / 眼前对话者刚问你的话”中的事，不能未卜先知。`,
         `【禁止复读】：严禁套用陈词滥调，禁止把对方的原话放进引号里机械复述，禁止使用这些近期出现过的开头：${bannedOpenings.join(' / ') || '无'}。`,
         `请严格输出单个合法 JSON 对象：`,
@@ -1194,6 +1217,7 @@ export class CognitiveCore {
 
       const userPrompt = [
         `时辰与氛围：${ctx.environment.clockLabel}，${moodFeel}`,
+        ledgerLine,
         `所在地点：【${ctx.zone.name}】，相邻可去之地：${(extras.connectedZoneIds || []).join('、') || '无'}`,
         `同处一室的人：${ctx.nearbyNpcs.map((n) => `${n.name}（${n.role}）`).join('、') || '眼下独处'}`,
         nearbyBondNotes ? `你与在场之人的恩怨羁绊：${nearbyBondNotes}` : '',

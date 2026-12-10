@@ -7,6 +7,7 @@ export interface CharacterDepthProfile {
 }
 
 export const SCENARIO_PLAYER_ROLES: Record<string, string> = {
+  ming_silk_reform: '浙江察院密访书吏',
   palace_tea: '凤仪宫密探女官',
   celebrity_scandal: '公关危机操盘顾问',
   layoff_eve: '外聘风控顾问',

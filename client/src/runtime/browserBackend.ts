@@ -138,7 +138,7 @@ class BrowserBackend {
         zoneCount: s.zones.length,
         factionCount: s.factions.length,
         factions: s.factions.map((f) => ({ name: f.name, color: f.color })),
-        castPreview: s.npcs.slice(0, 6).map((n) => ({
+        castPreview: s.npcs.slice(0, s.isQuickStarter ? 8 : 6).map((n) => ({
           id: n.id,
           name: n.name,
           role: n.role,

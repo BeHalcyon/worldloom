@@ -125,6 +125,24 @@ const GROUP_QUICK_REPLIES: GroupQuickReplyChip[] = [
   },
 ];
 
+const MING_GROUP_QUICK_REPLIES: GroupQuickReplyChip[] = [
+  {
+    label: '当堂核对银粮真账',
+    tone: 'probe',
+    template: '{names}，今天当堂把五十万匹丝绸、浙西官仓余粮与抗倭军饷摊开来算——谁在虚报账目，当场对质！',
+  },
+  {
+    label: '追问分水堤密令',
+    tone: 'pressure',
+    template: '{names}，新安江分水堤夜半异动到底是谁递的手谕？别拿「改稻为桑」搪塞，今天必须给东南百姓一个交代！',
+  },
+  {
+    label: '以东南大局逼表态',
+    tone: 'ally',
+    template: '{names}，题本与揭帖随时要呈通政司与西苑——谁愿借粮保堤走活路，谁想拉全浙江陪葬，当面表态！',
+  },
+];
+
 const FALLBACK_QUICK_REPLIES: QuickReplyChip[] = [
   {
     label: '试探口风',
@@ -1292,6 +1310,31 @@ export const StoryStageView: React.FC<Props> = ({
           </div>
         )}
 
+        {/* A1.5. Compact Hard Institutional Ledger Strip (e.g. Ming Jiajing 40 Fiscal & Dike Ledger) */}
+        {world.scenarioLedger && world.scenarioLedger.length > 0 && (
+          <div className="scenario-ledger-strip" data-testid="scenario-ledger-strip">
+            <span className="scenario-ledger-badge" title={world.institutionalRules?.join('\n') || '本局制度硬账本'}>
+              📜 {world.scenarioId === 'ming_silk_reform' ? '嘉靖硬账本' : '制度硬账本'}
+            </span>
+            <div className="scenario-ledger-items">
+              {world.scenarioLedger.map((item) => (
+                <div
+                  key={item.id}
+                  className={`scenario-ledger-pill scenario-ledger-pill--${item.tone}`}
+                  title={item.hint || `${item.label}：${item.value}${item.targetLabel || item.unit}`}
+                  data-testid={`ledger-item-${item.id}`}
+                >
+                  <span className="scenario-ledger-label">{item.label}</span>
+                  <strong className="scenario-ledger-val mono">
+                    {item.value}
+                    {item.targetLabel || item.unit}
+                  </strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* A2. Subtle Contextual 1-Line 「🎬 本幕行动建议」 Cue Bar */}
         <div className="act-director-hint" data-testid="act-director-hint">
           <span className="act-director-hint-badge">🎬 本幕行动建议</span>
@@ -2115,7 +2158,7 @@ export const StoryStageView: React.FC<Props> = ({
                 {/* 3. Anchored Group Footer: 3 Tailor-Made Confrontation Quick-Replies + Input */}
                 <div className="story-chat-footer">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    {GROUP_QUICK_REPLIES.map((chip, idx) => {
+                    {(world.scenarioId === 'ming_silk_reform' ? MING_GROUP_QUICK_REPLIES : GROUP_QUICK_REPLIES).map((chip, idx) => {
                       const namesStr =
                         selectedGroupIds
                           .map((id) => npcById.get(id)?.name)

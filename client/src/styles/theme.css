@@ -1680,3 +1680,85 @@ input[type='range'].brass-slider::-webkit-slider-thumb {
 .review-fate-card:hover {
   border-color: rgba(212, 163, 89, 0.35);
 }
+
+/* 7. Hard Institutional Ledger Strip (Ming Silk Reform & Historical Scenarios) */
+.scenario-ledger-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: linear-gradient(120deg, rgba(38, 24, 21, 0.88), rgba(16, 22, 33, 0.92));
+  border: 1px solid rgba(212, 163, 89, 0.32);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.scenario-ledger-badge {
+  flex-shrink: 0;
+  font-size: 10.8px;
+  font-weight: 800;
+  color: #f3d28b;
+  letter-spacing: 0.03em;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(212, 163, 89, 0.14);
+  border: 1px solid rgba(212, 163, 89, 0.36);
+  white-space: nowrap;
+}
+
+.scenario-ledger-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.scenario-ledger-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(9, 13, 20, 0.68);
+  border: 1px solid rgba(232, 223, 200, 0.12);
+  font-size: 11px;
+  min-width: 0;
+}
+
+.scenario-ledger-label {
+  color: #b8c4d8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scenario-ledger-val {
+  font-size: 11.4px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.scenario-ledger-pill--teal {
+  border-color: rgba(75, 163, 155, 0.42);
+}
+.scenario-ledger-pill--teal .scenario-ledger-val {
+  color: #8ce3da;
+}
+
+.scenario-ledger-pill--gold {
+  border-color: rgba(232, 190, 118, 0.42);
+}
+.scenario-ledger-pill--gold .scenario-ledger-val {
+  color: #f4d389;
+}
+
+.scenario-ledger-pill--danger {
+  border-color: rgba(224, 90, 71, 0.52);
+  background: rgba(224, 90, 71, 0.11);
+}
+.scenario-ledger-pill--danger .scenario-ledger-val {
+  color: #ff9c8d;
+}

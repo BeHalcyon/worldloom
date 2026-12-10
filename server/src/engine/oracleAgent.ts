@@ -20,7 +20,13 @@ function classifyEndingArchetype(world: WorldState): {
   }
   const flags = new Set(world.narrativeFlags || []);
   const v = world.environment.vitals;
-  if (flags.has('scandal_reconciled') || flags.has('palace_truth_resolved') || flags.has('layoff_reconciled')) {
+  if (
+    flags.has('scandal_reconciled') ||
+    flags.has('palace_truth_resolved') ||
+    flags.has('layoff_reconciled') ||
+    flags.has('ming_counterfactual_reform') ||
+    flags.has('ming_expose_yan_faction')
+  ) {
     return {
       title: '逆风翻盘 · 共识破局',
       badge: '反转胜局',
@@ -265,9 +271,14 @@ export class OracleAgent {
     }
     if (clues.length > 0) actionBits.push(`查获实证 ${clues.length} 条`);
 
+    const ledgerSummary =
+      world.scenarioLedger && world.scenarioLedger.length > 0
+        ? `硬账本终盘：${world.scenarioLedger.map((l) => `${l.label} ${l.value}${l.targetLabel || l.unit}`).join(' · ')}。`
+        : '';
+
     let executiveSummary = `你以【${roleLabel}】身份在《${world.title}》（${branchLabel}）推进至第 ${world.environment.tick} 幕，${
       actionBits.length > 0 ? `先后完成${actionBits.join('、')}，` : ''
-    }最终铸就「${archetype.title}」格局。终盘态势：秩序 ${Math.round(v.order)}、信任 ${Math.round(
+    }最终铸就「${archetype.title}」格局。${ledgerSummary}终盘态势：秩序 ${Math.round(v.order)}、信任 ${Math.round(
       v.trust
     )}、资源 ${Math.round(v.resources)}、恐慌 ${Math.round(v.panic)}。`;
 
@@ -317,6 +328,9 @@ export class OracleAgent {
         `场景：${world.title} (${branchLabel}, 第 ${world.environment.tick} 幕) | 玩家扮演：${roleLabel}`,
         `结局原型：${archetype.title}`,
         `核心指标：秩序=${Math.round(v.order)}, 信任=${Math.round(v.trust)}, 资源=${Math.round(v.resources)}, 恐慌=${Math.round(v.panic)}`,
+        world.scenarioLedger?.length
+          ? `硬账本实况：${world.scenarioLedger.map((l) => `${l.label}=${l.value}${l.targetLabel || l.unit}`).join('；')}`
+          : '',
         `世界规则：透明度=${Math.round(rules.informationTransparency)}, 流言传染=${Math.round(rules.rumorVirality)}, 稀缺度=${Math.round(rules.resourceScarcity)}`,
         `关键转折：${topTurningPoints.map((e) => `${e.clockLabel} ${e.title}`).join('；')}`,
         `真实对话名场面：${iconicQuotes.map((q) => `${q.npcName}: ${q.quote.slice(0, 48)}`).join(' | ')}`,
@@ -404,10 +418,20 @@ export class OracleAgent {
         )
         .join('\n');
 
+      const rulesNote =
+        world.institutionalRules && world.institutionalRules.length > 0
+          ? ` 制度铁律：${world.institutionalRules.join(' ')}`
+          : '';
+      const ledgerNote =
+        world.scenarioLedger && world.scenarioLedger.length > 0
+          ? `当前硬账本：${world.scenarioLedger.map((l) => `${l.label}=${l.value}${l.targetLabel || l.unit}`).join('；')}`
+          : '';
+
       const { response: aiRes, fallbackReason: extReason } = await this.providerManager.tryExternalGenerateWithMeta({
-        systemPrompt: `你是《${world.title}》里的真人角色【${npc.name}】（${npc.role}）。${npc.personalStory ? `过往：${npc.personalStory}` : ''}${npc.vulnerability ? ` 软肋：${npc.vulnerability}` : ''} 说话风格：${npc.speakingStyle}。隐藏私心：${npc.secretAgenda}。${bondSummary ? `人物恩怨：${bondSummary}。` : ''}${personaPromptLine} 请像真人在现场接受私下对话一样口语化作答，严禁出现系统词、数字指标、AI书面腔或“观察者/公信力/互信”，严禁机械复述对方原话。严格输出 JSON：{ "innerThought": "40-75字你心底真正没说出口的话", "reply": "60-140字鲜活口语回答" }`,
+        systemPrompt: `你是《${world.title}》里的真人角色【${npc.name}】（${npc.role}）。${npc.personalStory ? `过往：${npc.personalStory}` : ''}${npc.vulnerability ? ` 软肋：${npc.vulnerability}` : ''} 说话风格：${npc.speakingStyle}。隐藏私心：${npc.secretAgenda}。${bondSummary ? `人物恩怨：${bondSummary}。` : ''}${personaPromptLine}${rulesNote} 请像真人在现场接受私下对话一样口语化作答，严禁出现系统词、数字指标、AI书面腔或“观察者/公信力/互信”，历史场景严禁串朝代用词（如明代严禁用清代“密折”），严禁机械复述对方原话。严格输出 JSON：{ "innerThought": "40-75字你心底真正没说出口的话", "reply": "60-140字鲜活口语回答" }`,
         userPrompt: [
           `眼下风声：${world.environment.headline}`,
+          ledgerNote,
           `你记得的事：${npc.memories.slice(-5).map((m) => m.summary).join('；') || '暂无'}`,
           priorHistory ? `此前你们聊过：\n${priorHistory}` : '',
           `${addr.isRoleMode ? `${addr.displayIdentity}当面对你说` : '来客追问'}：${question}`,
@@ -490,6 +514,9 @@ export class OracleAgent {
         userPrompt: [
           `世界：《${world.title}》（Tick ${world.environment.tick}）`,
           `指标：秩序=${Math.round(v.order)}, 信任=${Math.round(v.trust)}, 资源=${Math.round(v.resources)}, 恐慌=${Math.round(v.panic)}`,
+          world.scenarioLedger?.length
+            ? `硬账本：${world.scenarioLedger.map((l) => `${l.label}=${l.value}${l.targetLabel || l.unit}`).join('；')}`
+            : '',
           `谣言：${world.rumors.slice(0, 4).map((r) => `${r.title}(知情${r.carrierIds.length}人)`).join('；')}`,
           `GraphRAG 命中证据：\n${graphHits.map((h) => `- ${h}`).join('\n')}`,
           `近期事件：${world.events.slice(-6).map((e) => `[${e.clockLabel}] ${e.title}`).join('；')}`,

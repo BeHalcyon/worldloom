@@ -42,12 +42,22 @@ function createTestHarness() {
 }
 
 describe('Worldloom Core Cognitive & Simulation Engine', () => {
-  it('loads all 7 built-in scenarios (2 quick-starters with 6 NPCs/4 zones + 5 classic epics with 12 NPCs/7 zones)', () => {
-    expect(BUILTIN_SCENARIOS.length).toBe(7);
-    expect(BUILTIN_SCENARIOS[0].id).toBe('palace_tea');
-    expect(BUILTIN_SCENARIOS[1].id).toBe('celebrity_scandal');
+  it('loads all 8 built-in scenarios (flagship 8-NPC Ming institutional scenario + 2 quick-starters + 5 classic epics)', () => {
+    expect(BUILTIN_SCENARIOS.length).toBe(8);
+    expect(BUILTIN_SCENARIOS[0].id).toBe('ming_silk_reform');
+    expect(BUILTIN_SCENARIOS[1].id).toBe('palace_tea');
+    expect(BUILTIN_SCENARIOS[2].id).toBe('celebrity_scandal');
     for (const sc of BUILTIN_SCENARIOS) {
-      if (sc.isQuickStarter) {
+      if (sc.id === 'ming_silk_reform') {
+        expect(sc.isHistorical).toBe(true);
+        expect(sc.isQuickStarter).toBe(true);
+        expect(sc.zones.length).toBe(5);
+        expect(sc.npcs.length).toBe(8);
+        expect(sc.maxTicks).toBe(10);
+        expect(sc.playableRoles?.length).toBe(3);
+        expect(sc.initialLedger?.length).toBe(4);
+        expect(sc.institutionalRules?.length).toBe(4);
+      } else if (sc.isQuickStarter) {
         expect(sc.zones.length).toBe(4);
         expect(sc.npcs.length).toBe(6);
         expect(sc.maxTicks).toBe(8);
@@ -733,6 +743,147 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
     const evaluated = evaluateMissionProgress(wNow, testMission);
     expect(evaluated.status).toBe('failed');
     expect(evaluated.progressPercent).toBe(33);
+
+    engine.disposeAll();
+  });
+
+  it('runs flagship ming_silk_reform with strict Ming Jiajing 40 institutional accuracy, dynamic hard ledger, 4-person roundtable, and counterfactual endings', async () => {
+    const { engine, oracle } = createTestHarness();
+    const ming = getScenarioById('ming_silk_reform')!;
+    expect(ming).toBeDefined();
+
+    // --- Path A: Counterfactual Reform (以粮换桑·东南暂安) as 胡宗宪 ---
+    const worldA = engine.createWorldFromScenario(ming);
+    expect(worldA.scenarioLedger?.length).toBe(4);
+    expect(worldA.institutionalRules?.length).toBe(4);
+    const huRole = worldA.playableRoles!.find((r) => r.npcId === 'npc_huzongxian')!;
+    engine.updateSettings(worldA.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: huRole.mode,
+        roleId: huRole.id,
+        npcId: huRole.npcId,
+        roleName: huRole.roleName,
+        title: huRole.title,
+        goalSummary: huRole.goalSummary,
+      },
+    });
+
+    // Authentic Ming official addressal: 海瑞 addresses 胡宗宪 as 胡部堂/胡大人
+    const hairui = engine.getWorld(worldA.worldId)!.npcs.find((n) => n.id === 'npc_hairui')!;
+    const huTalk = await oracle.interviewNpc(
+      engine.getWorld(worldA.worldId)!,
+      hairui,
+      '新安江分水堤今夜若有异动，淳安百姓口粮和《大明律》你怎么守？'
+    );
+    expect(huTalk.reply).toMatch(/胡部堂|胡大人|汝贞/);
+    expect(huTalk.reply).not.toMatch(/密折|西市米价|KPI|期权窗口/);
+
+    // 4-person Ming roundtable confrontation (杨金水 × 郑泌昌 × 何茂才 × 海瑞)
+    const { entry: mingRoundtable } = await engine.processGroupSpeak(
+      worldA.worldId,
+      ['npc_yangjinshui', 'npc_zhengmichang', 'npc_hemaocai', 'npc_hairui'],
+      '今日当堂把五十万匹西洋丝绸、浙西官仓余粮与官商虚报暗账全摊在公案上对质！'
+    );
+    expect(mingRoundtable.reactions.length).toBe(4);
+    expect(mingRoundtable.clashSummary && mingRoundtable.clashSummary.length >= 8).toBe(true);
+    // All 4 speakers in roundtable must have distinct speeches, and upright 海瑞 must NOT panic as a corrupt official!
+    const uniqueRoundtableSpeeches = new Set(mingRoundtable.reactions.map((r) => r.speech));
+    expect(uniqueRoundtableSpeeches.size).toBe(4);
+    const haiReaction = mingRoundtable.reactions.find((r) => r.npcId === 'npc_hairui')!;
+    expect(haiReaction.innerThought || '').not.toContain('兜不住');
+
+    // Play Ming fate card (借调邻省平价官粮) and verify hard ledger grain_days increases!
+    const grainBeforeCard = engine
+      .getWorld(worldA.worldId)!
+      .scenarioLedger!.find((l) => l.id === 'grain_days')!.value;
+    engine.applyIntervention(worldA.worldId, {
+      kind: 'fate_card',
+      cardId: 'card_ming_borrow_grain',
+      message: '借调邻省平价官粮',
+    });
+    const grainAfterCard = engine
+      .getWorld(worldA.worldId)!
+      .scenarioLedger!.find((l) => l.id === 'grain_days')!.value;
+    expect(grainAfterCard).toBeGreaterThan(grainBeforeCard);
+
+    // Step through all 10 acts choosing the counterfactual "以粮换桑" path on all 3 dilemmas (ticks 2, 5, 8)
+    const dilemmaTicksA: number[] = [];
+    for (let t = 1; t <= 10; t++) {
+      await engine.stepOnce(worldA.worldId);
+      const cur = engine.getWorld(worldA.worldId)!;
+      if (cur.activeDilemma) {
+        dilemmaTicksA.push(cur.environment.tick);
+        // Choice 0 on all 3 Ming dilemmas corresponds to: 严令护堤借粮 / 查封暗账立约换桑 / 联名题本以粮换桑
+        engine.resolveDilemma(worldA.worldId, cur.activeDilemma.id, cur.activeDilemma.choices[0].id);
+      }
+    }
+    const finishedA = engine.getWorld(worldA.worldId)!;
+    expect(finishedA.status).toBe('completed');
+    expect(dilemmaTicksA).toEqual([2, 5, 8]);
+    expect(finishedA.ending?.ending.id).toBe('ending_ming_grain_for_silk');
+    expect(finishedA.ending?.ending.rank).toBe('S');
+
+    const reportA = await oracle.generateReport(finishedA);
+    expect(reportA.executiveSummary).toContain('西洋丝绸进度');
+
+    // --- Path B: Historical Slip / Catastrophe (堤毁民变·东南危殆) ---
+    const worldB = engine.createWorldFromScenario(ming);
+    const haiRole = worldB.playableRoles!.find((r) => r.npcId === 'npc_hairui')!;
+    engine.updateSettings(worldB.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: haiRole.mode,
+        roleId: haiRole.id,
+        npcId: haiRole.npcId,
+        roleName: haiRole.roleName,
+        title: haiRole.title,
+        goalSummary: haiRole.goalSummary,
+      },
+    });
+    const huNpcB = engine.getWorld(worldB.worldId)!.npcs.find((n) => n.id === 'npc_huzongxian')!;
+    const haiTalk = await oracle.interviewNpc(
+      engine.getWorld(worldB.worldId)!,
+      huNpcB,
+      '部堂大人，布政使司若真敢夜掘新安江分水堤，卑职拼却七品乌纱也要具疏上告！'
+    );
+    expect(haiTalk.reply).toMatch(/海知县|海大人|刚峰/);
+
+    for (let t = 1; t <= 10; t++) {
+      await engine.stepOnce(worldB.worldId);
+      const cur = engine.getWorld(worldB.worldId)!;
+      if (cur.activeDilemma) {
+        // Pick the darkest / dike-breach / coverup choice (last option)
+        const worstChoice = cur.activeDilemma.choices[cur.activeDilemma.choices.length - 1];
+        engine.resolveDilemma(worldB.worldId, cur.activeDilemma.id, worstChoice.id);
+      }
+    }
+    const finishedB = engine.getWorld(worldB.worldId)!;
+    expect(finishedB.status).toBe('completed');
+    expect(finishedB.ending?.ending.id).toBe('ending_ming_flood_mutiny');
+    expect(finishedB.ending?.ending.rank).toBe('CHAOS');
+
+    // --- Strict Ming Historical Accuracy & Zero-Leak Guard ---
+    const fullMingCorpus = [
+      ming.premise,
+      ming.tagline,
+      ...(ming.institutionalRules || []).filter((r) => !r.includes('绝不使用清代')),
+      ...(ming.initialLedger || []).map((l) => `${l.label} ${l.hint || ''}`),
+      ...finishedA.posts.map((p) => `${p.content} ${p.replies.map((r) => r.content).join(' ')}`),
+      ...finishedB.posts.map((p) => `${p.content} ${p.replies.map((r) => r.content).join(' ')}`),
+      ...(finishedA.confrontations || []).flatMap((c) => c.exchanges.map((e) => e.speech)),
+      ...(finishedB.confrontations || []).flatMap((c) => c.exchanges.map((e) => e.speech)),
+      ...finishedA.events.map((e) => `${e.title} ${e.description}`),
+      ...finishedB.events.map((e) => `${e.title} ${e.description}`),
+      ...mingRoundtable.reactions.map((r) => `${r.speech} ${r.innerThought || ''}`),
+      reportA.executiveSummary,
+      reportA.counterfactualSuggestion,
+      finishedA.ending?.ending.epilogue || '',
+      finishedB.ending?.ending.epilogue || '',
+    ].join('\n');
+
+    // ZERO Qing Dynasty 「密折」 anachronisms, ZERO Tang Chang'an leaks, ZERO modern jargon!
+    expect(fullMingCorpus).not.toMatch(/密折|西市米价|一百零八坊|长安西市|西市风波|KPI|期权窗口|热搜词条|裁员大名单/);
 
     engine.disposeAll();
   });
