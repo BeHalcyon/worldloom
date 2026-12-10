@@ -118,6 +118,16 @@ export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
         accentColor: '#4BA39B',
       },
       {
+        id: 'role_ming_yangjinshui',
+        mode: 'role',
+        npcId: 'npc_yangjinshui',
+        roleName: '杨金水',
+        title: '江南织造局总管太监 · 司礼监系',
+        oneLiner: '替宫里盯着五十万匹西洋丝绸死单与西苑体面——外官想借淹田发财你不管，但绝不许任何人把脏水泼进司礼监！',
+        goalSummary: '凑齐五十万匹丝绸完差并稳住西苑警觉，关键时刻内外切割保局',
+        accentColor: '#9B7FD6',
+      },
+      {
         id: 'role_ming_god',
         mode: 'god',
         roleName: '历史导演',

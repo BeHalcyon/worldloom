@@ -20,6 +20,14 @@ function classifyEndingArchetype(world: WorldState): {
   }
   const flags = new Set(world.narrativeFlags || []);
   const v = world.environment.vitals;
+  if (flags.has('eunuch_clean_severance')) {
+    return {
+      title: '司礼独善 · 内外切割',
+      badge: '内廷完差',
+      headline: `五十万匹丝绸如期入宫：《${world.title}》内廷滴水不沾独保圣眷`,
+      subHeadline: `秩序 ${Math.round(v.order)} · 资源 ${Math.round(v.resources)} · 外官风波尽数撇清`,
+    };
+  }
   if (
     flags.has('scandal_reconciled') ||
     flags.has('palace_truth_resolved') ||

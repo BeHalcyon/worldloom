@@ -264,6 +264,19 @@ export const ENDING_CATALOG: EndingDefinition[] = [
     unlockHint: '在《改稻为桑》中查获沈家真账或毁堤铁证，并发出直奏密疏撬动严党贪腐大局。',
   },
   {
+    id: 'ending_ming_imperial_silk_grace',
+    scenarioId: 'ming_silk_reform',
+    title: '内廷完差 · 司礼独善',
+    subtitle: 'IMPERIAL SILK · CLEAN SEVERANCE',
+    rank: 'S',
+    badgeColor: '#9B7FD6',
+    category: 'secret',
+    verdict: '五十万匹西洋丝绸如期装船入宫，郑何外官与皇商替内廷扛下了全部风波骂名；你一招内外切割护住西苑圣明体面，司礼监吕公公替你记下头功，江南织造局滴水不沾、圣眷更隆！',
+    epilogue:
+      '运河上满载生丝的御用织造官船鸣锣北上，杭州各衙门却已换了一茬焦头烂额的官员。杨金水轻拂蟒袍袖口，望着京城方向微微欠身：外官的账外官自己背，只要西苑圣心安稳、宫里银库满盈，这江南织造局的灯火便永远长明。',
+    unlockHint: '在《改稻为桑》中以杨金水等内廷视角凑足丝绸差事、稳住西苑警觉并果断与严党外官内外切割。',
+  },
+  {
     id: 'ending_ming_scapegoat_peace',
     scenarioId: 'ming_silk_reform',
     title: '替罪切割 · 苦撑残局',
@@ -337,6 +350,19 @@ const SCENARIO_MISSIONS: Record<string, MissionSpec[]> = {
       conditions: [
         { id: 'c1', label: '掌握铁证线索 ≥ 2', metric: 'clues', comparator: '>=', targetValue: 2 },
         { id: 'c2', label: '关键拍板 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+    {
+      id: 'mis_ming_eunuch_silk_grace',
+      scenarioId: 'ming_silk_reform',
+      title: '内廷完差 · 司礼独善',
+      roleName: '织造大珰',
+      description: '以江南织造局视角凑足五十万匹丝绸差事、护住西苑体面，并在风暴中精准切割外官绝不沾身。',
+      accentColor: '#9B7FD6',
+      conditions: [
+        { id: 'c1', label: '丝绸与钱粮盘 ≥ 60', metric: 'resources', comparator: '>=', targetValue: 60 },
+        { id: 'c2', label: '官场秩序 ≥ 48', metric: 'order', comparator: '>=', targetValue: 48 },
+        { id: 'c3', label: '关键拍板 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
       ],
     },
   ],
@@ -775,6 +801,11 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
   // Scenario-specific custom endings for quick-starter & flagship historical dramas (respecting decisive narrativeFlags & ledger!)
   if (world.scenarioId === 'ming_silk_reform') {
     const grainDays = world.scenarioLedger?.find((l) => l.id === 'grain_days')?.value ?? 20;
+    const silkQuota = world.scenarioLedger?.find((l) => l.id === 'silk_quota')?.value ?? 20;
+    const courtAlert = world.scenarioLedger?.find((l) => l.id === 'court_alert')?.value ?? 50;
+    const isPlayingYang = world.playerPersona?.mode === 'role' && world.playerPersona.npcId === 'npc_yangjinshui';
+    const eunuchSevered =
+      flags.has('eunuch_clean_severance') || resolvedChoiceIds.has('ch_ming3_eunuch_severance');
     const reformWon = flags.has('ming_counterfactual_reform') || resolvedChoiceIds.has('ch_ming3_grain_for_silk_memorial');
     const exposedYan = flags.has('ming_expose_yan_faction') || resolvedChoiceIds.has('ch_ming3_expose_yan_memorial');
     const coverupBackfired =
@@ -785,6 +816,10 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
 
     if (coverupBackfired && !(v.trust >= 66 && v.panic <= 36)) {
       chosen = pickById('ending_ming_flood_mutiny');
+    } else if (eunuchSevered && !dikeBreached && silkQuota >= 40 && courtAlert <= 72) {
+      chosen = pickById('ending_ming_imperial_silk_grace');
+    } else if (isPlayingYang && !dikeBreached && silkQuota >= 45 && courtAlert <= 66 && (shenScapegoated || dikeSaved)) {
+      chosen = pickById('ending_ming_imperial_silk_grace');
     } else if (reformWon && !dikeBreached && v.panic < 72 && v.trust >= 42) {
       chosen = pickById('ending_ming_grain_for_silk');
     } else if (exposedYan && v.panic < 78) {
@@ -893,7 +928,8 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
     flags.has('layoff_reconciled') ||
     flags.has('chibi_fire_victory') ||
     flags.has('ming_counterfactual_reform') ||
-    flags.has('ming_expose_yan_faction')
+    flags.has('ming_expose_yan_faction') ||
+    flags.has('eunuch_clean_severance')
       ? 60
       : 0;
   const vitalScore =
@@ -916,8 +952,8 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
     missionCompleted ||
     (chosen.rank === 'S' &&
       chosen.scenarioId === world.scenarioId &&
-      v.trust >= 54 &&
-      dilemmas.length >= 2);
+      dilemmas.length >= 2 &&
+      (chosen.id === 'ending_ming_imperial_silk_grace' ? v.resources >= 50 : v.trust >= 50));
   if (alignedMissionCompleted && world.activeMission && world.activeMission.status !== 'completed') {
     world.activeMission.status = 'completed';
     world.activeMission.progressPercent = 100;

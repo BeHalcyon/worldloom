@@ -770,6 +770,22 @@ export class SimulationEngine {
               roleNpc.currentActivity = '由你亲自掌控行动';
               SpatialEngine.movePlayer(world, undefined, roleNpc.zoneId);
             }
+            // Auto-bind role-aligned objective mission in Ming Silk Reform so 胡宗宪 / 海瑞 / 杨金水 each pursue their own distinct mission!
+            if (world.scenarioId === 'ming_silk_reform' && world.availableMissions) {
+              const roleMissionMap: Record<string, string> = {
+                npc_huzongxian: 'mis_ming_grain_for_silk',
+                npc_hairui: 'mis_ming_clean_law',
+                npc_yangjinshui: 'mis_ming_eunuch_silk_grace',
+              };
+              const targetMissionId = roleMissionMap[patch.playerPersona.npcId];
+              const matchedMission = targetMissionId
+                ? world.availableMissions.find((m) => m.id === targetMissionId)
+                : undefined;
+              if (matchedMission) {
+                world.activeMission = deepClone(matchedMission);
+                this.refreshMissionProgress(world);
+              }
+            }
           }
         } else {
           world.player.name = SCENARIO_PLAYER_ROLES[world.scenarioId] || patch.playerPersona.roleName;
@@ -2631,8 +2647,13 @@ export class SimulationEngine {
       effectClause = `本幕局势逼近生死线，触发关键拍板「${trimCleanBeatText(world.activeDilemma.title, 20)}」`;
     } else if (bpEvent) {
       const bpNpc = world.npcs.find((n) => n.id === bpEvent.actorIds[0]);
+      const isHistWorld =
+        world.theme === 'changan' ||
+        world.scenarioId === 'ming_silk_reform' ||
+        world.scenarioId === 'palace_tea' ||
+        world.scenarioId === 'chibi_eve';
       effectClause = bpNpc
-        ? `本幕${bpNpc.name}彻底坐不住，破防触发「${bpNpc.breakingPointLabel || trimCleanBeatText(bpEvent.title, 18)}」`
+        ? `本幕${bpNpc.name}彻底坐不住，${isHistWorld ? '毅然亮剑触发' : '破防触发'}「${bpNpc.breakingPointLabel || trimCleanBeatText(bpEvent.title, 18)}」`
         : `本幕引爆临界变故「${trimCleanBeatText(bpEvent.title, 20)}」`;
     } else if (dueRipple) {
       effectClause = `本幕前因余波正式落地：${trimCleanBeatText(dueRipple.title, 22)}`;

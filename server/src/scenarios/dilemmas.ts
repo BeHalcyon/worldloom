@@ -2283,7 +2283,7 @@ export const SCENARIO_DILEMMAS: DilemmaBlueprint[] = [
     scenarioId: 'ming_silk_reform',
     minTick: 5,
     title: '沈一石血泪暗账：掀翻分润黑幕，还是推皇商顶罪？',
-    subtitle: 'JIAJING 1561 · ACT II · THE WHITE-GLOVE LEDGER',
+    subtitle: 'JIAJING 1561 · ACT II · THE SILK HOUSE LEDGER',
     urgency: 'critical',
     speakerNpcId: 'npc_shenyishi',
     speakerName: '沈一石',
@@ -2354,7 +2354,7 @@ export const SCENARIO_DILEMMAS: DilemmaBlueprint[] = [
         id: 'ch_ming2_scapegoat_shen',
         label: '查封沈家丝行抄没家产，推皇商顶罪以保全官场与内廷体面',
         stanceTag: '弃商保官',
-        description: '循明代官场惯例牺牲白手套：抄没沈家库存勉强补上丝绸与军饷窟窿，稳住西苑圣意警觉，但沈一石绝望焚账、清流与百姓心寒。',
+        description: '循明代官场惯例牺牲代持皇商：抄没沈家库存勉强补上丝绸与军饷窟窿，稳住西苑圣意警觉，但沈一石绝望焚账、清流与百姓心寒。',
         riskHint: '丝绸 +12万匹 · 军饷 +8% · 圣意警觉 -12 · 秩序 +10 / 信任 -16 · 余粮 -6天',
         immediateEffects: {
           vitals: { order: 10, resources: 10, trust: -16, morale: -14, panic: 10 },
@@ -2554,7 +2554,105 @@ function buildForgedDilemma(world: WorldState, sequenceIndex: number): CrisisDil
 }
 
 function personalizeDilemmaForRole(world: WorldState, dilemma: CrisisDilemma): CrisisDilemma {
-  if (world.playerPersona?.mode !== 'role' || world.playerPersona.npcId !== dilemma.speakerNpcId) {
+  if (world.playerPersona?.mode !== 'role') {
+    return dilemma;
+  }
+  const roleId = world.playerPersona.npcId;
+
+  // Scenario-wide role-personalized framing for Ming Silk Reform (胡宗宪 / 海瑞 / 杨金水 have totally distinct agendas!)
+  if (world.scenarioId === 'ming_silk_reform') {
+    if (roleId === 'npc_hairui') {
+      if (dilemma.id === 'dil_ming_1_dike_order') {
+        return {
+          ...dilemma,
+          story:
+            '夜雨倾盆，新安江春汛水涨三尺。你（海瑞）身着青布官袍站在淳安分水堤口，身后是齐大柱与几十名冒雨护堤的乡勇，对面则是按察司押着铁镐赶来的巡防兵丁。谭纶急派密使传话：郑泌昌与何茂才借「泄洪保杭」之名图谋淹田贱买，此刻你孤身面对正三品臬台兵马，进退皆系十万生灵！',
+          quote: '“我海瑞区区七品乌纱随时可摘——今日是按《大明律》死堵堤口拿人取证，还是连夜密信督抚借外省平价粮破局？”',
+        };
+      }
+      if (dilemma.id === 'dil_ming_2_shen_ledger') {
+        return {
+          ...dilemma,
+          story:
+            '运河码头孤灯如豆，沈一石面色灰白地将一只漆木暗匣推到你（海瑞）面前：全浙江官场里，他只信你这位不收一文礼银的清官。匣中装着二十年来江南织造局与严党藩臬层层抽成的铁账——只要当堂封存，严党贪腐便铁证如山，可杨金水与郑泌昌也会拼死反扑！',
+          quote: '“海大人，全浙江唯有您真按《大明律》办事——您是封存这本真账直捅贪腐黑幕，还是先借沈某米船救活淳安百姓？”',
+        };
+      }
+      if (dilemma.id === 'dil_ming_3_imperial_memorial') {
+        return {
+          ...dilemma,
+          speakerNpcId: 'npc_hairui',
+          speakerName: '海瑞',
+          speakerRole: '严州府淳安县知县 · 正七品铁骨',
+          story:
+            '第七日黎明，八百里加急驿马已在杭城驿馆外备鞍。你（海瑞）案头摆着连夜誊清的实证副本：一边是与谭纶联手、绕开内阁严党直抵西苑与裕王府的雷霆密疏；另一边是胡宗宪劝你签字附议的「以粮换桑 · 分年交丝」缓改实疏，以防京城大震断了沿海抗倭军饷。七品铁骨，今日如何落笔？',
+          quote: '“明知一纸密疏上去便可能触怒严党丢官下狱，可若不揭穿这二十年硕鼠黑账，大明律法何在？今日由你亲自决断！”',
+        };
+      }
+    }
+
+    if (roleId === 'npc_yangjinshui') {
+      if (dilemma.id === 'dil_ming_1_dike_order') {
+        return {
+          ...dilemma,
+          story:
+            '夜雨倾盆，江南织造局灯火通明。你（杨金水）刚收到急报：布政使郑泌昌、按察使何茂才为赶五十万匹西洋丝绸差事，竟真派按察司兵丁趁夜去掘淳安新安江分水堤！一旦酿成民变捅进西苑，司礼监吕公公头一个饶不了织造局——你是要立刻递话胡宗宪拦堤自保、借外省粮稳丝期，还是干脆装作不知、默许外官先把桑田抢到手？',
+          quote: '“咱家只替宫里管丝绸和西苑体面！郑、何这俩外官敢把天捅个窟窿，今晚到底拦是不拦，全看你一句话！”',
+        };
+      }
+      if (dilemma.id === 'dil_ming_2_shen_ledger') {
+        return {
+          ...dilemma,
+          story:
+            '运河码头孤灯如豆，替你江南织造局采办二十年的皇商沈一石跪在堂下，手里死攥着那本记清宫里与严党抽成的真账册！外头海瑞与胡宗宪步步紧逼——你（杨金水）最清楚司礼监的规矩：保住五十万匹丝绸与宫里体面才是头等大事，如今是果断抄没沈家推皇商顶罪切割干净，还是借粮缓图稳住丝船？',
+          quote: '“杨公公，沈家替织造局当了二十年皇商，您今日若要弃卒保局，小人也认命——可真要撕破脸，这本账可藏不住！”',
+        };
+      }
+      if (dilemma.id === 'dil_ming_3_imperial_memorial') {
+        return {
+          ...dilemma,
+          speakerNpcId: 'npc_yangjinshui',
+          speakerName: '杨金水',
+          speakerRole: '江南织造局总管太监 · 司礼监系',
+          zoneId: 'zone_silk_bureau',
+          story:
+            '第七日黎明，司礼监八百里加急密驿已候在江南织造局后门。你（杨金水）望着案上三份截然不同的发京文书：一份是你连夜拟好直呈吕公公的内廷密札——报五十万匹丝绸如期完差，同时把郑泌昌、何茂才与沈一石的外官丑事切割得一干二净；一份是附议胡宗宪的「以粮换桑」折中实疏；还有一份则是跟着严党联署「浙省大丰」赌命遮掩。司礼监的体面与你的前程，尽在此一笔！',
+          quote: '“外官的祸外官自己扛，西苑要的是丝绸银子和圣明体面——今日这一封入京密札，咱家怎么写才滴水不漏？”',
+          choices: [
+            {
+              id: 'ch_ming3_eunuch_severance',
+              label: '直呈司礼监吕公公密札：报丝绸完差并彻底与严党外官内外切割！',
+              stanceTag: '司礼切割',
+              description: '精准拿捏嘉靖与司礼监心思：保住五十万匹丝绸银子与西苑体面，将毁堤兼并骂名全数撇给外官与沈家，江南织造局滴水不沾、独善其身！',
+              riskHint: '丝绸 +16万匹 · 圣意警觉 -20 · 资源 +14 · 秩序 +16 / 信任 -2 · 直通杨金水 S 级专属结局',
+              immediateEffects: {
+                vitals: { order: 16, resources: 14, panic: -16, trust: -2, morale: 6 },
+                ruleDelta: { orderEnforcement: 16, rumorVirality: -14 },
+                ledgerDelta: { silk_quota: 16, court_alert: -20, war_fund: 6, grain_days: 4 },
+                npcMoodShift: [
+                  { npcId: 'npc_yangjinshui', mood: 'calm', fear: -26, stress: -24, hope: 26 },
+                  { npcId: 'npc_zhengmichang', mood: 'panicked', fear: 32, stress: 28 },
+                  { npcId: 'npc_hemaocai', mood: 'panicked', fear: 30, stress: 26 },
+                  { npcId: 'npc_huzongxian', mood: 'calm', stress: -10 },
+                ],
+                relationshipDelta: [
+                  { fromNpcId: 'npc_yangjinshui', toNpcId: 'npc_zhengmichang', delta: -45 },
+                  { fromNpcId: 'npc_yangjinshui', toNpcId: 'npc_hemaocai', delta: -45 },
+                ],
+                narrativeFlags: ['eunuch_clean_severance'],
+                outcomeHeadline: '【司礼独善】杨金水密札抢先抵京报完差并彻底切割外官，西苑龙颜大悦！',
+                outcomeNarrative: '五十万匹丝绸稳稳交差，吕公公在西苑替织造局记下头功，郑泌昌与何茂才顿时成了孤立无援的弃子！',
+              },
+            },
+            dilemma.choices[0],
+            dilemma.choices[2],
+          ],
+        };
+      }
+    }
+  }
+
+  if (roleId !== dilemma.speakerNpcId) {
     return dilemma;
   }
   if (dilemma.id === 'dil_scandal_1_midnight_pr') {
@@ -2565,7 +2663,7 @@ function personalizeDilemmaForRole(world: WorldState, dilemma: CrisisDilemma): C
       quote: '“作为金牌经纪人，要么花大钱压热搜甩锅对家，要么把完整税单摊开、逼顾言低头认错——现在由你亲自拍板！”',
     };
   }
-  if (dilemma.id === 'dil_ming_3_imperial_memorial' && world.playerPersona.npcId === 'npc_huzongxian') {
+  if (dilemma.id === 'dil_ming_3_imperial_memorial' && roleId === 'npc_huzongxian') {
     return {
       ...dilemma,
       story:

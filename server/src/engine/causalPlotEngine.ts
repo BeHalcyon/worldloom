@@ -2610,7 +2610,7 @@ export class CausalPlotEngine {
 
       const t3ByCamp: Record<MingCamp, string[]> = {
         yan: [
-          `放肆，${target.name}！在${zone.name}公然阻挠“${topic}”，莫非真以为头顶乌纱铁打的不成？今日不配合完差休怪无情！`,
+          `放肆，${target.name}！在${zone.name}拿“${topic}”大做文章、公然掣肘改桑国策，莫非真以为头顶乌纱铁打的不成？今日不配合完差休怪无情！`,
           `好一个铁骨铮铮！${target.name}，待织造局与省司参劾题本递进京城，看你拿什么保住${zone.name}这摊差事！`,
           `别在${zone.name}拿民怨当挡箭牌了，${target.name}！五十万匹死单迟一日便多一分罪责，“${topic}”由不得你意气用事！`,
           `嘴上句句仁义道德，实则拖垮浙江钱粮！${target.name}，关于“${topic}”今日把话挑明，耽误国用你负全责！`,

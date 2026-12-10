@@ -84,6 +84,8 @@ export function resolvePlayerAddressal(world: WorldState, targetNpc: NpcAgent): 
             : targetNpc.id === 'npc_shenyishi'
               ? '海大人'
               : '海瑞';
+  } else if (roleNpcId === 'npc_yangjinshui') {
+    addressal = targetNpc.id === 'npc_qidazhu' ? '公公' : '杨公公';
   } else if (roleNpcId === 'npc_empress') {
     addressal = targetNpc.id === 'npc_concubine' ? '皇后姐姐' : '皇后娘娘';
   } else if (roleNpcId === 'npc_newcomer') {
@@ -2474,16 +2476,28 @@ export class LocalCognitiveEngine {
       const voice = npc ? getVoiceFingerprint(npc, theme) : undefined;
       const timeCue = getTimeFlavor(hourOfDay, theme, attempt + (npc?.avatarSeed ?? 0), scenarioId);
       const lex = voice ? voice.lexicon[attempt % voice.lexicon.length] : '眼前局势';
-      const leadIns = [
-        `${timeCue}，`,
-        `当着${zoneName}众人直说：`,
-        `扯到${lex}我也不绕弯子——`,
-        `话到嘴边憋不住了：`,
-        `就在这${zoneName}里摊开讲，`,
-        `忍到现在算是到头了——`,
-        `趁着大伙儿都在耳边听着，`,
-        `明人不说暗话，`,
-      ];
+      const leadIns =
+        scenarioId === 'ming_silk_reform'
+          ? [
+              `当着${zoneName}众人的面，`,
+              `就在这${zoneName}把话说透：`,
+              `扯到${lex}我也不绕弯子——`,
+              `事到如今不必藏着掖着，`,
+              `忍到现在算是到头了——`,
+              `趁着诸位都在场听着，`,
+              `明人不说暗话，`,
+              `今日在${zoneName}便见分晓：`,
+            ]
+          : [
+              `${timeCue}，`,
+              `当着${zoneName}众人直说：`,
+              `扯到${lex}我也不绕弯子——`,
+              `话到嘴边憋不住了：`,
+              `就在这${zoneName}里摊开讲，`,
+              `忍到现在算是到头了——`,
+              `趁着大伙儿都在耳边听着，`,
+              `明人不说暗话，`,
+            ];
       return `${leadIns[attempt % leadIns.length]}${base}`;
     });
   }

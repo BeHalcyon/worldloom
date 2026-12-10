@@ -613,7 +613,7 @@ export const ScenarioGallery: React.FC<Props> = ({
                       {roleOptions.length > 0 && (
                         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                           <span style={{ fontSize: 11, color: '#8F9BB0', marginRight: 2 }}>可选身份</span>
-                          {roleOptions.slice(0, 3).map((role) => (
+                          {roleOptions.slice(0, isFlagshipWide ? 4 : 3).map((role) => (
                             <span
                               key={role.id}
                               style={{

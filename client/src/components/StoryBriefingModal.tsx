@@ -118,7 +118,7 @@ export const StoryBriefingModal: React.FC<Props> = ({
       <div
         className="modal-card"
         style={{
-          width: 'min(900px, 95vw)',
+          width: roles.length >= 4 ? 'min(1040px, 96vw)' : 'min(900px, 95vw)',
           maxHeight: '92vh',
           borderColor: 'rgba(212, 163, 89, 0.52)',
           boxShadow: '0 28px 90px rgba(0, 0, 0, 0.72), 0 0 40px rgba(212, 163, 89, 0.08)',
@@ -202,15 +202,15 @@ export const StoryBriefingModal: React.FC<Props> = ({
             <span style={{ fontSize: 11.5, color: '#8F9BB0' }}>点选卡片切换身份，开演后随时可换</span>
           </div>
 
-          {/* 3 Visual Clickable Role Cards Side-by-Side */}
+          {/* 3-4 Visual Clickable Role Cards Side-by-Side */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, roles.length))}, minmax(0, 1fr))`,
-              gap: 14,
+              gridTemplateColumns: `repeat(${Math.min(4, Math.max(1, roles.length))}, minmax(0, 1fr))`,
+              gap: roles.length >= 4 ? 11 : 14,
             }}
           >
-            {roles.slice(0, 3).map((role, idx) => {
+            {roles.slice(0, 4).map((role, idx) => {
               const isSelected = selectedRole?.id === role.id;
               const accent = role.accentColor || (role.mode === 'god' ? '#8B7FD6' : '#D4A359');
               const matchedNpc =

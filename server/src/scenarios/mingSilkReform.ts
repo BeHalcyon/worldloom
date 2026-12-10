@@ -55,6 +55,16 @@ export const mingSilkReformScenario: ScenarioTemplate = {
       accentColor: '#4BA39B',
     },
     {
+      id: 'role_ming_yangjinshui',
+      mode: 'role',
+      npcId: 'npc_yangjinshui',
+      roleName: '杨金水',
+      title: '江南织造局总管太监 · 司礼监系',
+      oneLiner: '替宫里盯着五十万匹西洋丝绸死单与西苑体面——外官想借淹田发财你不管，但绝不许任何人把脏水泼进司礼监！',
+      goalSummary: '凑齐五十万匹丝绸完差并稳住西苑警觉，关键时刻内外切割保局',
+      accentColor: '#9B7FD6',
+    },
+    {
       id: 'role_ming_god',
       mode: 'god',
       roleName: '历史导演',
@@ -389,7 +399,7 @@ export const mingSilkReformScenario: ScenarioTemplate = {
         '自幼净身入内廷，跟在司礼监吕芳身边二十载，深谙嘉靖朝第一生存法则：顺圣意者生，损圣名者死。外放杭州织造十年，明里替宫里赚银子，暗里也清楚严党和自己早拴在一根绳上——可真到了天塌下来那天，装疯卖傻也要保住内廷体面。',
       vulnerability: '最怕沈一石那本记录宫里采买亏空与私账的底册落到海瑞或裕王清流手里，一旦捅进西苑便是灭顶之灾。',
       bonds: [
-        { targetId: 'npc_shenyishi', targetName: '沈一石', relationTag: '主奴白手套', sentiment: 'complex', story: '十年来把沈一石当成织造局的钱袋子与替身，表面温和关照，实则早备好随时弃卒。' },
+        { targetId: 'npc_shenyishi', targetName: '沈一石', relationTag: '主奴牵制', sentiment: 'complex', story: '十年来把沈一石当成织造局的钱袋子与替身，表面温和关照，实则早备好随时弃卒。' },
         { targetId: 'npc_zhengmichang', targetName: '郑泌昌', relationTag: '权宜勾结', sentiment: 'complex', story: '互相利用推改稻为桑，心里却时刻防着严党出事把黑锅扣给织造局。' },
         { targetId: 'npc_hairui', targetName: '海瑞', relationTag: '芒刺在背', sentiment: 'rival', story: '生平头一回遇上油盐不进、连织造局大牌坊都敢掀的七品倔县令。' },
       ],
@@ -406,7 +416,7 @@ export const mingSilkReformScenario: ScenarioTemplate = {
           secretAgenda: '只要严州分水堤一开，淳安建德十万亩良田就能半价落入官商口袋，既交了小阁老的差，又攒够进京升官的银子！',
           avatarColor: '#C94A4A',
           influence: 9,
-          speakingStyle: '满口国策大义与官场套话，笑呵呵算计银两田契，极善推责甩锅',
+          speakingStyle: '满口国策大义与官场套话，笑呵呵算计银两田契，极善推诿卸责',
           zoneId: 'zone_provincial_office',
           traits: { openness: 0.62, conscientiousness: 0.78, extraversion: 0.72, agreeableness: 0.24, neuroticism: 0.46 },
           emotions: { fear: 36, anger: 48, hope: 66, trust: 24, stress: 64 },
@@ -441,7 +451,7 @@ export const mingSilkReformScenario: ScenarioTemplate = {
       vulnerability: '手上留有盖过私印的买田分润条陈与严世蕃催办私札，一旦在杭州城内公开对质，严府为了自保随时会弃车保帅。',
       bonds: [
         { targetId: 'npc_hemaocai', targetName: '何茂才', relationTag: '铁杆同谋', sentiment: 'ally', story: '一个管钱粮、一个管刑名兵马，在浙江官场狼狈为奸多年，共谋毁堤淹田。' },
-        { targetId: 'npc_shenyishi', targetName: '沈一石', relationTag: '压榨勒索', sentiment: 'complex', story: '嘴上称沈东家，实则把沈一石当成买田出面的白手套与出事后的替死鬼。' },
+        { targetId: 'npc_shenyishi', targetName: '沈一石', relationTag: '压榨勒索', sentiment: 'complex', story: '嘴上称沈东家，实则把沈一石当成买田出面的皇商与出事后的替死鬼。' },
         { targetId: 'npc_huzongxian', targetName: '胡宗宪', relationTag: '阳奉阴违', sentiment: 'rival', story: '表面敬胡宗宪一声部堂，背地里嫌他拖延改桑，正等趁机架空抚院。' },
       ],
     },

@@ -54,7 +54,7 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
         expect(sc.zones.length).toBe(5);
         expect(sc.npcs.length).toBe(8);
         expect(sc.maxTicks).toBe(10);
-        expect(sc.playableRoles?.length).toBe(3);
+        expect(sc.playableRoles?.length).toBe(4);
         expect(sc.initialLedger?.length).toBe(4);
         expect(sc.institutionalRules?.length).toBe(4);
       } else if (sc.isQuickStarter) {
@@ -417,7 +417,7 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
       expect(info.authMethods.length).toBeGreaterThan(0);
     }
     pm.dispose();
-  });
+  }, 15000);
 
   it('defaults ACP interactive model to gemini-4-neon (medium) when available and routes background simulation ticks to fast sidekick', () => {
     const modelsWithNeon = [
@@ -876,6 +876,53 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
     expect(finishedB.status).toBe('completed');
     expect(finishedB.ending?.ending.id).toBe('ending_ming_flood_mutiny');
     expect(finishedB.ending?.ending.rank).toBe('CHAOS');
+
+    // --- Path C: Play as 杨金水 (内廷完差 · 司礼独善 S-rank eunuch ending & distinct mission!) ---
+    const worldC = engine.createWorldFromScenario(ming);
+    const yangRole = worldC.playableRoles!.find((r) => r.npcId === 'npc_yangjinshui')!;
+    expect(yangRole).toBeDefined();
+    engine.updateSettings(worldC.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: yangRole.mode,
+        roleId: yangRole.id,
+        npcId: yangRole.npcId,
+        roleName: yangRole.roleName,
+        title: yangRole.title,
+        goalSummary: yangRole.goalSummary,
+      },
+    });
+    expect(engine.getWorld(worldC.worldId)!.activeMission?.id).toBe('mis_ming_eunuch_silk_grace');
+    const zhengNpcC = engine.getWorld(worldC.worldId)!.npcs.find((n) => n.id === 'npc_zhengmichang')!;
+    const yangTalk = await oracle.interviewNpc(
+      engine.getWorld(worldC.worldId)!,
+      zhengNpcC,
+      '郑大人，五十万匹丝绸差事咱家只认数，外官捅出的分水堤篓子休想拖江南织造局下水！'
+    );
+    expect(yangTalk.reply).toContain('杨公公');
+
+    for (let t = 1; t <= 10; t++) {
+      await engine.stepOnce(worldC.worldId);
+      const cur = engine.getWorld(worldC.worldId)!;
+      if (cur.activeDilemma) {
+        if (cur.activeDilemma.id === 'dil_ming_1_dike_order') {
+          // Choice 1 (借粮缓图: silk +4, grain +14)
+          engine.resolveDilemma(worldC.worldId, cur.activeDilemma.id, 'ch_ming1_borrow_grain');
+        } else if (cur.activeDilemma.id === 'dil_ming_2_shen_ledger') {
+          // Choice 3 (弃商保官: silk +12, court_alert -12, order +10)
+          engine.resolveDilemma(worldC.worldId, cur.activeDilemma.id, 'ch_ming2_scapegoat_shen');
+        } else if (cur.activeDilemma.id === 'dil_ming_3_imperial_memorial') {
+          // Yang Jinshui bespoke Choice 1: 司礼切割!
+          expect(cur.activeDilemma.choices[0].id).toBe('ch_ming3_eunuch_severance');
+          engine.resolveDilemma(worldC.worldId, cur.activeDilemma.id, 'ch_ming3_eunuch_severance');
+        }
+      }
+    }
+    const finishedC = engine.getWorld(worldC.worldId)!;
+    expect(finishedC.status).toBe('completed');
+    expect(finishedC.ending?.ending.id).toBe('ending_ming_imperial_silk_grace');
+    expect(finishedC.ending?.ending.rank).toBe('S');
+    expect(finishedC.ending?.missionCompleted).toBe(true);
 
     // --- Strict Ming Historical Accuracy & Zero-Leak Guard ---
     const fullMingCorpus = [

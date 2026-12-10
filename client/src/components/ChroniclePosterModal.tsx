@@ -224,6 +224,9 @@ function deriveArchetypeTitle(
   const sc = world.scenarioId;
 
   if (sc === 'ming_silk_reform') {
+    if (flags.includes('eunuch_clean_severance') || world.ending?.ending.id === 'ending_ming_imperial_silk_grace') {
+      return '司礼独善 · 织造完差';
+    }
     if (flags.includes('ming_counterfactual_reform') || world.ending?.ending.id === 'ending_ming_grain_for_silk') {
       return world.playerPersona?.npcId === 'npc_hairui' ? '青天护堤 · 以粮换桑' : '东南柱石 · 以粮换桑';
     }
@@ -233,6 +236,7 @@ function deriveArchetypeTitle(
     if (rank === 'CHAOS' || flags.includes('dike_breached')) {
       return '堤毁风急 · 浙西惊变';
     }
+    if (world.playerPersona?.npcId === 'npc_yangjinshui') return '内廷暗棋 · 掌丝定局';
     if (world.playerPersona?.npcId === 'npc_huzongxian') return '夹缝定海 · 抗倭督抚';
     if (world.playerPersona?.npcId === 'npc_hairui') return '七品铁骨 · 死守大明律';
     return '嘉靖朝局 · 硬账破局人';
@@ -665,8 +669,12 @@ function buildCastFates(world: WorldState): PosterCastFate[] {
       world.scenarioId === 'ming_silk_reform' &&
       (world.ending?.ending.id === 'ending_ming_grain_for_silk' ||
         world.ending?.ending.id === 'ending_ming_thunder_memorial');
+    const isMingEunuchWin =
+      world.scenarioId === 'ming_silk_reform' &&
+      world.ending?.ending.id === 'ending_ming_imperial_silk_grace';
     const isMingDefeatedYan =
-      isMingSWin && ['npc_yangjinshui', 'npc_zhengmichang', 'npc_hemaocai'].includes(npc.id);
+      (isMingSWin && ['npc_yangjinshui', 'npc_zhengmichang', 'npc_hemaocai'].includes(npc.id)) ||
+      (isMingEunuchWin && ['npc_zhengmichang', 'npc_hemaocai'].includes(npc.id));
     const isRecoveredMood =
       (npc.dominantMood === 'calm' || npc.dominantMood === 'hopeful') &&
       npc.emotions.stress < 60 &&
@@ -685,7 +693,13 @@ function buildCastFates(world: WorldState): PosterCastFate[] {
 
     let fateLabel = '暗中观望';
     if (isPlayerRole) fateLabel = '由你执掌';
-    else if (isMingDefeatedYan) {
+    else if (
+      world.scenarioId === 'ming_silk_reform' &&
+      npc.id === 'npc_shenyishi' &&
+      (world.narrativeFlags || []).includes('shen_scapegoated')
+    ) {
+      fateLabel = '抄家顶罪';
+    } else if (isMingDefeatedYan) {
       fateLabel = npc.id === 'npc_yangjinshui' ? '急忙切割' : stillBroken ? '失势退场' : '被迫收手';
     } else if (stillBroken) fateLabel = '防线崩裂';
     else if (isHeroicTriumph && world.scenarioId === 'ming_silk_reform') {
