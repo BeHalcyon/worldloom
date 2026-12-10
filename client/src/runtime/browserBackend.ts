@@ -5,6 +5,8 @@ import type {
   EvidenceConfrontationResponse,
   GroupDialogueEntry,
   InterventionPayload,
+  MarkdownExportFormat,
+  MarkdownExportResult,
   PlayMode,
   PlayerPersona,
   ProviderConfig,
@@ -432,6 +434,27 @@ class BrowserBackend {
       }
     );
     return res;
+  }
+
+  public async exportMarkdown(
+    worldId: string,
+    payload: {
+      format: MarkdownExportFormat;
+      includeInnerThoughts?: boolean;
+      includeLedger?: boolean;
+      chapterIndex?: number;
+      enhanceWithAi?: boolean;
+    }
+  ): Promise<{ result: MarkdownExportResult }> {
+    const world = this.engine.getWorld(worldId);
+    if (!world) throw new Error('World not found');
+    const result = await this.oracle.exportMarkdown(world, payload.format, {
+      includeInnerThoughts: payload.includeInnerThoughts,
+      includeLedger: payload.includeLedger,
+      chapterIndex: payload.chapterIndex,
+      enhanceWithAi: payload.enhanceWithAi,
+    });
+    return { result: clone(result) };
   }
 
   // ---- Provider Status & Browser BYOK Configuration ------------------------

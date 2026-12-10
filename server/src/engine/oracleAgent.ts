@@ -1,4 +1,12 @@
-import type { NpcAgent, SimulationReport, WorldState } from '@worldloom/shared';
+import {
+  buildWorldMarkdownExport,
+  type MarkdownExportFormat,
+  type MarkdownExportOptions,
+  type MarkdownExportResult,
+  type NpcAgent,
+  type SimulationReport,
+  type WorldState,
+} from '@worldloom/shared';
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import { resolvePlayerAddressal } from '../llm/localCognitive.js';
 import type { ProviderManager } from '../llm/providerManager.js';
@@ -550,6 +558,93 @@ export class OracleAgent {
     return {
       answer: this.providerManager.localEngine.answerOracleQuestion(world, question, graphHits),
       engineUsed: 'Local GraphRAG Oracle',
+    };
+  }
+
+  public async exportMarkdown(
+    world: WorldState,
+    format: MarkdownExportFormat,
+    options: MarkdownExportOptions & { enhanceWithAi?: boolean } = {}
+  ): Promise<MarkdownExportResult> {
+    const started = Date.now();
+    const base = buildWorldMarkdownExport(world, format, options);
+    const enhanceWithAi = Boolean(options.enhanceWithAi);
+
+    if (!enhanceWithAi) {
+      return {
+        ...base,
+        latencyMs: Math.max(1, Date.now() - started),
+      };
+    }
+
+    if (!this.providerManager.canUseExternalAi()) {
+      return {
+        ...base,
+        fallbackReason:
+          this.providerManager.getLastFallbackReason() ||
+          '当前未连接外部大模型（可连接 ACP / Ollama / OpenAI 兼容 API），已即时返回结构化完整原稿',
+        latencyMs: Math.max(1, Date.now() - started),
+      };
+    }
+
+    const isMing = world.scenarioId === 'ming_silk_reform';
+    const historicalGuard =
+      world.theme === 'changan' || isMing
+        ? '严禁出现现代网络热词（如破防/甩锅/白手套/带节奏）或串朝代官制词（明代严禁清代「密折」「奴才」等）。'
+        : '保持与原剧本高度一致的语言质感，杜绝模型自称与元信息泄露。';
+
+    const systemPrompt =
+      format === 'novel'
+        ? `你是顶级长篇群像小说主笔与剧作家（擅长《大明王朝1566》级别的冷峻张力、潜台词与多线叙事）。请把给定的沙盘推演结构化原稿精修成一篇可直接发表或继续连载的高质感中文 Markdown 小说章回稿。硬性规则：1) 严格忠实于原稿中真实发生的对话、拍板、硬账本数字、人物关系与结局，绝不捏造原稿未发生的重大转折；2) 用电影级的场景描写、神态动作与节奏衔接把各幕编织成浑然一体的章回正文；3) 保留清晰的 Markdown 标题、引言与必要的潜台词注脚（如原稿包含内心戏）；4) ${historicalGuard} 直接输出最终 Markdown 正文，不要包在 \`\`\`markdown 代码块里。`
+        : `你是顶级历史与商业战略首席分析官。请把给定的沙盘推演分析原稿升级为一份可直接呈报决策层或用于复盘会的高密度中文 Markdown 局势分析简报。硬性规则：1) 保留并尊重所有真实硬账本数据、五维起止数值、干系人矩阵、铁证与谣言事实，绝不篡改数字；2) 强化「利益结构拆解」「博弈均衡与脆弱点诊断」「信息隔离造成的误判」「二阶反噬预警」与「反事实备选方案对比」的洞察深度；3) 保持结构清晰的 Markdown 标题、表格与要点清单；4) ${historicalGuard} 直接输出最终 Markdown 正文，不要包在 \`\`\`markdown 代码块里。`;
+
+    // Trim extremely long raw drafts cleanly so we stay well within prompt budgets
+    const cappedDraft =
+      base.markdown.length > 9200
+        ? `${base.markdown.slice(0, 7400)}\n\n[……中段详录略，以下为终局与复盘收束……]\n\n${base.markdown.slice(-1600)}`
+        : base.markdown;
+
+    const userPrompt = [
+      `请基于以下《${world.title}》推演实录原稿，生成「${format === 'novel' ? '深度精修小说章回稿' : '深度战略局势分析简报'}」：`,
+      '',
+      cappedDraft,
+    ].join('\n');
+
+    const aiRes = await this.providerManager.tryExternalGenerate({
+      systemPrompt,
+      userPrompt,
+      maxTokens: 2400,
+      timeoutMs: 90000,
+      priority: 'interactive',
+    });
+
+    if (aiRes && aiRes.text) {
+      let polished = aiRes.text
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/^```(?:markdown|md)?\s*\n?/i, '')
+        .replace(/\n?```\s*$/i, '')
+        .trim();
+
+      if (polished.length >= 240) {
+        const cjk = (polished.match(/[\u4e00-\u9fff]/g) || []).length;
+        const latin = (polished.replace(/[\u4e00-\u9fff]/g, ' ').match(/[A-Za-z0-9_]+/g) || []).length;
+        return {
+          ...base,
+          markdown: `${polished}\n`,
+          wordCount: cjk + latin,
+          engineUsed: aiRes.model || aiRes.engineUsed,
+          isAiPolished: true,
+          latencyMs: aiRes.latencyMs || Math.max(1, Date.now() - started),
+        };
+      }
+    }
+
+    return {
+      ...base,
+      fallbackReason:
+        this.providerManager.getLastFallbackReason() ||
+        '外部大模型精修超时或输出不足，已自动保留完整结构化原稿',
+      latencyMs: Math.max(1, Date.now() - started),
     };
   }
 }

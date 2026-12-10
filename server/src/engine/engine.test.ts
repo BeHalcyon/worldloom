@@ -962,4 +962,92 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
 
     engine.disposeAll();
   });
+
+  it('exports complete Markdown novel chapter drafts and executive situation briefings with hard ledger & subtext toggle', async () => {
+    const { engine, oracle } = createTestHarness();
+    const ming = getScenarioById('ming_silk_reform')!;
+    const world = engine.createWorldFromScenario(ming);
+    engine.updateSettings(world.worldId, {
+      cognitionMode: 'local',
+      playMode: 'player',
+      playerPersona: {
+        mode: 'role',
+        roleId: 'role_ming_huzongxian',
+        npcId: 'npc_huzongxian',
+        roleName: '胡宗宪',
+        title: '浙直总督兼浙江巡抚 · 兵部左侍郎',
+        goalSummary: '守住新安江分水堤，借粮稳东南',
+      },
+    });
+
+    await engine.stepOnce(world.worldId);
+    await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: 'npc_hairui',
+      message: '海知县，分水堤今夜不能决，但五十万匹丝绸与抗倭军饷你如何看？',
+    });
+    await engine.processGroupSpeak(
+      world.worldId,
+      ['npc_hairui', 'npc_yangjinshui', 'npc_zhengbichang'],
+      '今日当堂核对银粮与分水堤实情！'
+    );
+    await engine.stepOnce(world.worldId); // triggers Act 2 dilemma
+    const w2 = engine.getWorld(world.worldId)!;
+    if (w2.activeDilemma) {
+      engine.resolveDilemma(world.worldId, w2.activeDilemma.id, 'ch_ming1_save_dike');
+    }
+    engine.forkBranch(world.worldId, '世界线 β · 保堤缓图', '对比保堤与改桑代价');
+
+    const latestWorld = engine.getWorld(world.worldId)!;
+
+    // 1. Novel chapter export (with inner thoughts)
+    const novelFull = await oracle.exportMarkdown(latestWorld, 'novel', {
+      includeInnerThoughts: true,
+      includeLedger: true,
+      enhanceWithAi: false,
+    });
+    expect(novelFull.format).toBe('novel');
+    expect(novelFull.filename).toMatch(/\.md$/);
+    expect(novelFull.wordCount).toBeGreaterThan(400);
+    expect(novelFull.stats.dialogues).toBeGreaterThanOrEqual(1);
+    expect(novelFull.stats.groupConfrontations).toBe(1);
+    expect(novelFull.stats.branches).toBe(2);
+    expect(novelFull.markdown).toContain('第 1 回｜');
+    expect(novelFull.markdown).toContain('登场人物志');
+    expect(novelFull.markdown).toContain('铁律与硬账本');
+    expect(novelFull.markdown).toContain('西洋丝绸进度');
+    expect(novelFull.markdown).toContain('密谈交锋：胡宗宪 × 海瑞');
+    expect(novelFull.markdown).toContain('当堂对质');
+    expect(novelFull.markdown).toContain('作者暗线注释');
+    expect(novelFull.markdown).toContain('已存档平行支线');
+    expect(novelFull.markdown).not.toMatch(/undefined|NaN/);
+
+    // 2. Novel chapter export (reader cut: without inner thoughts)
+    const novelReader = await oracle.exportMarkdown(latestWorld, 'novel', {
+      includeInnerThoughts: false,
+      includeLedger: true,
+      enhanceWithAi: false,
+    });
+    expect(novelReader.markdown).not.toContain('作者暗线注释');
+    expect(novelReader.markdown).not.toContain('内心潜台词');
+
+    // 3. Executive situation analysis briefing export
+    const briefing = await oracle.exportMarkdown(latestWorld, 'briefing', {
+      includeInnerThoughts: true,
+      includeLedger: true,
+      enhanceWithAi: false,
+    });
+    expect(briefing.format).toBe('briefing');
+    expect(briefing.filename).toContain('局势简报');
+    expect(briefing.wordCount).toBeGreaterThan(400);
+    expect(briefing.markdown).toContain('局势复盘与多方利益分析简报');
+    expect(briefing.markdown).toContain('宏观五维态势起止对照');
+    expect(briefing.markdown).toContain('硬账本约束与制度红线审计');
+    expect(briefing.markdown).toContain('关键干系人利益矩阵与阵营格局');
+    expect(briefing.markdown).toContain('信息隔离审计：关键证据与谣言谱系');
+    expect(briefing.markdown).toContain('多世界线方案对照表');
+    expect(briefing.markdown).not.toMatch(/undefined|NaN/);
+
+    engine.disposeAll();
+  });
 });

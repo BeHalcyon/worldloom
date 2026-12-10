@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import type {
   CognitionMode,
   InterventionPayload,
+  MarkdownExportFormat,
   PlayMode,
   PlayerPersona,
   ProviderConfig,
@@ -497,6 +498,64 @@ export function createApiRouter(deps: {
         }
       );
       res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/export/markdown', async (req, res) => {
+    try {
+      const world = engine.getWorld(req.params.worldId);
+      if (!world) {
+        res.status(404).json({ error: 'World not found' });
+        return;
+      }
+      const rawFormat = String(req.body?.format || req.query.format || 'novel').toLowerCase();
+      const format: MarkdownExportFormat = rawFormat === 'briefing' ? 'briefing' : 'novel';
+      const includeInnerThoughts = req.body?.includeInnerThoughts !== false;
+      const includeLedger = req.body?.includeLedger !== false;
+      const enhanceWithAi =
+        req.query.ai === '1' ||
+        req.query.ai === 'true' ||
+        Boolean(req.body?.enhanceWithAi);
+      const chapterIndex =
+        typeof req.body?.chapterIndex === 'number' && req.body.chapterIndex >= 1
+          ? Math.floor(req.body.chapterIndex)
+          : undefined;
+
+      const result = await oracle.exportMarkdown(world, format, {
+        includeInnerThoughts,
+        includeLedger,
+        chapterIndex,
+        enhanceWithAi,
+      });
+      res.json({ result });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.get('/worlds/:worldId/export/markdown', async (req, res) => {
+    try {
+      const world = engine.getWorld(req.params.worldId);
+      if (!world) {
+        res.status(404).json({ error: 'World not found' });
+        return;
+      }
+      const rawFormat = String(req.query.format || 'novel').toLowerCase();
+      const format: MarkdownExportFormat = rawFormat === 'briefing' ? 'briefing' : 'novel';
+      const includeInnerThoughts = req.query.inner !== '0';
+      const result = await oracle.exportMarkdown(world, format, {
+        includeInnerThoughts,
+        includeLedger: true,
+        enhanceWithAi: false,
+      });
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(result.filename)}`
+      );
+      res.send(result.markdown);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }

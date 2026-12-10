@@ -6,6 +6,8 @@ import type {
   EvidenceConfrontationResponse,
   GroupDialogueEntry,
   InterventionPayload,
+  MarkdownExportFormat,
+  MarkdownExportResult,
   PlayMode,
   PlayableRoleOption,
   PlayerPersona,
@@ -363,6 +365,27 @@ export const api = {
           {
             method: 'POST',
             body: JSON.stringify({ question }),
+          }
+        )
+    ),
+  exportMarkdown: (
+    worldId: string,
+    payload: {
+      format: MarkdownExportFormat;
+      includeInnerThoughts?: boolean;
+      includeLedger?: boolean;
+      chapterIndex?: number;
+      enhanceWithAi?: boolean;
+    }
+  ) =>
+    callApi(
+      (b) => b.exportMarkdown(worldId, payload),
+      () =>
+        request<{ result: MarkdownExportResult }>(
+          `/api/worlds/${worldId}/export/markdown${payload.enhanceWithAi ? '?ai=1' : ''}`,
+          {
+            method: 'POST',
+            body: JSON.stringify(payload),
           }
         )
     ),

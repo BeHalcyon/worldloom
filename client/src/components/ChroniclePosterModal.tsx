@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   FileJson,
+  FileText,
   Film,
   Loader2,
   Newspaper,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import type {
   EndingRank,
+  MarkdownExportFormat,
   NpcAgent,
   SimulationReport,
   VitalsHistoryPoint,
@@ -24,6 +26,7 @@ interface Props {
   world: WorldState;
   onClose: () => void;
   onReportGenerated: () => void;
+  onOpenExport?: (format?: MarkdownExportFormat) => void;
 }
 
 type PosterTemplateId = 'obsidian_gold' | 'crimson_magazine';
@@ -2064,7 +2067,12 @@ function buildShareCaption(model: PosterModel): string {
  * Renders directly from WorldState on a crisp 1080×1600 Canvas with 2 curated templates,
  * zero blocking API calls, one-click social caption copy, and optional non-blocking AI verdict polish.
  */
-export const ChroniclePosterModal: React.FC<Props> = ({ world, onClose, onReportGenerated }) => {
+export const ChroniclePosterModal: React.FC<Props> = ({
+  world,
+  onClose,
+  onReportGenerated,
+  onOpenExport,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [template, setTemplate] = useState<PosterTemplateId>('obsidian_gold');
   const [aiVerdict, setAiVerdict] = useState<string | null>(null);
@@ -2436,6 +2444,27 @@ export const ChroniclePosterModal: React.FC<Props> = ({ world, onClose, onReport
               >
                 {aiError}
               </div>
+            )}
+
+            {onOpenExport && (
+              <button
+                type="button"
+                className="btn"
+                data-testid="poster-open-export-btn"
+                style={{
+                  padding: '9px 14px',
+                  fontSize: 12.5,
+                  borderColor: 'rgba(212, 163, 89, 0.42)',
+                  color: '#F3D28B',
+                }}
+                onClick={() => {
+                  onClose();
+                  onOpenExport('novel');
+                }}
+              >
+                <FileText size={14} />
+                导出小说章节 / 局势简报 (.md)
+              </button>
             )}
 
             <button

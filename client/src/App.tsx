@@ -5,6 +5,7 @@ import type {
   EvidenceConfrontationResponse,
   GroupDialogueEntry,
   InterventionPayload,
+  MarkdownExportFormat,
   PlayerPersona,
   PlayMode,
   ProviderStatusResponse,
@@ -20,6 +21,7 @@ import { DilemmaModal } from './components/DilemmaModal.js';
 import { DirectorPanel } from './components/DirectorPanel.js';
 import { EndingCodexModal } from './components/EndingCodexModal.js';
 import { InspectorPanel, type InspectorTab } from './components/InspectorPanel.js';
+import { MarkdownExportModal } from './components/MarkdownExportModal.js';
 import { ProviderSettingsModal } from './components/ProviderSettingsModal.js';
 import { SaveArchiveModal } from './components/SaveArchiveModal.js';
 import { ScenarioGallery } from './components/ScenarioGallery.js';
@@ -98,6 +100,7 @@ export const App: React.FC = () => {
 
   const [showWorldForge, setShowWorldForge] = useState(false);
   const [showPoster, setShowPoster] = useState(false);
+  const [exportModalFormat, setExportModalFormat] = useState<MarkdownExportFormat | null>(null);
   const [showEndingCodex, setShowEndingCodex] = useState(false);
   const [showSaveArchive, setShowSaveArchive] = useState(false);
   const [loadingSaves, setLoadingSaves] = useState(false);
@@ -690,6 +693,7 @@ export const App: React.FC = () => {
         }}
         onSwitchBranch={handleSwitchBranch}
         onOpenPoster={() => setShowPoster(true)}
+        onOpenExport={() => setExportModalFormat('novel')}
         onOpenEndingCodex={() => setShowEndingCodex(true)}
         onOpenSaveArchive={() => void handleOpenSaveArchive()}
         onOpenStoryBriefing={() => {
@@ -1047,6 +1051,7 @@ export const App: React.FC = () => {
           world={world}
           onClose={() => setShowEndingCodex(false)}
           onOpenPoster={() => setShowPoster(true)}
+          onOpenExport={(fmt) => setExportModalFormat(fmt || 'novel')}
           onForkReplay={async () => {
             await handleForkBranch(
               undefined,
@@ -1078,6 +1083,14 @@ export const App: React.FC = () => {
           world={world}
           onClose={() => setShowPoster(false)}
           onReportGenerated={handleRefreshWorld}
+          onOpenExport={(fmt) => setExportModalFormat(fmt || 'novel')}
+        />
+      )}
+      {exportModalFormat && (
+        <MarkdownExportModal
+          world={world}
+          initialFormat={exportModalFormat}
+          onClose={() => setExportModalFormat(null)}
         />
       )}
       {showProviderSettings && (

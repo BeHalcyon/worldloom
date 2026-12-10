@@ -1,5 +1,7 @@
 <div align="center">
 
+**中文** | [English](./README_EN.md)
+
 # Worldloom · 织世沙盘
 
 **不只是沙盘游戏——一套本地运行的多主体制度博弈、严丝合缝长篇故事织造与复杂局势推演引擎**
@@ -8,7 +10,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-在线即刻体验-f59e0b?style=for-the-badge)](https://behalcyon.github.io/worldloom/)
 [![Scenarios](https://img.shields.io/badge/Built--in-8_Worlds_·_80_NPCs_·_23_Endings-38bdf8?style=for-the-badge)](#worlds)
-[![Logic Audits](https://img.shields.io/badge/Logic_Audits-25%2F25_Passing-10b981?style=for-the-badge)](#architecture)
+[![Logic Audits](https://img.shields.io/badge/Logic_Audits-26%2F26_Passing-10b981?style=for-the-badge)](#architecture)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
 
 <br />
@@ -119,6 +121,29 @@
 
 ---
 
+## ✍️ 创作者与分析官导出工坊（一键出 Markdown 小说章节 / 局势简报）
+
+在推演的**任意一幕或终局**，点击顶部 `导出`（或在终局复盘、电影海报弹窗内一键进入），即可零延迟直出两种高密度专业 Markdown 文档，无缝接入 **Obsidian / Notion / 飞书文档 / GitHub**：
+
+- **📖 长篇小说章回草稿（`.md`）**：按编年体自动织入时代背景、硬账本约束、登场人物志（身份、羁绊与软肋）、逐幕因果过渡、完整 1v1 密谈与多人对质原稿、生死拍板高潮与下回伏笔；支持一键勾选/隐藏**「人物内心潜台词与暗线注释」**（自由切换作者导演版 vs 纯读者版）。
+- **📊 复杂局势复盘与利益分析简报（`.md`）**：自动生成执行摘要与核心判词、五维态势起止对照表、硬账本风险评级审计、全员干系人筹码/压力/隐藏议程矩阵、关键决策链、铁证与谣言传染谱系表、平行世界线对照及二阶反噬预警。
+- **✨ 可选 AI 深度精修**：离线 1ms 直出完整结构原稿；接入真实大模型后，可一键触发「AI 文学精修（成稿级润色）」或「AI 战略深化（决策层简报）」，并支持随时在精修版与结构原稿间来回切换对照。
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/16-export-novel.png" alt="一键导出小说章节草稿 Markdown" />
+      <p align="center"><b>小说章节草稿（.md）</b>：1ms 编织硬账本、人物志、潜台词暗线与逐幕交锋</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/17-export-briefing.png" alt="一键导出局势复盘与利益分析简报 Markdown" />
+      <p align="center"><b>局势分析简报（.md）</b>：五维起止表、硬账本审计、干系人矩阵与谣言谱系</p>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## ⚙️ 为什么它不会沦为「AI 复读机」？六大核心引擎机制
 
 ```mermaid
@@ -130,7 +155,7 @@ flowchart LR
     C --> G["本地时序知识图谱<br/>Local Temporal GraphRAG"]
     G --> C
     E --> M["平行世界线树<br/>α / β / γ 快照分裂 & A/B 差异审计"]
-    E --> P["1ms 1080×1600 电影海报<br/>+ 真实 AI 毒舌总评 & 复盘 JSON"]
+    E --> P["1ms 1080×1600 电影海报<br/>+ 一键导出小说章节 / 局势简报 (.md)"]
 ```
 
 1. **制度硬账本与时代铁律（Hard Ledger & Institutional Rules）**  
@@ -253,9 +278,9 @@ HOST=127.0.0.1
 
 ```text
 worldloom/
-├── shared/                     # 前后端共享领域类型（WorldState / Ledger / GraphRAG / Multiverse）
+├── shared/                     # 前后端共享领域类型 + 纯前端/后端通用小说章节与局势简报 Markdown 导出引擎
 ├── server/
-│   ├── src/engine/             # 认知核心、因果剧情编排、记忆与谣言隔离、先知复盘、25 项自动化测试
+│   ├── src/engine/             # 认知核心、因果剧情编排、记忆与谣言隔离、先知复盘、26 项自动化测试
 │   ├── src/graph/              # Local Temporal GraphRAG（零外部依赖本地时序知识图谱）
 │   ├── src/llm/                # Antigravity ACP / 本地 CLI / Ollama / OpenAI 兼容统一调度与热降级
 │   ├── src/scenarios/          # 8 套原创剧本（80 位角色 · 23 种终局）+ WorldForge 一句话创世
@@ -265,11 +290,11 @@ worldloom/
 └── docs/screenshots/           # 实机高清截图画廊
 ```
 
-我们用 **25 项自动化逻辑与因果审计测试** 持续守住沙盘底线——不靠口头承诺，每次改动直接跑检验：
+我们用 **26 项自动化逻辑与因果审计测试** 持续守住沙盘底线——不靠口头承诺，每次改动直接跑检验：
 
 ```bash
 npm run typecheck   # shared / server / client 全量 TypeScript 严格类型校验
-npm test            # 运行 25 项核心与严苛逻辑审计测试（Vitest）
+npm test            # 运行 26 项核心引擎、严苛逻辑审计与 Markdown 导出测试（Vitest）
 npm run build       # 构建完整前后端生产包
 npm run build:pages # 构建零后端静态 GitHub Pages 演示包
 ```

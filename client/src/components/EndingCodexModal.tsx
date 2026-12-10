@@ -4,6 +4,7 @@ import {
   BarChart3,
   CheckCircle2,
   Compass,
+  FileText,
   Flame,
   GitBranch,
   Lock,
@@ -21,6 +22,7 @@ import {
 import type {
   EndingDefinition,
   EndingRank,
+  MarkdownExportFormat,
   UnlockedEndingRecord,
   VitalsHistoryPoint,
   WorldState,
@@ -33,6 +35,7 @@ interface Props {
   world: WorldState;
   onClose: () => void;
   onOpenPoster: () => void;
+  onOpenExport?: (format?: MarkdownExportFormat) => void;
   onForkReplay: () => Promise<void>;
   onContinueSandbox: () => Promise<void>;
   onEndingUpdated: () => Promise<void>;
@@ -873,6 +876,7 @@ export const EndingCodexModal: React.FC<Props> = ({
   world,
   onClose,
   onOpenPoster,
+  onOpenExport,
   onForkReplay,
   onContinueSandbox,
   onEndingUpdated,
@@ -972,6 +976,25 @@ export const EndingCodexModal: React.FC<Props> = ({
               <Newspaper size={13} />
               🎨 生成电影级分享海报
             </button>
+            {onOpenExport && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                data-testid="ending-open-export-btn"
+                style={{
+                  borderColor: 'rgba(139, 127, 214, 0.5)',
+                  background: 'rgba(139, 127, 214, 0.14)',
+                  color: '#E3DCFF',
+                }}
+                onClick={() => {
+                  onClose();
+                  onOpenExport('novel');
+                }}
+              >
+                <FileText size={13} />
+                📖 导出小说 / 简报 (.md)
+              </button>
+            )}
             {!ending && (
               <button
                 type="button"
@@ -1127,6 +1150,24 @@ export const EndingCodexModal: React.FC<Props> = ({
                   <Newspaper size={14} />
                   🎨 生成电影级分享海报
                 </button>
+                {onOpenExport && (
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{
+                      borderColor: 'rgba(139, 127, 214, 0.52)',
+                      background: 'rgba(139, 127, 214, 0.14)',
+                      color: '#E3DCFF',
+                    }}
+                    onClick={() => {
+                      onClose();
+                      onOpenExport('briefing');
+                    }}
+                  >
+                    <FileText size={14} />
+                    导出局势简报 / 小说 (.md)
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-teal"

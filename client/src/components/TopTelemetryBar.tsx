@@ -5,6 +5,7 @@ import {
   BookOpen,
   Clock,
   Cpu,
+  FileText,
   FolderOpen,
   GitBranch,
   Layers,
@@ -36,6 +37,7 @@ interface Props {
   onChangePlayMode: (mode: PlayMode) => void;
   onSwitchBranch: (branchId: string) => void;
   onOpenPoster: () => void;
+  onOpenExport?: () => void;
   onOpenEndingCodex: () => void;
   onOpenSaveArchive?: () => void;
   onOpenStoryBriefing: () => void;
@@ -102,6 +104,7 @@ export const TopTelemetryBar: React.FC<Props> = ({
   onChangePlayMode,
   onSwitchBranch,
   onOpenPoster,
+  onOpenExport,
   onOpenEndingCodex,
   onOpenSaveArchive,
   onOpenStoryBriefing,
@@ -304,6 +307,25 @@ export const TopTelemetryBar: React.FC<Props> = ({
             <Newspaper size={12} />
             特刊
           </button>
+
+          {onOpenExport && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onOpenExport}
+              data-testid="topbar-export-btn"
+              title="一键导出推演记录为「小说章节」或「局势分析简报」Markdown"
+              style={{
+                padding: '5px 9px',
+                fontSize: 11.3,
+                borderColor: 'rgba(139, 127, 214, 0.48)',
+                color: '#E0D9FF',
+              }}
+            >
+              <FileText size={12} color="#B8A9FF" />
+              导出
+            </button>
+          )}
 
           {onToggleUiMode && (
             <button
@@ -596,6 +618,25 @@ export const TopTelemetryBar: React.FC<Props> = ({
           <Newspaper size={12} />
           特刊
         </button>
+
+        {onOpenExport && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={onOpenExport}
+            data-testid="topbar-export-btn"
+            title="一键导出为小说章节 / 局势分析简报 (.md)"
+            style={{
+              padding: '4px 6px',
+              fontSize: 11,
+              borderColor: 'rgba(139, 127, 214, 0.48)',
+              color: '#E0D9FF',
+            }}
+          >
+            <FileText size={12} color="#B8A9FF" />
+            导出
+          </button>
+        )}
 
         {/* Story Briefing / Role Switch Button */}
         <button
