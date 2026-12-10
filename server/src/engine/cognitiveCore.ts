@@ -1219,7 +1219,7 @@ export class CognitiveCore {
           userPrompt,
           jsonMode: true,
           maxTokens: routing?.priority === 'interactive' ? 600 : 380,
-          timeoutMs: routing?.priority === 'interactive' ? 60000 : 22000,
+          timeoutMs: routing?.priority === 'interactive' ? 60000 : 55000,
           priority: routing?.priority || 'simulation',
           sessionKey: ctx.playerMessage ? `chat:${ctx.npc.id}` : `sim:${ctx.npc.id}`,
           onDelta: onThoughtStream
@@ -2096,7 +2096,7 @@ export class CognitiveCore {
       ].join('\n'),
       jsonMode: true,
       maxTokens: 280,
-      timeoutMs: 22000,
+      timeoutMs: 55000,
       priority: 'simulation',
       sessionKey: `director:${world.worldId}`,
     });

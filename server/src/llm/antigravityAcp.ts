@@ -67,6 +67,8 @@ export interface AntigravityAcpOptions {
   effort?: 'low' | 'medium' | 'high';
   cwd?: string;
   sandbox?: boolean;
+  /** Default false: keep simulation ticks on the main model for full narrative coherence; opt-in for fast sidekick */
+  fastSimulationModel?: boolean;
 }
 
 export const DEFAULT_PREFERRED_ACP_MODEL = 'gemini-4-neon';
@@ -78,7 +80,8 @@ export const FAST_SIDEKICK_MODELS = [
   'gemini-2.5-flash',
 ];
 const DEFAULT_INTERACTIVE_TIMEOUT_MS = 60000;
-const DEFAULT_SIMULATION_TIMEOUT_MS = 22000;
+const DEFAULT_SIMULATION_TIMEOUT_MS = 55000;
+const FAST_SIDEKICK_SIMULATION_TIMEOUT_MS = 22000;
 
 /**
  * Normalize model IDs like "gemini-4-hydrogen-low" -> "gemini-4-hydrogen"
@@ -1018,24 +1021,29 @@ export class AntigravityAcpClient {
     const configuredModel = normalizeBaseModel(this.options.model || DEFAULT_PREFERRED_ACP_MODEL);
     const configuredEffort: 'low' | 'medium' | 'high' = this.options.effort || 'medium';
 
-    // Smart dual-speed routing:
-    // - Interactive turns (1-on-1 chat, group dialogue, on-demand AI polish): user's configured model
-    //   (default gemini-4-neon + medium) with generous 60s timeout.
-    // - Background simulation ticks: route to fast sidekick model (gemini-4-hydrogen / gemini-3.8-flash)
-    //   at low effort (22s timeout) WITHOUT altering the user's displayed interactive model!
-    const simulationSidekick =
-      laneKey === 'simulation'
-        ? selectSimulationSidekickModel(this.info.availableModels, configuredModel)
-        : undefined;
+    // Model routing for interactive vs simulation turns:
+    // - By default (`fastSimulationModel` = false), BOTH interactive chats AND background world evolution
+    //   use the user's chosen main model & effort (default gemini-4-neon + medium) so narrative reasoning
+    //   stays deep and consistent without drifting on weaker models.
+    // - Only if the user explicitly opts in (`fastSimulationModel` = true) do background simulation ticks
+    //   borrow a fast sidekick model (gemini-4-hydrogen / flash) at low effort.
+    const useFastSidekick = laneKey === 'simulation' && Boolean(this.options.fastSimulationModel);
+    const simulationSidekick = useFastSidekick
+      ? selectSimulationSidekickModel(this.info.availableModels, configuredModel)
+      : undefined;
     const effectiveModel = simulationSidekick || configuredModel;
     const effectiveEffort: 'low' | 'medium' | 'high' =
-      req.effortOverride ?? (laneKey === 'simulation' ? 'low' : configuredEffort);
+      req.effortOverride ?? (useFastSidekick ? 'low' : configuredEffort);
     const isEphemeral =
-      laneKey === 'simulation' ||
       effectiveModel !== configuredModel ||
       effectiveEffort !== configuredEffort;
-    const timeoutMs =
-      req.timeoutMs || (laneKey === 'interactive' ? DEFAULT_INTERACTIVE_TIMEOUT_MS : DEFAULT_SIMULATION_TIMEOUT_MS);
+    const defaultTimeout =
+      laneKey === 'interactive'
+        ? DEFAULT_INTERACTIVE_TIMEOUT_MS
+        : useFastSidekick
+          ? FAST_SIDEKICK_SIMULATION_TIMEOUT_MS
+          : DEFAULT_SIMULATION_TIMEOUT_MS;
+    const timeoutMs = req.timeoutMs || defaultTimeout;
 
     const task = async (): Promise<CognitiveResponse> => {
       const started = Date.now();

@@ -951,6 +951,8 @@ export interface ProviderConfig {
     model: string;
     effort: 'low' | 'medium' | 'high';
     sandbox: boolean;
+    /** Optional opt-in (default false): use a faster sidekick model for background simulation ticks */
+    fastSimulationModel?: boolean;
   };
   openaiCompat: {
     baseUrl: string;

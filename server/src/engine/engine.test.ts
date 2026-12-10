@@ -431,12 +431,18 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
     expect(selectSimulationSidekickModel(modelsWithNeon, 'gemini-4-neon')).toBe('gemini-4-hydrogen');
     expect(selectSimulationSidekickModel(modelsNoNeon, 'gemini-4-neon')).toBe('gemini-3.8-flash');
 
-    // Fresh ProviderManager defaults to gemini-4-neon + medium (unless AGY_MODEL overrides)
+    // Fresh ProviderManager defaults to gemini-4-neon + medium with fastSimulationModel OFF (unified main model!)
     if (!process.env.AGY_MODEL) {
       const pm = new ProviderManager();
       const status = pm.getStatus();
       expect(status.config.antigravity.model).toBe('gemini-4-neon');
       expect(status.config.antigravity.effort).toBe('medium');
+      expect(status.config.antigravity.fastSimulationModel).toBe(false);
+
+      const toggled = pm.updateConfig({
+        antigravity: { ...status.config.antigravity, fastSimulationModel: true },
+      });
+      expect(toggled.config.antigravity.fastSimulationModel).toBe(true);
       pm.dispose();
     }
   });

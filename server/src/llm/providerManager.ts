@@ -73,6 +73,7 @@ export class ProviderManager {
             ? process.env.AGY_EFFORT
             : 'medium',
         sandbox: true,
+        fastSimulationModel: process.env.AGY_FAST_SIM_MODEL === 'true',
       },
       openaiCompat: {
         baseUrl: process.env.LLM_BASE_URL || 'http://127.0.0.1:11434/v1',
@@ -87,6 +88,7 @@ export class ProviderManager {
       model: this.config.antigravity.model,
       effort: this.config.antigravity.effort,
       sandbox: this.config.antigravity.sandbox,
+      fastSimulationModel: Boolean(this.config.antigravity.fastSimulationModel),
     });
 
     this.cliAdapter = new AntigravityCliAdapter({
@@ -316,6 +318,7 @@ export class ProviderManager {
         model: this.config.antigravity.model,
         effort: this.config.antigravity.effort,
         sandbox: this.config.antigravity.sandbox,
+        fastSimulationModel: Boolean(this.config.antigravity.fastSimulationModel),
       });
       this.cliAdapter.updateOptions({
         binaryPath: this.config.antigravity.binaryPath,

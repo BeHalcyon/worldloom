@@ -68,9 +68,12 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
   );
   const [binaryPath, setBinaryPath] = useState(status?.config.antigravity.binaryPath || 'agy');
   const [appDataDir, setAppDataDir] = useState(status?.config.antigravity.appDataDir || '');
-  const [agyModel, setAgyModel] = useState(status?.config.antigravity.model || 'gemini-4-hydrogen');
+  const [agyModel, setAgyModel] = useState(status?.config.antigravity.model || 'gemini-4-neon');
   const [agyEffort, setAgyEffort] = useState<'low' | 'medium' | 'high'>(
-    status?.config.antigravity.effort || 'low'
+    status?.config.antigravity.effort || 'medium'
+  );
+  const [fastSimulationModel, setFastSimulationModel] = useState<boolean>(
+    Boolean(status?.config.antigravity.fastSimulationModel)
   );
   const [baseUrl, setBaseUrl] = useState(
     status?.config.openaiCompat.baseUrl || (isStaticDemo ? 'https://api.deepseek.com/v1' : 'http://127.0.0.1:11434/v1')
@@ -195,6 +198,7 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
             model: agyModel,
             effort: agyEffort,
             sandbox: true,
+            fastSimulationModel,
           },
           openaiCompat: {
             baseUrl,
@@ -870,22 +874,41 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
                     </div>
                   </div>
 
-                  {agyModel.toLowerCase().includes('gemini-4-neon') && agyEffort !== 'low' && (
-                    <div
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: 7,
-                        background: 'rgba(212, 163, 89, 0.1)',
-                        border: '1px solid rgba(212, 163, 89, 0.35)',
-                        color: '#EBD09B',
-                        fontSize: 11.2,
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      💡 速度提示：<code className="mono">gemini-4-neon</code> 深度推理耗时较长，连续对话建议配「快速 (Low)」思考度，或改选{' '}
-                      <code className="mono">gemini-4-hydrogen</code>（⚡ 极速推荐，2~4秒/轮）。
+                  {/* Optional user-controlled toggle for fast sidekick model during background simulation */}
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 9,
+                      padding: '8px 11px',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      background: fastSimulationModel
+                        ? 'rgba(75, 163, 155, 0.12)'
+                        : 'rgba(212, 163, 89, 0.08)',
+                      border: `1px solid ${
+                        fastSimulationModel ? 'rgba(75, 163, 155, 0.45)' : 'rgba(212, 163, 89, 0.32)'
+                      }`,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={fastSimulationModel}
+                      onChange={(e) => setFastSimulationModel(e.target.checked)}
+                      data-testid="fast-sim-model-toggle"
+                      style={{ marginTop: 3, accentColor: '#4BA39B', cursor: 'pointer' }}
+                    />
+                    <div style={{ fontSize: 11.4, lineHeight: 1.5, color: '#E8DEC8' }}>
+                      <div style={{ fontWeight: 700, color: fastSimulationModel ? '#96ECE3' : '#F2D28E' }}>
+                        后台推演启用极速小模型分流（默认关闭）
+                      </div>
+                      <div style={{ color: '#A5B2C6', fontSize: 10.9, marginTop: 2 }}>
+                        {fastSimulationModel
+                          ? '已开启：玩家对话/多人对质用主模型，每幕后台自主推演改借用 gemini-4-hydrogen / flash（速度更快，但复杂权谋深度可能略降）。'
+                          : `当前关闭（推荐）：对话、多人对质、每幕自主推演与世界导演全部统一使用主模型（${agyModel} · ${agyEffort}），确保剧情推演连贯不走偏。`}
+                      </div>
                     </div>
-                  )}
+                  </label>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
                     <div>
