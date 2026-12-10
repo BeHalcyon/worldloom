@@ -2,7 +2,8 @@
   "name": "worldloom",
   "version": "1.0.0",
   "private": true,
-  "description": "Worldloom (织世沙盘) - Upgraded MiroFish Multi-Agent Collective Future Simulation Sandbox & 2D Living World Game with Native Antigravity ACP Bridge",
+  "description": "Worldloom (织世沙盘) - Living Multi-Agent Collective Future Simulation Sandbox & 2.5D Interactive Story Game",
+  "license": "MIT",
   "workspaces": [
     "shared",
     "server",
@@ -15,9 +16,7 @@
     "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client",
     "start": "npm run start --workspace=server",
     "test": "npm run test --workspace=server",
-    "typecheck": "npm run typecheck --workspace=shared && npm run typecheck --workspace=server && npm run typecheck --workspace=client",
-    "deploy:pack": "node scripts/migrate-to-server.mjs --pack-only",
-    "deploy:migrate": "node scripts/migrate-to-server.mjs"
+    "typecheck": "npm run typecheck --workspace=shared && npm run typecheck --workspace=server && npm run typecheck --workspace=client"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

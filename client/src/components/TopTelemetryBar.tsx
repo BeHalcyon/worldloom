@@ -5,7 +5,6 @@ import {
   Clock,
   Cpu,
   GitBranch,
-  Lock,
   Newspaper,
   Pause,
   Play,
@@ -36,8 +35,6 @@ interface Props {
   onOpenStoryBriefing: () => void;
   onOpenProviderSettings: () => void;
   onToggleSound: () => void;
-  authProtected?: boolean;
-  onLogout?: () => void;
 }
 
 const VitalGauge: React.FC<{ label: string; value: number; color: string; invertWarn?: boolean }> = ({
@@ -86,8 +83,6 @@ export const TopTelemetryBar: React.FC<Props> = ({
   onOpenStoryBriefing,
   onOpenProviderSettings,
   onToggleSound,
-  authProtected,
-  onLogout,
 }) => {
   const isRunning = world.status === 'running';
   const liveLocal = providerStatus?.discovery?.servers.some((s) => s.reachable && s.models.length > 0);
@@ -332,17 +327,6 @@ export const TopTelemetryBar: React.FC<Props> = ({
         >
           {soundEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
         </button>
-
-        {authProtected && onLogout && (
-          <button
-            className="btn btn-sm btn-ghost"
-            onClick={onLogout}
-            title="锁定并退出当前密钥会话"
-            style={{ padding: '4px 6px', color: '#E8BE76' }}
-          >
-            <Lock size={12} />
-          </button>
-        )}
       </div>
     </header>
   );

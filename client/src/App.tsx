@@ -10,9 +10,8 @@ import type {
   Vec2,
   WorldState,
 } from '@worldloom/shared';
-import { api, connectWorldWs, setAuthRequiredHandler, type AuthStatusResponse, type SavedWorldItem, type ScenarioCardInfo } from './api/client.js';
+import { api, connectWorldWs, type SavedWorldItem, type ScenarioCardInfo } from './api/client.js';
 import { soundscape } from './audio/soundscape.js';
-import { AccessGateScreen } from './components/AccessGateScreen.js';
 import { ChroniclePosterModal } from './components/ChroniclePosterModal.js';
 import { DilemmaModal } from './components/DilemmaModal.js';
 import { DirectorPanel } from './components/DirectorPanel.js';
@@ -29,8 +28,6 @@ export const App: React.FC = () => {
   const [scenarios, setScenarios] = useState<ScenarioCardInfo[]>([]);
   const [savedWorlds, setSavedWorlds] = useState<SavedWorldItem[]>([]);
   const [providerStatus, setProviderStatus] = useState<ProviderStatusResponse | null>(null);
-  const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
 
   const [world, setWorld] = useState<WorldState | null>(null);
   const [loadingScenarioId, setLoadingScenarioId] = useState<string | null>(null);
@@ -110,61 +107,7 @@ export const App: React.FC = () => {
     }
   }, [world, showConfrontationCard]);
 
-  // Check server Access Key gate on boot (and support ?key=... one-time magic URL unlock)
-  useEffect(() => {
-    setAuthRequiredHandler(() => {
-      setAuthStatus((prev) => ({
-        protected: true,
-        authenticated: false,
-        mode: 'protected',
-        keyHint: prev?.keyHint,
-      }));
-      setWorld(null);
-    });
-
-    let cancelled = false;
-    (async () => {
-      try {
-        const status = await api.getAuthStatus();
-        if (cancelled) return;
-        const params = new URLSearchParams(window.location.search);
-        const urlKey = params.get('key')?.trim();
-        if (urlKey) {
-          // Immediately scrub ?key= from address bar so it never stays in browser history
-          params.delete('key');
-          const cleanQuery = params.toString();
-          const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${window.location.hash}`;
-          window.history.replaceState({}, '', cleanUrl);
-          if (status.protected && !status.authenticated) {
-            try {
-              await api.loginWithKey(urlKey);
-              if (!cancelled) {
-                setAuthStatus({ ...status, authenticated: true });
-                setAuthError(null);
-              }
-              return;
-            } catch (err) {
-              if (!cancelled) {
-                setAuthError(err instanceof Error ? err.message : '链接中的访问密钥无效');
-              }
-            }
-          }
-        }
-        setAuthStatus(status);
-      } catch {
-        if (!cancelled) {
-          setAuthStatus({ protected: false, authenticated: true, mode: 'open' });
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      setAuthRequiredHandler(null);
-    };
-  }, []);
-
-  // Load gallery scenarios, saved worlds & AI provider status once unlocked
+  // Load gallery scenarios, saved worlds & local AI engine status on boot
   const refreshLobby = useCallback(async () => {
     try {
       const [scRes, wRes, pRes] = await Promise.all([
@@ -181,30 +124,8 @@ export const App: React.FC = () => {
   }, [showNotification]);
 
   useEffect(() => {
-    if (!authStatus?.authenticated) return;
     refreshLobby();
-  }, [authStatus?.authenticated, refreshLobby]);
-
-  const handleUnlock = async (key: string) => {
-    await api.loginWithKey(key);
-    const status = await api.getAuthStatus();
-    setAuthError(null);
-    setAuthStatus(status);
-  };
-
-  const handleLogout = async () => {
-    if (world) {
-      await api.pauseWorld(world.worldId).catch(() => {});
-      setWorld(null);
-    }
-    await api.logout().catch(() => {});
-    const status = await api.getAuthStatus().catch(() => ({
-      protected: true,
-      authenticated: false,
-      mode: 'protected' as const,
-    }));
-    setAuthStatus(status);
-  };
+  }, [refreshLobby]);
 
   // Connect WebSocket whenever a world is open
   useEffect(() => {
@@ -433,35 +354,6 @@ export const App: React.FC = () => {
     setWorld(res.world);
   }, [world]);
 
-  // ---- PRIVATE ACCESS KEY GATE ---------------------------------------------
-  if (!authStatus) {
-    return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: '#0B0F17',
-          color: '#D4A359',
-          fontSize: 13,
-        }}
-      >
-        正在校验服务器安全状态…
-      </div>
-    );
-  }
-
-  if (authStatus.protected && !authStatus.authenticated) {
-    return (
-      <AccessGateScreen
-        keyHint={authStatus.keyHint}
-        initialError={authError}
-        onUnlock={handleUnlock}
-      />
-    );
-  }
-
   // ---- LOBBY / SCENARIO GALLERY VIEW ---------------------------------------
   if (!world) {
     return (
@@ -526,8 +418,6 @@ export const App: React.FC = () => {
           soundscape.enabled = next;
           setSoundEnabled(next);
         }}
-        authProtected={Boolean(authStatus?.protected)}
-        onLogout={handleLogout}
       />
 
       <main className="studio-body">

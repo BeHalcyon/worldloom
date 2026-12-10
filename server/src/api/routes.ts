@@ -13,43 +13,26 @@ import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import type { ProviderManager } from '../llm/providerManager.js';
 import { BUILTIN_SCENARIOS, getScenarioById } from '../scenarios/index.js';
 import { WorldForge } from '../scenarios/worldForge.js';
-import { AccessGate } from '../security/accessGate.js';
 
 export function createApiRouter(deps: {
   engine: SimulationEngine;
   oracle: OracleAgent;
   providerManager: ProviderManager;
-  accessGate?: AccessGate;
 }) {
   const router = Router();
   const { engine, oracle, providerManager } = deps;
-  const accessGate = deps.accessGate || new AccessGate();
   const worldForge = new WorldForge(providerManager);
 
-  // ---- Health & Private Access Key Auth Gate -------------------------------
+  // ---- Health & Provider (Antigravity ACP / CLI / OpenAI / Local) ----------
 
   router.get('/health', (_req, res) => {
     res.json({
       ok: true,
-      status: 'ok',
       name: 'Worldloom Cognitive Engine',
       version: '1.0.0',
-      protected: accessGate.isProtected(),
       timestamp: new Date().toISOString(),
     });
   });
-
-  router.get('/auth/status', (req, res) => {
-    res.json(accessGate.getAuthStatus(req));
-  });
-
-  router.post('/auth/login', accessGate.handleLogin);
-  router.post('/auth/logout', accessGate.handleLogout);
-
-  // Enforce private access key on all remaining /api/* routes when enabled
-  router.use(accessGate.requireAuthMiddleware);
-
-  // ---- Provider (Antigravity ACP / CLI / OpenAI / Local) -------------------
 
   router.get('/providers/status', async (_req, res) => {
     const status = providerManager.getStatus();

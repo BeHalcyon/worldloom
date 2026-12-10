@@ -10,42 +10,22 @@ import { createApiRouter } from './api/routes.js';
 import { OracleAgent } from './engine/oracleAgent.js';
 import { SimulationEngine } from './engine/simulationEngine.js';
 import { ProviderManager } from './llm/providerManager.js';
-import { AccessGate, type AccessGateOptions } from './security/accessGate.js';
 import { loadEnvFiles } from './security/envLoader.js';
 
 loadEnvFiles();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4321);
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 
-export function createWorldloomServer(options?: { accessGate?: AccessGateOptions }) {
-  const accessGate = new AccessGate(options?.accessGate);
+export function createWorldloomServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
-  app.use(accessGate.securityHeadersMiddleware);
-  app.use(
-    cors({
-      origin: (origin, cb) => {
-        if (!origin) return cb(null, true);
-        const allowedOrigin = process.env.WORLDLOOM_PUBLIC_ORIGIN?.trim();
-        if (
-          origin.startsWith('http://127.0.0.1:') ||
-          origin.startsWith('http://localhost:') ||
-          (allowedOrigin && origin === allowedOrigin)
-        ) {
-          return cb(null, true);
-        }
-        return cb(null, !accessGate.isProtected());
-      },
-      credentials: true,
-    })
-  );
+  app.use(cors());
   app.use(express.json({ limit: '4mb' }));
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ server, path: '/ws' });
 
   // Track which WebSocket clients are subscribed to which worldId
   const subscriptions = new Map<WebSocket, string | null>();
@@ -73,29 +53,6 @@ export function createWorldloomServer(options?: { accessGate?: AccessGateOptions
   });
   const oracle = new OracleAgent(providerManager);
 
-  // Enforce access-key authentication BEFORE upgrading WebSocket connections
-  server.on('upgrade', (req, socket, head) => {
-    let pathname = '';
-    try {
-      pathname = new URL(req.url || '/', 'http://localhost').pathname;
-    } catch {
-      socket.destroy();
-      return;
-    }
-    if (pathname !== '/ws') {
-      socket.destroy();
-      return;
-    }
-    if (!accessGate.isRequestAuthenticated(req, true)) {
-      socket.write('HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nUnauthorized');
-      socket.destroy();
-      return;
-    }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      wss.emit('connection', ws, req);
-    });
-  });
-
   wss.on('connection', (ws) => {
     subscriptions.set(ws, null);
     ws.on('message', (data) => {
@@ -117,7 +74,7 @@ export function createWorldloomServer(options?: { accessGate?: AccessGateOptions
     });
   });
 
-  app.use('/api', createApiRouter({ engine, oracle, providerManager, accessGate }));
+  app.use('/api', createApiRouter({ engine, oracle, providerManager }));
 
   // Serve built frontend static assets in production mode if present
   const clientDist = path.resolve(__dirname, '..', '..', 'client', 'dist');
@@ -132,15 +89,15 @@ export function createWorldloomServer(options?: { accessGate?: AccessGateOptions
     });
   }
 
-  return { app, server, wss, engine, oracle, providerManager, accessGate };
+  return { app, server, wss, engine, oracle, providerManager };
 }
 
 // Start server when run directly
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 if (isMain) {
-  const { server, providerManager, engine, accessGate } = createWorldloomServer();
+  const { server, providerManager, engine } = createWorldloomServer();
 
-  // Probe Antigravity ACP asynchronously on boot (non-blocking!)
+  // Probe local AI engines asynchronously on boot (non-blocking!)
   providerManager.probeAcp().then((info) => {
     console.log(
       `[Worldloom] Antigravity ACP probe: binaryFound=${info.binaryFound}, connected=${info.connected}, authenticated=${info.authenticated}`
@@ -150,11 +107,8 @@ if (isMain) {
 
   server.listen(PORT, HOST, () => {
     console.log(`\n╔════════════════════════════════════════════════════════════╗`);
-    console.log(`║   WORLDLOOM · 织世沙盘  (Upgraded MiroFish Sandbox Engine) ║`);
-    console.log(`║   API & WebSocket: http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}                   ║`);
-    console.log(
-      `║   Access Gate:     ${accessGate.isProtected() ? 'ENABLED (Private Access Key Required)   ' : 'OPEN (Local Dev Mode — No Key Set)      '}║`
-    );
+    console.log(`║   WORLDLOOM · 织世沙盘  (Collective Future Sandbox Engine) ║`);
+    console.log(`║   Open in browser: http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}                   ║`);
     console.log(`╚════════════════════════════════════════════════════════════╝\n`);
   });
 

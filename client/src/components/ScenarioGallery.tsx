@@ -86,7 +86,7 @@ export const ScenarioGallery: React.FC<Props> = ({
               }}
               className="serif"
             >
-              镜
+              织
             </div>
             <div>
               <div className="serif" style={{ fontSize: 16.5, fontWeight: 900, letterSpacing: '0.06em' }}>

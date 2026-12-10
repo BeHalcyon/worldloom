@@ -52,46 +52,19 @@ export interface SavedWorldItem {
   updatedAt: string;
 }
 
-export interface AuthStatusResponse {
-  protected: boolean;
-  authenticated: boolean;
-  mode: 'protected' | 'open';
-  keyHint?: string;
-}
-
-let onAuthRequiredHandler: (() => void) | null = null;
-
-export function setAuthRequiredHandler(handler: (() => void) | null): void {
-  onAuthRequiredHandler = handler;
-}
-
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
-    credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
     ...init,
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-    if (res.status === 401 && body?.code === 'AUTH_REQUIRED') {
-      onAuthRequiredHandler?.();
-    }
     throw new Error(body.error || `Request failed (${res.status})`);
   }
   return res.json() as Promise<T>;
 }
 
 export const api = {
-  getAuthStatus: () => request<AuthStatusResponse>('/api/auth/status'),
-  loginWithKey: (key: string) =>
-    request<{ ok: boolean; protected: boolean; authenticated: boolean }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ key }),
-    }),
-  logout: () =>
-    request<{ ok: boolean; protected: boolean; authenticated: boolean }>('/api/auth/logout', {
-      method: 'POST',
-    }),
   getScenarios: () => request<{ scenarios: ScenarioCardInfo[] }>('/api/scenarios'),
   listWorlds: () => request<{ worlds: SavedWorldItem[] }>('/api/worlds'),
   createWorld: (scenarioId: string) =>

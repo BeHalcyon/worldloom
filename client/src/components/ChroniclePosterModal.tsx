@@ -94,7 +94,7 @@ export const ChroniclePosterModal: React.FC<Props> = ({ world, onClose, onReport
     ctx.fillStyle = '#1B1712';
     ctx.font = '900 58px "Noto Serif SC", Georgia, serif';
     ctx.textAlign = 'center';
-    ctx.fillText('镜 界 时 代 特 刊', W / 2, 126);
+    ctx.fillText('织 世 时 代 特 刊', W / 2, 126);
 
     ctx.font = '600 18px "JetBrains Mono", monospace';
     ctx.fillStyle = '#6A5B47';
@@ -292,7 +292,7 @@ export const ChroniclePosterModal: React.FC<Props> = ({ world, onClose, onReport
             <Newspaper size={18} color="#E8BE76" />
             <div>
               <div className="serif" style={{ fontSize: 17, fontWeight: 800 }}>
-                《镜界时代特刊》· 一键生成可分享世界线海报
+                《织世时代特刊》· 一键生成可分享世界线海报
               </div>
               <div style={{ fontSize: 11.5, color: '#9BA4B5' }}>
                 高清 1080×1460 复古报刊排版 · 适合发小红书 / B站 / 朋友圈 / X 展示你的离谱或神级推演结局
@@ -318,7 +318,7 @@ export const ChroniclePosterModal: React.FC<Props> = ({ world, onClose, onReport
             {loading ? (
               <div style={{ padding: 60, color: '#D4A359', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Sparkles size={18} />
-                正在排版《镜界时代特刊》…
+                正在排版《织世时代特刊》…
               </div>
             ) : (
               <canvas
