@@ -1580,6 +1580,64 @@ export class CausalPlotEngine {
   }
 
   /**
+   * Respects resolved narrative flags so decisive reconciliations / verdicts are NEVER
+   * undone 1-2 ticks later by contradictory canned breaking points!
+   */
+  private static isBreakingPointSuppressedByFlags(world: WorldState, npcId: string): boolean {
+    const flags = new Set(world.narrativeFlags || []);
+    if (flags.size === 0) return false;
+
+    if (flags.has('scandal_reconciled')) {
+      if (['npc_star', 'npc_ex', 'npc_brand', 'npc_fanlead'].includes(npcId)) return true;
+    }
+    if (flags.has('paparazzi_sued') && npcId === 'npc_paparazzi') {
+      return true;
+    }
+    if (flags.has('paparazzi_bought') && !flags.has('scandal_full_exposed') && npcId === 'npc_paparazzi') {
+      return true;
+    }
+    if (flags.has('palace_empress_cleared') || flags.has('palace_truth_resolved')) {
+      if (['npc_empress', 'npc_concubine', 'npc_maid', 'npc_physician', 'npc_eunuch'].includes(npcId)) {
+        return true;
+      }
+    }
+    if (flags.has('layoff_reconciled')) {
+      if (['npc_vp', 'npc_cto', 'npc_tech_lead', 'npc_union_fe'].includes(npcId)) return true;
+    }
+    if (flags.has('chibi_fire_victory')) {
+      if (['npc_zhangzhao', 'npc_caizhong', 'npc_jianggan'].includes(npcId)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Respects resolved narrative flags so reconciled characters do NOT randomly blow up
+   * in contradictory "公开翻脸" scenes right after making peace!
+   */
+  private static isConfrontationSuppressedByFlags(world: WorldState, npcIdA: string, npcIdB: string): boolean {
+    const flags = new Set(world.narrativeFlags || []);
+    if (flags.size === 0) return false;
+
+    const pair = new Set([npcIdA, npcIdB]);
+    if (flags.has('scandal_reconciled')) {
+      const reconciledSet = new Set(['npc_star', 'npc_ex', 'npc_brand', 'npc_fanlead', 'npc_agent']);
+      if (reconciledSet.has(npcIdA) && reconciledSet.has(npcIdB)) return true;
+    }
+    if (flags.has('paparazzi_sued') && pair.has('npc_paparazzi')) {
+      return true;
+    }
+    if (flags.has('palace_empress_cleared') || flags.has('palace_truth_resolved')) {
+      const palaceResolved = new Set(['npc_empress', 'npc_concubine', 'npc_maid', 'npc_physician', 'npc_eunuch']);
+      if (palaceResolved.has(npcIdA) && palaceResolved.has(npcIdB)) return true;
+    }
+    if (flags.has('layoff_reconciled')) {
+      const layoffSet = new Set(['npc_vp', 'npc_cto', 'npc_tech_lead', 'npc_union_fe', 'npc_hrbp']);
+      if (layoffSet.has(npcIdA) && layoffSet.has(npcIdB)) return true;
+    }
+    return false;
+  }
+
+  /**
    * PILLAR 2: Character Breaking Points
    * When an NPC's fear/anger/stress crosses threshold, executes their unique bio & secretAgenda plot action!
    */
@@ -1596,7 +1654,12 @@ export class CausalPlotEngine {
 
     // Find the most emotionally overloaded NPC who hasn't hit their breaking point yet
     const candidates = world.npcs
-      .filter((npc) => !npc.breakingPointTriggered && !state.breakingPoints[npc.id])
+      .filter(
+        (npc) =>
+          !npc.breakingPointTriggered &&
+          !state.breakingPoints[npc.id] &&
+          !this.isBreakingPointSuppressedByFlags(world, npc.id)
+      )
       .map((npc) => {
         const overload = npc.emotions.fear * 0.38 + npc.emotions.anger * 0.38 + npc.emotions.stress * 0.32;
         const extremeEmergency =
@@ -1854,6 +1917,7 @@ export class CausalPlotEngine {
         for (let j = i + 1; j < occupants.length; j++) {
           const a = occupants[i];
           const b = occupants[j];
+          if (this.isConfrontationSuppressedByFlags(world, a.id, b.id)) continue;
           const relAB = a.relationships[b.id] ?? 0;
           const relBA = b.relationships[a.id] ?? 0;
           const minTrust = Math.min(relAB, relBA);

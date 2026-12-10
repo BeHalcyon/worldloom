@@ -1,9 +1,11 @@
 import React from 'react';
 import {
   ArrowLeft,
+  BarChart3,
   BookOpen,
   Clock,
   Cpu,
+  FolderOpen,
   GitBranch,
   Layers,
   Newspaper,
@@ -35,6 +37,7 @@ interface Props {
   onSwitchBranch: (branchId: string) => void;
   onOpenPoster: () => void;
   onOpenEndingCodex: () => void;
+  onOpenSaveArchive?: () => void;
   onOpenStoryBriefing: () => void;
   onOpenProviderSettings: () => void;
   onToggleSound: () => void;
@@ -100,6 +103,7 @@ export const TopTelemetryBar: React.FC<Props> = ({
   onSwitchBranch,
   onOpenPoster,
   onOpenEndingCodex,
+  onOpenSaveArchive,
   onOpenStoryBriefing,
   onOpenProviderSettings,
   onToggleSound,
@@ -138,12 +142,13 @@ export const TopTelemetryBar: React.FC<Props> = ({
         }}
       >
         {/* 1. Left: Back to Lobby + Story Title + Act Progress Pill */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexShrink: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flexShrink: 1 }}>
           <button
             type="button"
             className="btn btn-sm btn-ghost"
             onClick={onBackHome}
             title="返回剧目大厅"
+            data-testid="topbar-back-home-btn"
             style={{ flexShrink: 0, padding: '5px 8px', fontSize: 12, color: '#C2CCDC' }}
           >
             <ArrowLeft size={14} />
@@ -163,12 +168,12 @@ export const TopTelemetryBar: React.FC<Props> = ({
             className="serif"
             style={{
               fontWeight: 900,
-              fontSize: 15,
+              fontSize: 14.5,
               color: '#F8F1E1',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              maxWidth: 215,
+              maxWidth: 190,
             }}
             title={world.title}
           >
@@ -182,8 +187,8 @@ export const TopTelemetryBar: React.FC<Props> = ({
               background: 'rgba(212, 163, 89, 0.08)',
               color: '#E8BE76',
               fontSize: 11,
-              padding: '4px 10px',
-              gap: 8,
+              padding: '4px 9px',
+              gap: 7,
             }}
           >
             <span>
@@ -191,7 +196,7 @@ export const TopTelemetryBar: React.FC<Props> = ({
             </span>
             <span
               style={{
-                width: 42,
+                width: 36,
                 height: 4,
                 borderRadius: 99,
                 background: 'rgba(255, 255, 255, 0.12)',
@@ -221,16 +226,16 @@ export const TopTelemetryBar: React.FC<Props> = ({
           title="点击切换扮演身份或查看剧目简介"
           style={{
             gap: 6,
-            padding: '5px 12px',
+            padding: '5px 11px',
             borderRadius: 99,
             borderColor: 'rgba(212, 163, 89, 0.44)',
             color: '#F5ECDA',
-            fontSize: 12,
+            fontSize: 11.8,
             flexShrink: 0,
           }}
         >
           {isGodView ? <Wand2 size={13} color="#E8BE76" /> : <User size={13} color="#E8BE76" />}
-          <span style={{ color: '#B4BFCE' }}>你正在扮演：</span>
+          <span style={{ color: '#B4BFCE' }}>扮演：</span>
           <strong style={{ color: '#FAF3E3', fontWeight: 700 }}>{activeRoleName}</strong>
           <span
             style={{
@@ -245,22 +250,58 @@ export const TopTelemetryBar: React.FC<Props> = ({
         </button>
 
         {/* 3. Center-Right: ONLY 3 Super-Readable Mini Gauges */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 13, flexShrink: 0 }}>
           <VitalGauge label="信任" value={world.environment.vitals.trust} color="#4BA39B" spacious />
           <VitalGauge label="秩序" value={world.environment.vitals.order} color="#5B9BD5" spacious />
           <VitalGauge label="危机" value={world.environment.vitals.panic} color="#E07A5F" invertWarn spacious />
         </div>
 
-        {/* 4. Right: Chronicle Poster + Pro Sandbox Toggle + Engine + Sound */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+        {/* 4. Right: Archive + Review + Chronicle Poster + Pro Sandbox Toggle + Engine + Sound */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          {onOpenSaveArchive && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onOpenSaveArchive}
+              data-testid="topbar-archive-btn"
+              title="查看历史推演存档、切局或删除"
+              style={{
+                padding: '5px 9px',
+                fontSize: 11.3,
+                borderColor: 'rgba(232, 223, 200, 0.22)',
+                color: '#EFE6D2',
+              }}
+            >
+              <FolderOpen size={12} color="#E8BE76" />
+              存档
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={`btn btn-sm ${hasEnding ? 'btn-primary' : ''}`}
+            onClick={onOpenEndingCodex}
+            data-testid="topbar-review-btn"
+            title="打开走势曲线、本局操盘复盘与多重结局图鉴"
+            style={{
+              padding: '5px 9px',
+              fontSize: 11.3,
+              borderColor: hasEnding ? '#F2C96B' : 'rgba(212, 163, 89, 0.42)',
+            }}
+          >
+            <BarChart3 size={12} color={hasEnding ? '#100d08' : '#E8BE76'} />
+            复盘
+          </button>
+
           <button
             type="button"
             className="btn btn-sm btn-teal"
             onClick={onOpenPoster}
-            title="一键生成可分享的《时代特刊》战报海报"
-            style={{ padding: '5px 10px', fontSize: 11.5 }}
+            data-testid="topbar-poster-btn"
+            title="一键生成电影级分享海报"
+            style={{ padding: '5px 9px', fontSize: 11.3 }}
           >
-            <Newspaper size={13} />
+            <Newspaper size={12} />
             特刊
           </button>
 
@@ -272,14 +313,14 @@ export const TopTelemetryBar: React.FC<Props> = ({
               data-testid="toggle-ui-mode-btn"
               title="切换到完整导演台、关系图谱与世界线对照视图"
               style={{
-                padding: '5px 10px',
-                fontSize: 11.5,
+                padding: '5px 9px',
+                fontSize: 11.3,
                 borderColor: 'rgba(232, 223, 200, 0.2)',
                 color: '#E5DCCB',
               }}
             >
-              <Layers size={13} color="#D4A359" />
-              专业沙盘视图
+              <Layers size={12} color="#D4A359" />
+              专业沙盘
             </button>
           )}
 
@@ -290,8 +331,8 @@ export const TopTelemetryBar: React.FC<Props> = ({
             data-testid="topbar-engine-btn"
             title={providerStatus?.effectiveEngine || '本地大模型自动探测与引擎设置'}
             style={{
-              padding: '5px 10px',
-              fontSize: 11.5,
+              padding: '5px 9px',
+              fontSize: 11.3,
               borderColor: 'rgba(75, 163, 155, 0.48)',
             }}
           >
@@ -513,12 +554,26 @@ export const TopTelemetryBar: React.FC<Props> = ({
           <option value={650}>3.5x</option>
         </select>
 
-        {/* Multi-Ending Trophy Codex Button */}
+        {/* Multi-Ending Trophy Codex & Review Button */}
+        {onOpenSaveArchive && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={onOpenSaveArchive}
+            title="打开历史存档列表"
+            style={{ padding: '4px 6px', fontSize: 11 }}
+            data-testid="topbar-archive-btn"
+          >
+            <FolderOpen size={12} color="#E8BE76" />
+            <span>存档</span>
+          </button>
+        )}
+
         <button
           type="button"
           className={`btn btn-sm ${hasEnding ? 'btn-primary' : ''}`}
           onClick={onOpenEndingCodex}
-          title="查看多重结局图鉴与当前结局评定"
+          title="查看局势复盘、多重结局图鉴与当前结局评定"
           style={{
             padding: '4px 6px',
             fontSize: 11,
@@ -527,7 +582,7 @@ export const TopTelemetryBar: React.FC<Props> = ({
           data-testid="topbar-ending-btn"
         >
           <Trophy size={12} color={hasEnding ? '#100d08' : '#E8BE76'} />
-          <span>{unlockedCount > 0 ? `结局 ${unlockedCount}` : '结局'}</span>
+          <span>{unlockedCount > 0 ? `复盘 ${unlockedCount}` : '复盘'}</span>
         </button>
 
         {/* Viral Chronicle Newspaper Export */}

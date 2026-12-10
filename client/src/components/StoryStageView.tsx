@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
   Crown,
   Eye,
   EyeOff,
+  Flame,
   GitBranch,
+  Link2,
   Loader2,
   MapPin,
+  MessageSquare,
   Play,
   RotateCcw,
   Send,
@@ -23,6 +27,7 @@ import {
 } from 'lucide-react';
 import type {
   ConfrontationScene,
+  GroupDialogueEntry,
   InterventionPayload,
   NpcAgent,
   SocialPost,
@@ -35,6 +40,7 @@ import type {
 import { MOOD_VISUALS } from '../art/characterArt.js';
 import { getScenarioGuide, type QuickReplyChip } from '../data/scenarioGuides.js';
 import { CharacterPortrait } from './CharacterPortrait.js';
+import { RunReviewSummary, VitalsTrendChart } from './EndingCodexModal.js';
 import { WorldCanvas2D } from './WorldCanvas2D.js';
 
 export interface StoryDialogueResult {
@@ -83,15 +89,41 @@ interface Props {
   onStepOnce: () => Promise<void>;
   onIntervene: (payload: InterventionPayload) => Promise<void>;
   onSpeakToNpc: (npcId: string, text: string) => Promise<StoryDialogueResult | null>;
+  onGroupSpeak: (targetNpcIds: string[], message: string) => Promise<GroupDialogueEntry | null>;
   onInvestigateClue: (zoneId?: string) => Promise<void>;
   onForkBranch: (label?: string, reason?: string) => Promise<void>;
   onSwitchBranch: (branchId: string) => Promise<void>;
   onOpenEndingCodex: () => void;
+  onOpenPoster?: () => void;
   onOpenStoryBriefing: () => void;
   onReopenDilemma: () => void;
 }
 
 type RightTab = 'chat' | 'feed' | 'timeline';
+
+interface GroupQuickReplyChip {
+  label: string;
+  tone: 'pressure' | 'probe' | 'ally';
+  template: string;
+}
+
+const GROUP_QUICK_REPLIES: GroupQuickReplyChip[] = [
+  {
+    label: '当面对质拆穿',
+    tone: 'pressure',
+    template: '{names}，别在背后各说各话了！今天当着彼此的面，到底是谁在隐瞒真相，直接对质！',
+  },
+  {
+    label: '把底牌摊上桌面',
+    tone: 'probe',
+    template: '{names}，拖下去只会全员陪葬。把你们各自手里的底牌和真实条件全摊在桌面上吧。',
+  },
+  {
+    label: '联合施压逼表态',
+    tone: 'ally',
+    template: '{names}，时间不等人，今天你们必须当场表态——谁愿意联手破局，谁打算硬扛到底？',
+  },
+];
 
 const FALLBACK_QUICK_REPLIES: QuickReplyChip[] = [
   {
@@ -309,14 +341,34 @@ export const StoryStageView: React.FC<Props> = ({
   onStepOnce,
   onIntervene,
   onSpeakToNpc,
+  onGroupSpeak,
   onInvestigateClue,
   onForkBranch,
   onSwitchBranch,
   onOpenEndingCodex,
+  onOpenPoster,
   onOpenStoryBriefing,
   onReopenDilemma,
 }) => {
   const [rightTab, setRightTab] = useState<RightTab>('chat');
+  const [chatMode, setChatMode] = useState<'single' | 'group'>('single');
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+  const [groupInput, setGroupInput] = useState('');
+  const [sendingGroup, setSendingGroup] = useState(false);
+  const [pendingGroupTurn, setPendingGroupTurn] = useState<{
+    targetNpcIds: string[];
+    targetNpcNames: string[];
+    playerText: string;
+    tick: number;
+    startedAt: number;
+  } | null>(null);
+  const [groupElapsedSec, setGroupElapsedSec] = useState(0);
+  const [lastFailedGroup, setLastFailedGroup] = useState<{
+    targetNpcIds: string[];
+    text: string;
+    error: string;
+  } | null>(null);
+  const [groupThoughtOverrides, setGroupThoughtOverrides] = useState<Record<string, boolean>>({});
   const [hasUnreadFeed, setHasUnreadFeed] = useState(false);
   const [showCardsPopover, setShowCardsPopover] = useState(false);
   const [revealedSubtexts, setRevealedSubtexts] = useState<Record<string, boolean>>({});
@@ -356,14 +408,16 @@ export const StoryStageView: React.FC<Props> = ({
 
   const feedScrollRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const groupScrollRef = useRef<HTMLDivElement>(null);
   const lastWorldIdRef = useRef<string>(world.worldId);
   const lastSeenFeedTickRef = useRef<number>(world.environment.tick);
   const prevSelectedNpcIdRef = useRef<string | null>(selectedNpcId);
 
-  // Unified helper: clicking any NPC anywhere selects them AND switches to Tab 1 Chat
+  // Unified helper: clicking any NPC anywhere selects them AND switches to Tab 1 Single Chat
   const handleSelectNpcAndChat = (npcId: string | null) => {
     onSelectNpc(npcId);
     if (npcId) {
+      setChatMode('single');
       setRightTab('chat');
     }
   };
@@ -376,14 +430,20 @@ export const StoryStageView: React.FC<Props> = ({
       setHasUnreadFeed(false);
       setRevealedSubtexts({});
       setMonologueOverrides({});
+      setGroupThoughtOverrides({});
       setShowCardsPopover(false);
       setChatInput('');
+      setGroupInput('');
       setPendingTurn(null);
+      setPendingGroupTurn(null);
       setLastFailedChat(null);
+      setLastFailedGroup(null);
       setTurnEnrichments({});
       setFallbackTurnByNpc({});
       setActedInTick(null);
       setLastActionRipple(null);
+      setChatMode('single');
+      setSelectedGroupIds([]);
       setRightTab('chat');
     }
   }, [world.worldId, world.environment.tick]);
@@ -391,6 +451,7 @@ export const StoryStageView: React.FC<Props> = ({
   // Automatically switch to Tab 1 Chat whenever external selection changes to an NPC
   useEffect(() => {
     if (selectedNpcId && selectedNpcId !== prevSelectedNpcIdRef.current) {
+      setChatMode('single');
       setRightTab('chat');
     }
     prevSelectedNpcIdRef.current = selectedNpcId;
@@ -432,6 +493,19 @@ export const StoryStageView: React.FC<Props> = ({
     return () => window.clearInterval(timer);
   }, [sendingChat, pendingTurn]);
 
+  // Live elapsed-seconds ticker while waiting for multi-NPC group confrontation
+  useEffect(() => {
+    if (!sendingGroup || !pendingGroupTurn) {
+      setGroupElapsedSec(0);
+      return;
+    }
+    setGroupElapsedSec(Math.max(0, Math.floor((Date.now() - pendingGroupTurn.startedAt) / 1000)));
+    const timer = window.setInterval(() => {
+      setGroupElapsedSec(Math.max(1, Math.floor((Date.now() - pendingGroupTurn.startedAt) / 1000)));
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [sendingGroup, pendingGroupTurn]);
+
   const guide = useMemo(
     () => getScenarioGuide(world.scenarioId, world.title),
     [world.scenarioId, world.title]
@@ -466,6 +540,38 @@ export const StoryStageView: React.FC<Props> = ({
     () => world.npcs.filter((n) => n.id !== playedNpcId),
     [world.npcs, playedNpcId]
   );
+  const groupDialogues = world.groupDialogues || [];
+  const talkableNpcKey = useMemo(
+    () => talkableNpcs.map((n) => n.id).join(','),
+    [talkableNpcs]
+  );
+
+  // Keep selectedGroupIds valid (never includes playedNpcId) and pre-select 3 default characters in group mode
+  useEffect(() => {
+    const validIds = new Set(talkableNpcs.map((n) => n.id));
+    setSelectedGroupIds((prev) => {
+      const cleaned = prev.filter((id) => validIds.has(id));
+      if (cleaned.length >= 2) {
+        return cleaned.length === prev.length ? prev : cleaned;
+      }
+      if (chatMode === 'group') {
+        const ordered = selectedNpcId && validIds.has(selectedNpcId)
+          ? [selectedNpcId, ...talkableNpcs.map((n) => n.id).filter((id) => id !== selectedNpcId)]
+          : talkableNpcs.map((n) => n.id);
+        return ordered.slice(0, Math.min(3, ordered.length));
+      }
+      return cleaned;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talkableNpcKey, chatMode]);
+
+  // Auto-scroll group chat history to bottom whenever a new roundtable turn starts or finishes
+  useEffect(() => {
+    if (rightTab !== 'chat' || chatMode !== 'group') return;
+    const el = groupScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [rightTab, chatMode, groupDialogues.length, sendingGroup]);
 
   // Quick reply chips for current scenario (max 3 crisp buttons)
   const quickReplies: QuickReplyChip[] = useMemo(() => {
@@ -685,6 +791,72 @@ export const StoryStageView: React.FC<Props> = ({
     }
   };
 
+  const handleToggleGroupParticipant = (npcId: string) => {
+    setSelectedGroupIds((prev) => {
+      if (prev.includes(npcId)) {
+        return prev.filter((id) => id !== npcId);
+      }
+      if (prev.length >= 5 && talkableNpcs.length > 5) {
+        return [...prev.slice(1), npcId];
+      }
+      return [...prev, npcId];
+    });
+  };
+
+  const allGroupLimit = Math.min(6, talkableNpcs.length);
+  const isAllGroupSelected =
+    allGroupLimit >= 2 &&
+    selectedGroupIds.length >= allGroupLimit;
+
+  const handleSelectAllGroup = () => {
+    if (isAllGroupSelected) {
+      setSelectedGroupIds(talkableNpcs.slice(0, Math.min(2, talkableNpcs.length)).map((n) => n.id));
+    } else {
+      setSelectedGroupIds(talkableNpcs.slice(0, allGroupLimit).map((n) => n.id));
+    }
+  };
+
+  const handleSendGroupDialogue = async (rawText: string, overrideIds?: string[]) => {
+    const targetIds = (overrideIds || selectedGroupIds).filter(
+      (id) => id !== playedNpcId && npcById.has(id)
+    );
+    if (targetIds.length < 2 || !rawText.trim() || sendingGroup) return;
+    const text = rawText.trim();
+    const targetNames = targetIds
+      .map((id) => npcById.get(id)?.name || id)
+      .filter(Boolean);
+    const currentTick = world.environment.tick;
+
+    setGroupInput('');
+    setLastFailedGroup(null);
+    setSendingGroup(true);
+    setPendingGroupTurn({
+      targetNpcIds: targetIds,
+      targetNpcNames: targetNames,
+      playerText: text,
+      tick: currentTick,
+      startedAt: Date.now(),
+    });
+
+    try {
+      await onGroupSpeak(targetIds, text);
+      setActedInTick(currentTick);
+      setLastActionRipple({
+        tick: currentTick,
+        summary: `你刚拉 ${targetNames.join('、')} 完成了 ${targetNames.length} 人当面对质`,
+      });
+    } catch (err) {
+      setLastFailedGroup({
+        targetNpcIds: targetIds,
+        text,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setPendingGroupTurn(null);
+      setSendingGroup(false);
+    }
+  };
+
   const handlePlayCard = async (cardId: string, cardTitle: string) => {
     setShowCardsPopover(false);
     await onIntervene({ kind: 'fate_card', cardId });
@@ -729,17 +901,123 @@ export const StoryStageView: React.FC<Props> = ({
   const mySpeakerLabel =
     persona?.mode === 'role' ? persona.roleName : '幕后导演';
 
-  // Detect whether player has interacted (chatted / played card / investigated) during the current tick
+  // Detect whether player has interacted (chatted / group-spoken / played card / investigated) during the current tick
   const chattedThisTick = useMemo(
     () =>
       world.npcs.some((n) =>
         (n.playerConversationHistory || []).some((t) => t.tick === world.environment.tick)
-      ),
-    [world.npcs, world.environment.tick]
+      ) || groupDialogues.some((g) => g.tick === world.environment.tick),
+    [world.npcs, groupDialogues, world.environment.tick]
   );
   const hasActedThisTick = chattedThisTick || actedInTick === world.environment.tick;
   const activeRippleForTick =
     lastActionRipple && lastActionRipple.tick === world.environment.tick ? lastActionRipple : null;
+
+  // Dynamic 1-line contextual director suggestion bar (adapts to act, clues, chat, dilemma)
+  const contextualActHint = useMemo(() => {
+    const tick = world.environment.tick;
+    const maxTicks = world.environment.maxTicks || 8;
+    if (world.status === 'completed') {
+      return {
+        text: '本局已收官 — 点右上角「📊 复盘」看完整趋势与结局，或一键生成电影级分享海报 / 分裂平行世界线！',
+        ctaLabel: '查看完整复盘',
+        onCta: onOpenEndingCodex,
+      };
+    }
+    if (world.activeDilemma) {
+      return {
+        text: `危机抉择《${world.activeDilemma.title}》正在等待你拍板 — 可先拉当事人当面对质摸底，再做最终决断！`,
+        ctaLabel: '去拍板',
+        onCta: onReopenDilemma,
+      };
+    }
+    if (hasActedThisTick) {
+      if (clues.length > 0 && groupDialogues.length === 0 && talkableNpcs.length >= 2) {
+        return {
+          text: `本幕已落子且手握 ${clues.length} 条线索 — 试试切到「🔥 多人对质」把关键人物拉上同一张桌摊牌，或直接推进第 ${tick + 1} 幕！`,
+          ctaLabel: '拉人对质',
+          onCta: () => {
+            setRightTab('chat');
+            setChatMode('group');
+          },
+        };
+      }
+      return {
+        text: `本幕行动已写入因果链 — 可继续试探其他角色，或点下方「推进第 ${tick + 1} 幕」看全员如何接招！`,
+        ctaLabel: undefined,
+        onCta: undefined,
+      };
+    }
+
+    const actHints = guide.actHints;
+    const stageIdx =
+      tick <= 1 ? 0 : tick <= 3 ? 1 : tick < Math.max(5, maxTicks - 1) ? 2 : 3;
+    if (actHints && actHints.length > 0) {
+      const picked = actHints[Math.min(stageIdx, actHints.length - 1)];
+      if (picked) {
+        return {
+          text: picked,
+          ctaLabel:
+            stageIdx >= 1 && groupDialogues.length === 0 && talkableNpcs.length >= 2
+              ? '试多人对质'
+              : undefined,
+          onCta:
+            stageIdx >= 1 && groupDialogues.length === 0 && talkableNpcs.length >= 2
+              ? () => {
+                  setRightTab('chat');
+                  setChatMode('group');
+                }
+              : undefined,
+        };
+      }
+    }
+
+    if (tick === 0) {
+      return {
+        text: guide.firstMoveTip || '开局先在右侧挑一位关键人物私聊摸底，或直接推进第 1 幕引爆第一波变故！',
+        ctaLabel: undefined,
+        onCta: undefined,
+      };
+    }
+    if (tick <= 2) {
+      return {
+        text:
+          clues.length === 0
+            ? '前两幕是搜集情报的黄金窗口 — 分别找不同阵营套话，或点「⚡ 出招 / 搜证」先握住实锤！'
+            : `已握有《${clues[clues.length - 1].title}》— 去找涉事人物正面试探，看看谁先露马脚！`,
+        ctaLabel: undefined,
+        onCta: undefined,
+      };
+    }
+    if (tick < maxTicks - 1) {
+      return {
+        text: '中盘博弈白热化 — 强烈建议试试「🔥 多人对质」，把两三个利益冲突的人拉到一起当面拆台！',
+        ctaLabel: '拉人对质',
+        onCta: () => {
+          setRightTab('chat');
+          setChatMode('group');
+        },
+      };
+    }
+    return {
+      text: `最后 ${Math.max(1, maxTicks - tick)} 幕决胜阶段！亮出底牌、稳住关键人物立场，锁定你想要的大结局！`,
+      ctaLabel: undefined,
+      onCta: undefined,
+    };
+  }, [
+    world.environment.tick,
+    world.environment.maxTicks,
+    world.status,
+    world.activeDilemma,
+    hasActedThisTick,
+    clues,
+    groupDialogues.length,
+    talkableNpcs.length,
+    guide.actHints,
+    guide.firstMoveTip,
+    onOpenEndingCodex,
+    onReopenDilemma,
+  ]);
 
   const beatDeltaPills = latestBeat ? formatVitalDeltaPills(latestBeat.vitalDeltas) : [];
   const selectedRelation =
@@ -925,6 +1203,17 @@ export const StoryStageView: React.FC<Props> = ({
               {latestBeat.headline}
             </div>
 
+            {/* Causal Bridge From Previous Act */}
+            {latestBeat.bridgeFromPrevAct && (
+              <div className="turn-beat-bridge" data-testid="turn-beat-bridge">
+                <Link2 size={12} color="#8EE6DC" style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>
+                  <strong style={{ color: '#F3D28B' }}>因果承接：</strong>
+                  {latestBeat.bridgeFromPrevAct}
+                </span>
+              </div>
+            )}
+
             {/* 2–3 Punchy Causal Change Bullets */}
             {latestBeat.changes.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -1002,6 +1291,23 @@ export const StoryStageView: React.FC<Props> = ({
             )}
           </div>
         )}
+
+        {/* A2. Subtle Contextual 1-Line 「🎬 本幕行动建议」 Cue Bar */}
+        <div className="act-director-hint" data-testid="act-director-hint">
+          <span className="act-director-hint-badge">🎬 本幕行动建议</span>
+          <span className="act-director-hint-text" title={contextualActHint.text}>
+            {contextualActHint.text}
+          </span>
+          {contextualActHint.ctaLabel && contextualActHint.onCta && (
+            <button
+              type="button"
+              className="act-director-hint-cta"
+              onClick={contextualActHint.onCta}
+            >
+              {contextualActHint.ctaLabel} →
+            </button>
+          )}
+        </div>
 
         {/* B. Spacious 2.5D Interactive Theater Stage */}
         <div className="story-canvas-frame">
@@ -1176,17 +1482,18 @@ export const StoryStageView: React.FC<Props> = ({
           )}
 
           {/* Top Row: Quick Cast Avatar Strip with Chat Count Badges */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
             <span
               style={{
-                fontSize: 11,
+                fontSize: 10.8,
                 fontWeight: 600,
                 color: '#8E9BB0',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
               }}
+              title="点头像一对一私聊"
             >
-              点头像一对一对话
+              点人私聊
             </span>
             <div className="story-cast-strip">
               {world.npcs.map((npc) => {
@@ -1217,16 +1524,17 @@ export const StoryStageView: React.FC<Props> = ({
                       size="xs"
                       shape="circle"
                       showMoodBadge={false}
+                      style={{ width: 24, height: 24 }}
                     />
-                    <span style={{ fontSize: 12, fontWeight: isSel || isSelf ? 700 : 500 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: isSel || isSelf ? 700 : 500 }}>
                       {npc.name}
                     </span>
                     {isSelf && (
                       <span
                         style={{
-                          fontSize: 10,
+                          fontSize: 9.5,
                           fontWeight: 800,
-                          padding: '1px 5px',
+                          padding: '1px 4px',
                           borderRadius: 99,
                           background: 'linear-gradient(135deg, #F5D68E, #D49E48)',
                           color: '#140E06',
@@ -1241,7 +1549,7 @@ export const StoryStageView: React.FC<Props> = ({
                         data-testid={`cast-chat-count-${npc.id}`}
                         title={`已对话 ${chatCount} 轮`}
                       >
-                        💬 {chatCount}
+                        💬{chatCount}
                       </span>
                     )}
                     {!isSelf && isSpot && chatCount === 0 && (
@@ -1370,7 +1678,9 @@ export const StoryStageView: React.FC<Props> = ({
             data-testid="story-tab-chat"
           >
             <span className="story-tab-label">
-              💬 对话 · {selectedNpc && !isSelectedSelf ? selectedNpc.name : '选人开聊'}
+              {chatMode === 'group'
+                ? `🔥 多人对质 (${selectedGroupIds.length}人)`
+                : `💬 对话 · ${selectedNpc && !isSelectedSelf ? selectedNpc.name : '选人开聊'}`}
             </span>
           </button>
 
@@ -1400,16 +1710,473 @@ export const StoryStageView: React.FC<Props> = ({
             onClick={() => setRightTab('timeline')}
             data-testid="story-tab-timeline"
           >
-            <span className="story-tab-label">📜 人物与回溯</span>
+            <span className="story-tab-label">📜 走势与复盘</span>
           </button>
         </div>
 
         {/* ==================================================================
-            TAB 1: FULL-HEIGHT 「💬 一对一对话」
+            TAB 1: FULL-HEIGHT 「💬 对话」 (单人私聊 | 🔥 多人对质 / 拉人)
             ================================================================== */}
         {rightTab === 'chat' && (
           <div className="story-chat-panel" data-testid="story-chat-panel">
-            {!selectedNpc || isSelectedSelf ? (
+            {/* Crystal-Clear Mode Switcher Pill Bar */}
+            <div className="story-chat-mode-bar" data-testid="chat-mode-switcher">
+              <button
+                type="button"
+                className={`story-chat-mode-pill ${chatMode === 'single' ? 'active' : ''}`}
+                onClick={() => setChatMode('single')}
+                data-testid="toggle-single-chat-btn"
+              >
+                <MessageSquare size={12} />
+                <span>单人私聊</span>
+              </button>
+              <button
+                type="button"
+                className={`story-chat-mode-pill story-chat-mode-pill--group ${chatMode === 'group' ? 'active' : ''}`}
+                onClick={() => setChatMode('group')}
+                data-testid="toggle-group-chat-btn"
+              >
+                <Flame size={12} />
+                <span>🔥 多人对质 / 拉人</span>
+                {groupDialogues.length > 0 && (
+                  <span className="mono story-chat-mode-count">{groupDialogues.length}</span>
+                )}
+              </button>
+            </div>
+
+            {chatMode === 'group' ? (
+              <div
+                style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+                data-testid="group-chat-panel"
+              >
+                {/* 1. Selectable Participant Avatar Chip Row + 1-Click 全员喊话 */}
+                <div className="group-participant-bar" data-testid="group-participant-bar">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span style={{ fontSize: 11.2, fontWeight: 700, color: '#E8C587' }}>
+                      已拉入{' '}
+                      <strong className="mono" style={{ color: '#FAF3E3' }}>
+                        {selectedGroupIds.length}
+                      </strong>{' '}
+                      人（勾选 2~5 人同场对质）
+                    </span>
+                    <button
+                      type="button"
+                      className={`group-all-chip ${isAllGroupSelected ? 'active' : ''}`}
+                      onClick={handleSelectAllGroup}
+                      data-testid="group-select-all-btn"
+                    >
+                      <Users size={11} />
+                      {isAllGroupSelected ? '已选全员' : '全员喊话'}
+                    </button>
+                  </div>
+
+                  <div className="group-participant-chips">
+                    {talkableNpcs.map((npc) => {
+                      const checked = selectedGroupIds.includes(npc.id);
+                      const fac = factionById.get(npc.factionId);
+                      return (
+                        <button
+                          key={npc.id}
+                          type="button"
+                          className={`group-participant-chip ${checked ? 'selected' : ''}`}
+                          onClick={() => handleToggleGroupParticipant(npc.id)}
+                          data-testid={`group-chip-${npc.id}`}
+                          aria-pressed={checked}
+                          title={`${checked ? '取消勾选' : '拉入对质'}：${npc.name}（${npc.role}）`}
+                        >
+                          <CharacterPortrait
+                            npc={npc}
+                            theme={world.theme}
+                            factionColor={fac?.color}
+                            size="xs"
+                            shape="circle"
+                            showMoodBadge={false}
+                            style={{ width: 22, height: 22 }}
+                          />
+                          {checked && <Check size={11} strokeWidth={3} color="#F5D68E" />}
+                          <span style={{ fontSize: 11.6, fontWeight: checked ? 700 : 500 }}>
+                            {npc.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. Scrollable Multi-Character Group Chat History */}
+                <div
+                  className="story-chat-thread"
+                  ref={groupScrollRef}
+                  data-testid="group-chat-history"
+                >
+                  {groupDialogues.length === 0 && !sendingGroup && (
+                    <div className="story-chat-opener" data-testid="group-chat-opener">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#FF9E8D', fontWeight: 700, fontSize: 12.4 }}>
+                        <Flame size={14} />
+                        圆桌多人对质 · 把关键人物拉上同一张桌
+                      </div>
+                      <div style={{ fontSize: 12.2, color: '#EAE1CE', lineHeight: 1.58 }}>
+                        同时勾选 2~5 位角色（或一键「全员喊话」），你发出的每一句话都会同时激起全场多方反应——他们不只回答你，还会当场互相拆台、反咬或联手施压！
+                      </div>
+                      <div style={{ fontSize: 11.3, color: '#9BA8BC', lineHeight: 1.5 }}>
+                        当前已选中：
+                        <strong style={{ color: '#F3D28B' }}>
+                          {selectedGroupIds
+                            .map((id) => npcById.get(id)?.name)
+                            .filter(Boolean)
+                            .join('、') || '请先至少勾选 2 位角色'}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+
+                  {groupDialogues.map((entry, entryIdx) => {
+                    const isLatestEntry = entryIdx === groupDialogues.length - 1;
+                    const realLlm = isRealExternalEngine(entry.engineUsed);
+                    const showFallbackWarn =
+                      !realLlm && isFallbackWarningReason(entry.fallbackReason);
+
+                    return (
+                      <div
+                        key={entry.id}
+                        className="chat-turn-block group-turn-block"
+                        data-testid="group-turn-item"
+                      >
+                        {/* Right-Aligned Gold Player Message Showing Recipients */}
+                        <div className="chat-row-player">
+                          <div className="chat-bubble-player">
+                            <div className="chat-bubble-meta chat-bubble-meta--player">
+                              <span>你（{entry.senderName || mySpeakerLabel}）</span>
+                              <span className="mono">第 {entry.tick} 幕</span>
+                            </div>
+                            <div className="group-recipients-tag">
+                              对 {entry.targetNpcNames.join('、')} 当面说道：
+                            </div>
+                            <div className="chat-bubble-text">{entry.playerText}</div>
+                          </div>
+                        </div>
+
+                        {/* Ordered Multi-Avatar Reaction Cards */}
+                        <div className="group-reactions-stack">
+                          {entry.reactions.map((rx, rxIdx) => {
+                            const matchedNpc = npcById.get(rx.npcId);
+                            const matchedFac = matchedNpc
+                              ? factionById.get(matchedNpc.factionId)
+                              : undefined;
+                            const thoughtKey = `${entry.id}:${rx.npcId}:${rxIdx}`;
+                            const thoughtOpen =
+                              groupThoughtOverrides[thoughtKey] !== undefined
+                                ? groupThoughtOverrides[thoughtKey]
+                                : isLatestEntry && rxIdx === 0;
+                            const delta = rx.attitudeDelta;
+
+                            return (
+                              <div
+                                key={thoughtKey}
+                                className="group-reaction-card"
+                                data-testid={`group-reaction-${rx.npcId}`}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 9 }}>
+                                  <div
+                                    style={{ flexShrink: 0, marginTop: 1, cursor: matchedNpc ? 'pointer' : 'default' }}
+                                    onClick={() => {
+                                      if (matchedNpc) handleSelectNpcAndChat(matchedNpc.id);
+                                    }}
+                                    title={matchedNpc ? `点此切换与 ${matchedNpc.name} 私聊` : undefined}
+                                  >
+                                    {matchedNpc ? (
+                                      <CharacterPortrait
+                                        npc={matchedNpc}
+                                        theme={world.theme}
+                                        factionColor={matchedFac?.color}
+                                        size="xs"
+                                        shape="circle"
+                                        showMoodBadge={false}
+                                      />
+                                    ) : (
+                                      <div
+                                        style={{
+                                          width: 30,
+                                          height: 30,
+                                          borderRadius: '50%',
+                                          background: 'rgba(212,163,89,0.2)',
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          fontSize: 12,
+                                          fontWeight: 800,
+                                          color: '#F3D28B',
+                                        }}
+                                      >
+                                        {rx.npcName.slice(0, 1)}
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: 6,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                                        <strong style={{ fontSize: 12.6, color: '#93E5DD' }}>
+                                          {rx.npcName}
+                                        </strong>
+                                        <span style={{ fontSize: 10.6, color: '#8694AC' }}>
+                                          {rx.npcRole}
+                                        </span>
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                        {rx.moodShiftNote && (
+                                          <span className="chat-impact-chip chat-impact-chip--mood" style={{ fontSize: 10 }}>
+                                            {rx.moodShiftNote}
+                                          </span>
+                                        )}
+                                        {typeof delta === 'number' && delta !== 0 && !rx.moodShiftNote && (
+                                          <span
+                                            className="chat-impact-chip mono"
+                                            style={{
+                                              fontSize: 10,
+                                              background:
+                                                delta > 0
+                                                  ? 'rgba(75, 163, 155, 0.16)'
+                                                  : 'rgba(224, 90, 71, 0.16)',
+                                              border: `1px solid ${delta > 0 ? 'rgba(75,163,155,0.45)' : 'rgba(224,90,71,0.45)'}`,
+                                              color: delta > 0 ? '#8EE6DC' : '#FF9A8B',
+                                            }}
+                                          >
+                                            态度 {delta > 0 ? `+${delta}` : delta}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <div className="chat-bubble-text" style={{ fontSize: 12.6 }}>
+                                      “{rx.speech.replace(/^[“"「]+|[”"」]+$/g, '')}”
+                                    </div>
+
+                                    {rx.innerThought && (
+                                      <div>
+                                        <button
+                                          type="button"
+                                          className="chat-monologue-toggle"
+                                          onClick={() =>
+                                            setGroupThoughtOverrides((prev) => ({
+                                              ...prev,
+                                              [thoughtKey]: !thoughtOpen,
+                                            }))
+                                          }
+                                        >
+                                          <span>💭 真实心声</span>
+                                          {thoughtOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                                        </button>
+                                        {thoughtOpen && (
+                                          <div className="chat-monologue-box">{rx.innerThought}</div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Highlighted 现场化学反应 Clash/Alliance Summary Pill */}
+                        {entry.clashSummary && (
+                          <div className="group-clash-summary" data-testid="group-clash-summary">
+                            <Zap size={13} color="#F5C976" style={{ flexShrink: 0, marginTop: 1 }} />
+                            <div>
+                              <strong style={{ color: '#F6D78F', marginRight: 5 }}>现场化学反应：</strong>
+                              <span>{entry.clashSummary}</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Honest Engine Attribution */}
+                        <div className="chat-meta-footer">
+                          {realLlm ? (
+                            <span
+                              className="chat-engine-tag chat-engine-tag--llm mono"
+                              data-testid="group-engine-tag"
+                            >
+                              🟢 真实大模型
+                              {entry.latencyMs ? ` · ${(entry.latencyMs / 1000).toFixed(1)}s` : ''}
+                            </span>
+                          ) : (
+                            <span
+                              className="chat-engine-tag chat-engine-tag--local mono"
+                              data-testid="group-engine-tag"
+                            >
+                              ⚡ 本地推演
+                            </span>
+                          )}
+                          <span className="mono" style={{ fontSize: 10.2, color: '#7D8BA2' }}>
+                            {entry.reactions.length} 人当场接招 · {entry.clockLabel}
+                          </span>
+                        </div>
+
+                        {showFallbackWarn && (
+                          <div className="chat-fallback-warn">
+                            <span style={{ flex: 1, minWidth: 0 }}>
+                              ⚠️ 大模型暂未响应（{entry.fallbackReason}），本场为本地兜底推演
+                            </span>
+                            <button
+                              type="button"
+                              className="chat-retry-btn"
+                              disabled={sendingGroup}
+                              onClick={() =>
+                                void handleSendGroupDialogue(entry.playerText, entry.targetNpcIds)
+                              }
+                            >
+                              <RotateCcw size={11} />
+                              重试对质
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Optimistic In-Flight Group Turn with Live Elapsed Timer */}
+                  {sendingGroup && pendingGroupTurn && (
+                    <div className="chat-turn-block" data-testid="group-turn-pending">
+                      <div className="chat-row-player">
+                        <div className="chat-bubble-player">
+                          <div className="chat-bubble-meta chat-bubble-meta--player">
+                            <span>你（{mySpeakerLabel}）</span>
+                            <span className="mono">第 {pendingGroupTurn.tick} 幕</span>
+                          </div>
+                          <div className="group-recipients-tag">
+                            对 {pendingGroupTurn.targetNpcNames.join('、')} 当面说道：
+                          </div>
+                          <div className="chat-bubble-text">{pendingGroupTurn.playerText}</div>
+                        </div>
+                      </div>
+
+                      <div className="group-reaction-card group-reaction-card--thinking">
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            fontSize: 12.4,
+                            color: '#F4CE82',
+                            fontWeight: 700,
+                          }}
+                        >
+                          <Loader2 size={14} className="story-spin" />
+                          <span>
+                            正在组织 {pendingGroupTurn.targetNpcIds.length} 人当面对质… ({groupElapsedSec}s)
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 11.4, color: '#A5B2C6', marginTop: 4 }}>
+                          {pendingGroupTurn.targetNpcNames.join('、')} 正在互相交换眼神并组织反击措辞…
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {lastFailedGroup && (
+                    <div className="chat-fallback-warn">
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        ⚠️ 对质发起失败：{lastFailedGroup.error}
+                      </span>
+                      <button
+                        type="button"
+                        className="chat-retry-btn"
+                        disabled={sendingGroup}
+                        onClick={() =>
+                          void handleSendGroupDialogue(
+                            lastFailedGroup.text,
+                            lastFailedGroup.targetNpcIds
+                          )
+                        }
+                      >
+                        <RotateCcw size={11} />
+                        重试对质
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. Anchored Group Footer: 3 Tailor-Made Confrontation Quick-Replies + Input */}
+                <div className="story-chat-footer">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {GROUP_QUICK_REPLIES.map((chip, idx) => {
+                      const namesStr =
+                        selectedGroupIds
+                          .map((id) => npcById.get(id)?.name)
+                          .filter(Boolean)
+                          .join('、') || '各位';
+                      const resolvedLine = chip.template.replace(/\{names\}/g, namesStr);
+                      return (
+                        <button
+                          key={`grp_qr_${idx}`}
+                          type="button"
+                          disabled={sendingGroup || selectedGroupIds.length < 2}
+                          className={`quick-reply-chip quick-reply-chip--${chip.tone}`}
+                          onClick={() => void handleSendGroupDialogue(resolvedLine)}
+                          title={resolvedLine}
+                          data-testid="group-quick-reply-chip"
+                        >
+                          <Flame size={10} />
+                          {chip.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSendGroupDialogue(groupInput);
+                    }}
+                    style={{ display: 'flex', gap: 7 }}
+                  >
+                    <input
+                      className="input"
+                      value={groupInput}
+                      onChange={(e) => setGroupInput(e.target.value)}
+                      disabled={sendingGroup}
+                      placeholder={
+                        selectedGroupIds.length < 2
+                          ? '请先在上方至少勾选 2 位角色…'
+                          : `对 ${selectedGroupIds
+                              .map((id) => npcById.get(id)?.name)
+                              .filter(Boolean)
+                              .slice(0, 3)
+                              .join('、')}${selectedGroupIds.length > 3 ? ` 等${selectedGroupIds.length}人` : ''} 当面发难或喊话…`
+                      }
+                      style={{ padding: '8px 11px', fontSize: 12.6 }}
+                      data-testid="group-dialogue-input"
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={sendingGroup || selectedGroupIds.length < 2 || !groupInput.trim()}
+                      style={{ padding: '8px 13px', flexShrink: 0 }}
+                      data-testid="group-dialogue-send-btn"
+                    >
+                      <Send size={13} />
+                      对质
+                    </button>
+                  </form>
+                </div>
+              </div>
+            ) : !selectedNpc || isSelectedSelf ? (
               <div className="story-feed-scroll">
                 {/* Compact "你的角色与目标" Card */}
                 <div
@@ -2311,10 +3078,21 @@ export const StoryStageView: React.FC<Props> = ({
         )}
 
         {/* ==================================================================
-            TAB 3: 「📜 人物与回溯」 Compact Cast Relations + Timeline + Worldline Fork
+            TAB 3: 「📜 走势与复盘」 Interactive Trend Chart + Run Review + Cast + Timeline
             ================================================================== */}
         {rightTab === 'timeline' && (
           <div className="story-feed-scroll" data-testid="story-timeline-panel">
+            {/* Section 0A: Interactive SVG 「局势演变趋势图」 */}
+            <VitalsTrendChart world={world} compact />
+
+            {/* Section 0B: 「🧭 本局操盘复盘」 Summary Card */}
+            <RunReviewSummary
+              world={world}
+              compact
+              onOpenEndingCodex={onOpenEndingCodex}
+              onOpenPoster={onOpenPoster}
+            />
+
             {/* Section 1: Compact Cast Relations & Chat Count Badges */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div
@@ -2663,6 +3441,16 @@ export const StoryStageView: React.FC<Props> = ({
                         <div className="serif" style={{ fontSize: 13.5, fontWeight: 800, color: '#F7EFE0' }}>
                           {beat.headline}
                         </div>
+
+                        {beat.bridgeFromPrevAct && (
+                          <div className="turn-beat-bridge" style={{ padding: '4px 8px', fontSize: 11.2 }}>
+                            <Link2 size={11} color="#8EE6DC" style={{ flexShrink: 0, marginTop: 1 }} />
+                            <span>
+                              <strong style={{ color: '#F3D28B' }}>因果承接：</strong>
+                              {beat.bridgeFromPrevAct}
+                            </span>
+                          </div>
+                        )}
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                           {beat.changes.map((ch, idx) => {

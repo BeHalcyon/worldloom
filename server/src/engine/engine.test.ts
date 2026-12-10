@@ -1,23 +1,44 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import { OracleAgent } from './oracleAgent.js';
 import { SimulationEngine } from './simulationEngine.js';
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
+import {
+  selectPreferredInteractiveAcpConfig,
+  selectSimulationSidekickModel,
+} from '../llm/antigravityAcp.js';
+import { getTimeFlavor } from '../llm/localCognitive.js';
 import { ProviderManager } from '../llm/providerManager.js';
+import { evaluateMissionProgress } from '../scenarios/endings.js';
 import { BUILTIN_SCENARIOS, getScenarioById } from '../scenarios/index.js';
 import { WorldForge } from '../scenarios/worldForge.js';
+
+// Isolate all Vitest world saves into a temporary directory so npm test NEVER pollutes server/data/worlds!
+const TEST_STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'worldloom-engine-test-'));
+afterAll(() => {
+  fs.rmSync(TEST_STORE_DIR, { recursive: true, force: true });
+});
 
 function createTestHarness() {
   const providerManager = new ProviderManager();
   providerManager.updateConfig({ cognitionMode: 'local', activeProvider: 'local_cognitive' });
   const notifications: string[] = [];
-  const engine = new SimulationEngine(providerManager, {
-    onWorldUpdate: () => {},
-    onThoughtStream: () => {},
-    onNotification: (_wId, payload) => notifications.push(payload.title),
-  });
+  const unlockedEndings: string[] = [];
+  const engine = new SimulationEngine(
+    providerManager,
+    {
+      onWorldUpdate: () => {},
+      onThoughtStream: () => {},
+      onNotification: (_wId, payload) => notifications.push(payload.title),
+      onEndingUnlocked: (_wId, rec) => unlockedEndings.push(rec.ending.id),
+    },
+    { storeDir: TEST_STORE_DIR }
+  );
   const oracle = new OracleAgent(providerManager);
   const forge = new WorldForge(providerManager);
-  return { providerManager, engine, oracle, forge, notifications };
+  return { providerManager, engine, oracle, forge, notifications, unlockedEndings };
 }
 
 describe('Worldloom Core Cognitive & Simulation Engine', () => {
@@ -386,5 +407,327 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
       expect(info.authMethods.length).toBeGreaterThan(0);
     }
     pm.dispose();
+  });
+
+  it('defaults ACP interactive model to gemini-4-neon (medium) when available and routes background simulation ticks to fast sidekick', () => {
+    const modelsWithNeon = [
+      { modelId: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
+      { modelId: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+      { modelId: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' },
+    ];
+    const autoCfg = selectPreferredInteractiveAcpConfig(modelsWithNeon, 'gemini-4-hydrogen', 'low', false);
+    expect(autoCfg).toEqual({ model: 'gemini-4-neon', effort: 'medium' });
+
+    // Respect user-locked model explicitly
+    const lockedCfg = selectPreferredInteractiveAcpConfig(modelsWithNeon, 'gemini-3.8-flash', 'low', true);
+    expect(lockedCfg).toEqual({ model: 'gemini-3.8-flash', effort: 'low' });
+
+    // Clean fallback when account does not have gemini-4-neon
+    const modelsNoNeon = [{ modelId: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash' }];
+    const fallbackCfg = selectPreferredInteractiveAcpConfig(modelsNoNeon, 'gemini-4-neon', 'medium', false);
+    expect(fallbackCfg).toEqual({ model: 'gemini-3.8-flash', effort: 'low' });
+
+    // Dual-speed background simulation sidekick selection
+    expect(selectSimulationSidekickModel(modelsWithNeon, 'gemini-4-neon')).toBe('gemini-4-hydrogen');
+    expect(selectSimulationSidekickModel(modelsNoNeon, 'gemini-4-neon')).toBe('gemini-3.8-flash');
+
+    // Fresh ProviderManager defaults to gemini-4-neon + medium (unless AGY_MODEL overrides)
+    if (!process.env.AGY_MODEL) {
+      const pm = new ProviderManager();
+      const status = pm.getStatus();
+      expect(status.config.antigravity.model).toBe('gemini-4-neon');
+      expect(status.config.antigravity.effort).toBe('medium');
+      pm.dispose();
+    }
+  });
+
+  it('supports Multi-Person Group Dialogue / Roundtable API, persists world.groupDialogues, and enriches/deletes saves cleanly', async () => {
+    const { engine } = createTestHarness();
+    const scandal = getScenarioById('celebrity_scandal')!;
+    const world = engine.createWorldFromScenario(scandal);
+
+    const agentRole = world.playableRoles!.find((r) => r.npcId === 'npc_agent')!;
+    engine.updateSettings(world.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: agentRole.mode,
+        roleId: agentRole.id,
+        npcId: agentRole.npcId,
+        roleName: agentRole.roleName,
+        title: agentRole.title,
+        goalSummary: agentRole.goalSummary,
+      },
+    });
+
+    // Reject < 2 targets cleanly
+    await expect(
+      engine.processGroupSpeak(world.worldId, ['npc_star'], '只拉一个人')
+    ).rejects.toThrow(/至少需要选择 2 位/);
+
+    const { world: afterGroup, entry } = await engine.processGroupSpeak(
+      world.worldId,
+      ['npc_star', 'npc_ex', 'npc_brand'],
+      '顾言、林初夏、陆总，今天把所有底牌都摊在桌面上，当面对质说个明白！'
+    );
+
+    expect(entry.targetNpcIds).toEqual(['npc_star', 'npc_ex', 'npc_brand']);
+    expect(entry.reactions.length).toBe(3);
+    expect(entry.clashSummary && entry.clashSummary.length >= 8).toBe(true);
+    expect(afterGroup.groupDialogues?.length).toBe(1);
+    for (const r of entry.reactions) {
+      expect(r.speech.length).toBeGreaterThan(10);
+      expect(r.innerThought && r.innerThought.length > 5).toBe(true);
+      expect(r.moodShiftNote && r.moodShiftNote.length > 3).toBe(true);
+    }
+
+    // Verify enriched SavedWorldSummary & clean deleteWorld
+    const savesBefore = engine.listSavedWorlds();
+    const found = savesBefore.find((s) => s.worldId === world.worldId);
+    expect(found).toBeDefined();
+    expect(found?.maxTicks).toBe(8);
+    expect(found?.roleName).toBe('程岚');
+    expect(found?.chatCount).toBe(1);
+    expect(found?.status).toBe('paused');
+
+    expect(engine.deleteWorld(world.worldId)).toBe(true);
+    expect(engine.getWorld(world.worldId)).toBeUndefined();
+    expect(engine.listSavedWorlds().some((s) => s.worldId === world.worldId)).toBe(false);
+    engine.disposeAll();
+  });
+
+  it('enforces narrativeFlags continuity (教科书翻盘 stays coherent), builds Act-to-Act bridgeFromPrevAct, and avoids duplicate endings on sandbox extension', async () => {
+    const { engine, unlockedEndings } = createTestHarness();
+    const scandal = getScenarioById('celebrity_scandal')!;
+    const world = engine.createWorldFromScenario(scandal);
+
+    const agentRole = world.playableRoles!.find((r) => r.npcId === 'npc_agent')!;
+    engine.updateSettings(world.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: agentRole.mode,
+        roleId: agentRole.id,
+        npcId: agentRole.npcId,
+        roleName: agentRole.roleName,
+        title: agentRole.title,
+        goalSummary: agentRole.goalSummary,
+      },
+    });
+
+    await engine.stepOnce(world.worldId); // Tick 1
+    expect(engine.getWorld(world.worldId)!.latestTurnBeat?.bridgeFromPrevAct).toBeTruthy();
+
+    // Chat with 顾言 at Tick 1 -> Tick 2 bridge MUST reference 顾言!
+    await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: 'npc_star',
+      message: '顾言，林初夏手里那段旧聊天记录你必须给我说实话！',
+    });
+
+    await engine.stepOnce(world.worldId); // Tick 2 -> Dilemma 1
+    const w2 = engine.getWorld(world.worldId)!;
+    expect(w2.latestTurnBeat?.bridgeFromPrevAct).toContain('顾言');
+    expect(w2.activeDilemma?.id).toBe('dil_scandal_1_midnight_pr');
+    engine.resolveDilemma(world.worldId, w2.activeDilemma!.id, 'ch_scandal1_honest_pivot');
+    expect(engine.getWorld(world.worldId)!.narrativeFlags).toContain('tax_cleared');
+
+    await engine.stepOnce(world.worldId); // Tick 3
+    expect(engine.getWorld(world.worldId)!.latestTurnBeat?.bridgeFromPrevAct).toContain('拍板');
+    await engine.stepOnce(world.worldId); // Tick 4
+    await engine.stepOnce(world.worldId); // Tick 5 -> Dilemma 2
+
+    const w5 = engine.getWorld(world.worldId)!;
+    expect(w5.activeDilemma?.id).toBe('dil_scandal_2_final_48h');
+    engine.resolveDilemma(world.worldId, w5.activeDilemma!.id, 'ch_scandal2_live_reconcile');
+
+    const afterReconcile = engine.getWorld(world.worldId)!;
+    expect(afterReconcile.narrativeFlags).toContain('scandal_reconciled');
+    expect(afterReconcile.narrativeFlags).toContain('paparazzi_sued');
+
+    // Stress-test continuity: even if Wang Ke / Gu Yan / Lin Chuxia are stressed & co-located in hot zone during Ticks 6-8,
+    // narrativeFlags MUST block contradictory Gu Yan vs Lin Chuxia blowup AND Wang Ke meltdown!
+    const star = afterReconcile.npcs.find((n) => n.id === 'npc_star')!;
+    const ex = afterReconcile.npcs.find((n) => n.id === 'npc_ex')!;
+    const pap = afterReconcile.npcs.find((n) => n.id === 'npc_paparazzi')!;
+    pap.emotions.stress = 95;
+    pap.emotions.anger = 95;
+    star.zoneId = ex.zoneId;
+    star.relationships[ex.id] = -50;
+    ex.relationships[star.id] = -50;
+    const hotZ = afterReconcile.zones.find((z) => z.id === ex.zoneId)!;
+    hotZ.tension = 85;
+
+    const confBefore = (afterReconcile.confrontations || []).length;
+    for (let t = 6; t <= 8; t++) {
+      await engine.stepOnce(world.worldId);
+    }
+
+    const done = engine.getWorld(world.worldId)!;
+    expect(done.status).toBe('completed');
+    expect(done.ending?.ending.id).toBe('ending_scandal_pr_miracle');
+    expect(done.ending?.ending.rank).toBe('S');
+    // Act 8 ending bridge MUST pay off the player's decisive Act 5 dilemma rather than falling back to ambient NPC chatter
+    expect(done.latestTurnBeat?.bridgeFromPrevAct).toContain('第 5 幕拍板');
+    expect(done.latestTurnBeat?.bridgeFromPrevAct).toContain(done.ending!.ending.title);
+    expect(done.latestTurnBeat?.bridgeFromPrevAct).not.toContain('开口：');
+    expect(done.latestTurnBeat?.bridgeFromPrevAct).not.toMatch(/[+＋/·、]…/);
+    // Zero missing-comma timeCue joins or weak "其实没传得那么悬" filler across all emitted speeches/posts
+    const allRunTexts = [
+      ...done.posts.map((p) => p.content),
+      ...done.posts.flatMap((p) => p.replies.map((r) => r.content)),
+      ...done.npcs.flatMap((n) => n.thoughtHistory.map((t) => t.publicSpeech)),
+    ];
+    for (const txt of allRunTexts) {
+      expect(txt).not.toContain('其实没传得那么悬');
+      expect(txt).not.toMatch(/(热搜榜又翻一轮|舆情刚炸锅|广场沸腾|词条再翻|风向又拐|博弈正酣|热搜刷屏不止|灯火未熄)(?!，)/);
+    }
+    expect(done.npcs.find((n) => n.id === 'npc_paparazzi')?.breakingPointTriggered).not.toBe(true);
+    const postReconcileStarExConf = (done.confrontations || [])
+      .slice(confBefore)
+      .filter(
+        (c) =>
+          (c.initiatorId === 'npc_star' && c.targetId === 'npc_ex') ||
+          (c.initiatorId === 'npc_ex' && c.targetId === 'npc_star')
+      );
+    expect(postReconcileStarExConf.length).toBe(0);
+    expect(unlockedEndings.length).toBe(1);
+
+    // Sandbox extension: start() extends maxTicks by 16 -> reaching new maxTicks with same ending MUST NOT double-fire onEndingUnlocked!
+    engine.start(world.worldId);
+    engine.pause(world.worldId);
+    const extended = engine.getWorld(world.worldId)!;
+    extended.environment.maxTicks = extended.environment.tick + 2;
+    await engine.stepOnce(world.worldId);
+    await engine.stepOnce(world.worldId);
+    expect(unlockedEndings.length).toBe(1);
+
+    engine.disposeAll();
+  });
+
+  it('fixes contradiction false positives on mediation, deduplicates & attributes real contradictions accurately, fixes clock flavors & addressee mix-up, and generates instant accurate reports', async () => {
+    const { engine, oracle } = createTestHarness();
+    const scandal = getScenarioById('celebrity_scandal')!;
+    const world = engine.createWorldFromScenario(scandal);
+
+    // Play as 程岚
+    const agentRole = world.playableRoles!.find((r) => r.npcId === 'npc_agent')!;
+    engine.updateSettings(world.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: agentRole.mode,
+        roleId: agentRole.id,
+        npcId: agentRole.npcId,
+        roleName: agentRole.roleName,
+        title: agentRole.title,
+        goalSummary: agentRole.goalSummary,
+      },
+    });
+
+    // 1. Addressee mix-up regression: 程岚 asking 王克 "怎么样了" must NEVER say "林小姐"
+    const papCheck = await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: 'npc_paparazzi',
+      message: '怎么样了',
+    });
+    expect(papCheck.npcReply?.reply).not.toContain('林小姐');
+    expect(papCheck.npcReply?.reply).toContain('程姐');
+
+    // 2. Mediation across Lin Chuxia & Gu Yan MUST NOT falsely trigger contradiction!
+    const w = engine.getWorld(world.worldId)!;
+    const ex = w.npcs.find((n) => n.id === 'npc_ex')!;
+    const star = w.npcs.find((n) => n.id === 'npc_star')!;
+    ex.zoneId = star.zoneId;
+    ex.relationships[star.id] = 40;
+    star.relationships[ex.id] = 40;
+
+    await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: 'npc_ex',
+      message: '林初夏，顾言可以向你公开道歉，咱们把这场误会体面和解了吧。',
+    });
+    await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: 'npc_star',
+      message: '顾言，你需要立刻向林初夏公开道歉，不然热搜曝光就彻底完蛋了！',
+    });
+    await engine.stepOnce(world.worldId);
+    expect(engine.getWorld(world.worldId)!.contradictionsDetected).toBe(0);
+
+    // 2b. Genuine opposing factual lies across two allies -> caught ONCE (deduplicated) with NON-swapped attribution!
+    const wLie = engine.createWorldFromScenario(getScenarioById('layoff_eve')!);
+    const techLead = wLie.npcs.find((n) => n.id === 'npc_tech_lead')!;
+    const dba = wLie.npcs.find((n) => n.id === 'npc_dba')!;
+    // Keep them in separate zones initially so propagatePlayerClaimsAndDetectLies catches the cross-NPC lie on Tick 2
+    techLead.zoneId = 'smoking_balcony';
+    dba.zoneId = 'server_room';
+    techLead.relationships[dba.id] = 65;
+    dba.relationships[techLead.id] = 65;
+
+    const msgToTech = '陆燃你放心，高管绝不会裁员，期权全额保障，绝对安全。';
+    const msgToDba = '许默快跑，高管已经确定马上裁员30%并且卡期权，大裁员内定了！';
+    await engine.applyIntervention(wLie.worldId, {
+      kind: 'player_speak',
+      targetNpcId: techLead.id,
+      message: msgToTech,
+    });
+    await engine.applyIntervention(wLie.worldId, {
+      kind: 'player_speak',
+      targetNpcId: dba.id,
+      message: msgToDba,
+    });
+    await engine.stepOnce(wLie.worldId);
+    await engine.stepOnce(wLie.worldId);
+
+    const afterLie = engine.getWorld(wLie.worldId)!;
+    // Must be caught ONCE (deduplicated even though message matches BOTH layoff & options topics and runs multiple ticks!)
+    expect(afterLie.contradictionsDetected).toBe(1);
+    const lieEv = afterLie.events.find((e) => e.title.includes('谎言曝光') || e.title.includes('谎言穿帮'));
+    expect(lieEv).toBeDefined();
+    // Verify attribution is NOT swapped: whichever recipient is named first gets the statement actually spoken to them!
+    if (lieEv!.description.includes('对陆燃')) {
+      expect(lieEv!.description).toMatch(/对陆燃[称说]“[^”]*绝不会裁员/);
+      expect(lieEv!.description).toMatch(/对许默[称说]“[^”]*确定马上裁员/);
+    } else if (lieEv!.description.includes('对许默')) {
+      expect(lieEv!.description).toMatch(/对许默[称说]“[^”]*确定马上裁员/);
+      expect(lieEv!.description).toMatch(/对陆燃[称说]“[^”]*绝不会裁员/);
+    }
+
+    // 3. Strict clock flavor hour ranges (0..4 NEVER says morning/早高峰/大清早!)
+    for (const h of [0, 1, 2, 3, 4]) {
+      for (const sc of ['celebrity_scandal', 'palace_tea', 'chibi_eve', undefined]) {
+        for (const theme of ['corporate', 'frostpunk', 'coastal', 'changan'] as const) {
+          for (let i = 0; i < 6; i++) {
+            const flavor = getTimeFlavor(h, theme, i, sc);
+            expect(flavor, `Hour ${h} (${sc || theme}) emitted morning flavor: ${flavor}`).not.toMatch(
+              /早高峰|大清早|清晨|早市|早间|晨会|晨雾|早班/
+            );
+          }
+        }
+      }
+    }
+
+    // 4. Instant report (<100ms) with high transparency NEVER says "将信息透明度拉升至 80 以上"
+    const wNow = engine.getWorld(world.worldId)!;
+    wNow.environment.rules.informationTransparency = 94;
+    const t0 = Date.now();
+    const report = await oracle.generateReport(wNow);
+    const elapsed = Date.now() - t0;
+    expect(elapsed).toBeLessThan(100);
+    expect(report.counterfactualSuggestion).not.toMatch(/拉升至\s*80/);
+    expect(report.iconicQuotes.length).toBeGreaterThan(0);
+
+    // 5. Failed mission progressPercent honestly reflects satisfied count (1/3 -> 33%, NOT 75%!)
+    const testMission = structuredClone(wNow.activeMission!);
+    wNow.environment.tick = wNow.environment.maxTicks;
+    wNow.environment.vitals.trust = 36; // fails >= 58
+    wNow.environment.vitals.panic = 62; // fails <= 44
+    wNow.resolvedDilemmas = [
+      { dilemmaId: 'd1', title: 't1', choiceId: 'c1', choiceLabel: 'l1', tick: 2, outcomeSummary: 's1' },
+      { dilemmaId: 'd2', title: 't2', choiceId: 'c2', choiceLabel: 'l2', tick: 5, outcomeSummary: 's2' },
+    ]; // satisfies dilemmas >= 2 (1 of 3)
+    const evaluated = evaluateMissionProgress(wNow, testMission);
+    expect(evaluated.status).toBe('failed');
+    expect(evaluated.progressPercent).toBe(33);
+
+    engine.disposeAll();
   });
 });

@@ -6,6 +6,7 @@ import type {
   DominantMood,
   EvidenceConfrontationResponse,
   FateBudgetState,
+  GroupDialogueEntry,
   InterventionPayload,
   PlayMode,
   PlayableRoleOption,
@@ -260,7 +261,11 @@ function trimCleanBeatText(raw: string, maxLen = 44): string {
     .replace(/\s+/g, ' ')
     .trim();
   if (cleaned.length <= maxLen) return cleaned;
-  return `${cleaned.slice(0, maxLen - 1)}…`;
+  const sliced = cleaned
+    .slice(0, maxLen - 1)
+    .replace(/[\s+＋/·、，,；;：:—\-]+$/, '')
+    .trim();
+  return `${sliced || cleaned.slice(0, maxLen - 1)}…`;
 }
 
 const MOOD_SHIFT_PHRASE: Record<DominantMood, string> = {
@@ -319,10 +324,11 @@ export class SimulationEngine {
 
   constructor(
     private readonly providerManager: ProviderManager,
-    private readonly callbacks: SimulationCallbacks
+    private readonly callbacks: SimulationCallbacks,
+    options?: { storeDir?: string }
   ) {
     this.core = new CognitiveCore(providerManager);
-    this.store = new WorldStore();
+    this.store = new WorldStore(options?.storeDir);
   }
 
   public createWorldFromScenario(scenario: ScenarioTemplate): WorldState {
@@ -475,6 +481,8 @@ export class SimulationEngine {
       turnBeats: [],
       playableRoles,
       playerPersona: initialPersona,
+      groupDialogues: [],
+      narrativeFlags: [],
     };
 
     // Hydrate rich 60-character depth (personalStory, vulnerability, named bonds) & mission progress
@@ -523,6 +531,112 @@ export class SimulationEngine {
 
   public listSavedWorlds() {
     return this.store.listWorlds();
+  }
+
+  public deleteWorld(worldId: string): boolean {
+    const managed = this.worlds.get(worldId);
+    let existed = false;
+    if (managed) {
+      this.stopTimer(managed);
+      this.worlds.delete(worldId);
+      existed = true;
+    }
+    const deletedOnDisk = this.store.deleteWorld(worldId);
+    return existed || deletedOnDisk;
+  }
+
+  /**
+   * Multi-Person Group Dialogue / Roundtable Confrontation (`POST /api/worlds/:id/group-speak`).
+   * Summons 2..6 NPCs into a single shared scene where every participant reacts to both
+   * the player and each other, persists the entry into `world.groupDialogues`, and emits `world_state`.
+   */
+  public async processGroupSpeak(
+    worldId: string,
+    targetNpcIds: string[],
+    message: string
+  ): Promise<{ world: WorldState; entry: GroupDialogueEntry }> {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) throw new Error(`World ${worldId} not found`);
+    const world = managed.active;
+    this.ensureV2State(world);
+
+    const cleanMsg = String(message || '').trim();
+    if (!cleanMsg) {
+      throw new Error('请输入要对众人说的话。');
+    }
+
+    const playedNpcId = world.playerPersona?.mode === 'role' ? world.playerPersona.npcId : undefined;
+    const uniqueIds = Array.from(new Set((targetNpcIds || []).map((id) => String(id).trim()).filter(Boolean)))
+      .filter((id) => !playedNpcId || id !== playedNpcId)
+      .slice(0, 6);
+
+    const targets = uniqueIds
+      .map((id) => world.npcs.find((n) => n.id === id))
+      .filter((n): n is WorldState['npcs'][number] => Boolean(n));
+
+    if (targets.length < 2) {
+      throw new Error('多人对质至少需要选择 2 位不同的在场角色（最多 6 位）。');
+    }
+
+    world.player.lastStatement = cleanMsg;
+    SpatialEngine.movePlayer(world, undefined, targets[0].zoneId);
+
+    const entry = await this.core.processGroupDialogue(
+      world,
+      targets,
+      cleanMsg,
+      this.callbacks.onThoughtStream
+    );
+
+    if (!world.groupDialogues) world.groupDialogues = [];
+    world.groupDialogues.push(entry);
+    if (world.groupDialogues.length > 30) {
+      world.groupDialogues.shift();
+    }
+
+    const tick = world.environment.tick;
+    const namesLabel = entry.targetNpcNames.slice(0, 4).join('、');
+    const zoneName = SpatialEngine.findZoneById(world, targets[0].zoneId)?.name || '现场';
+    const ev: WorldEvent = {
+      id: `ev_grp_${tick}_${Date.now().toString(36)}`,
+      tick,
+      clockLabel: world.environment.clockLabel,
+      kind: 'confrontation',
+      title: `多人对质：${entry.senderName} 召集 ${namesLabel} 当面摊牌`,
+      description: entry.clashSummary || `${entry.senderName}召集${namesLabel}正面交锋：「${cleanMsg.slice(0, 36)}」`,
+      zoneId: targets[0].zoneId,
+      actorIds: targets.map((t) => t.id),
+      impact: {},
+      severity: 'high',
+    };
+    world.events.push(ev);
+    LocalTemporalGraphRAG.recordEventIntoGraph(world.graph, ev);
+    LocalTemporalGraphRAG.syncNpcRelations(world.graph, world.npcs, tick);
+
+    if (world.latestTurnBeat && world.latestTurnBeat.tick === tick) {
+      const grpChange: TurnBeatChange = {
+        tag: '冲突',
+        actorName: entry.senderName,
+        targetName: namesLabel,
+        zoneName,
+        summary: trimCleanBeatText(
+          entry.clashSummary || `${entry.senderName}召集${namesLabel}当面摊牌交锋`,
+          44
+        ),
+        tone: 'twist',
+      };
+      world.latestTurnBeat.changes = [grpChange, ...world.latestTurnBeat.changes.slice(0, 2)];
+      world.latestTurnBeat.spotlightNpcIds = [
+        ...targets.slice(0, 3).map((t) => t.id),
+      ];
+    }
+
+    this.enforceWorldInvariants(world);
+    this.refreshMissionProgress(world);
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
+    return { world, entry };
   }
 
   public setPlayMode(worldId: string, mode: PlayMode): WorldState | undefined {
@@ -916,12 +1030,30 @@ export class SimulationEngine {
         world.status = 'completed';
         world.activeDilemma = null;
         this.refreshMissionProgress(world);
-        const endingRecord = this.unlockAndAttachEnding(managed, world);
-        this.callbacks.onNotification(world.worldId, {
-          level: 'success',
-          title: `结局达成【${endingRecord.ending.rank}级】：${endingRecord.ending.title}`,
-          message: `${endingRecord.ending.verdict}（综合评分 ${endingRecord.score}/1000）`,
-        });
+
+        const prevEndingId = world.ending?.ending.id;
+        const candidateEnding = evaluateWorldEnding(world);
+        if (!prevEndingId || candidateEnding.ending.id !== prevEndingId) {
+          const endingRecord = this.unlockAndAttachEnding(managed, world);
+          this.callbacks.onNotification(world.worldId, {
+            level: 'success',
+            title: `结局达成【${endingRecord.ending.rank}级】：${endingRecord.ending.title}`,
+            message: `${endingRecord.ending.verdict}（综合评分 ${endingRecord.score}/1000）`,
+          });
+        } else if (world.ending) {
+          // Extended sandbox finished without changing ending archetype — update stats quietly without duplicate ending popup!
+          world.ending = {
+            ...world.ending,
+            score: candidateEnding.score,
+            missionCompleted: candidateEnding.missionCompleted,
+            keyStats: candidateEnding.keyStats,
+          };
+          this.callbacks.onNotification(world.worldId, {
+            level: 'info',
+            title: `延展推演告一段落（维持「${world.ending.ending.title}」）`,
+            message: `你已完成本轮延展推演，局势保持原有结局定调；可分裂世界线改走其他分支探索新结局！`,
+          });
+        }
       }
 
       // Alert critical turning points
@@ -1106,6 +1238,16 @@ export class SimulationEngine {
         100,
         world.player.credibility
       );
+    }
+
+    // 7b. Write decisive semantic narrativeFlags so later Breaking Points, Confrontations & Endings stay coherent!
+    if (fx.narrativeFlags && fx.narrativeFlags.length > 0) {
+      if (!world.narrativeFlags) world.narrativeFlags = [];
+      for (const flag of fx.narrativeFlags) {
+        if (flag && !world.narrativeFlags.includes(flag)) {
+          world.narrativeFlags.push(flag);
+        }
+      }
     }
 
     // 8. Record memories in involved NPCs so cognitive core reacts organically!
@@ -2088,7 +2230,9 @@ export class SimulationEngine {
         rec.missionCompleted ? '使命达成收官' : `第${rec.unlockedAtTick}刻终局定音`
       }`,
       subHeadline: `${rec.worldlineLabel} · 评分 ${rec.score}/1000 · 关键线索 ${rec.keyStats.cluesFound} 条 · 危机抉择 ${rec.keyStats.dilemmasResolved} 次`,
-      executiveSummary: `${end.verdict}${end.epilogue ? ` ${end.epilogue}` : ''}`,
+      executiveSummary: report.executiveSummary?.includes(end.title)
+        ? report.executiveSummary
+        : `${end.verdict} ${report.executiveSummary || end.epilogue}`,
     };
   }
 
@@ -2142,6 +2286,8 @@ export class SimulationEngine {
       const godRole = world.playableRoles.find((r) => r.mode === 'god') || world.playableRoles[0];
       world.playerPersona = godRole ? buildPersonaFromRole(godRole) : null;
     }
+    if (!world.groupDialogues) world.groupDialogues = [];
+    if (!world.narrativeFlags) world.narrativeFlags = [];
   }
 
   private synthesizeTurnBeat(
@@ -2379,15 +2525,168 @@ export class SimulationEngine {
       headline = `终局定音：${world.ending.ending.title}`;
     }
 
+    const bridgeFromPrevAct = this.computeBridgeFromPrevAct(world, {
+      tick,
+      vitalDeltas,
+      changes,
+      tickConfrontations,
+      tickEvents,
+    });
+
     return {
       tick,
       clockLabel: world.environment.clockLabel,
       actTitle: `第 ${tick} 幕 · ${shortPhaseTitle}`,
       headline,
+      bridgeFromPrevAct,
       changes,
       vitalDeltas,
       spotlightNpcIds: spotlightIds.slice(0, 3),
     };
+  }
+
+  /**
+   * Computes a concrete Act-to-Act Causal Bridge explicitly linking what the player
+   * (or previous climax) did in `tick - 1` to what just erupted in `tick`!
+   */
+  private computeBridgeFromPrevAct(
+    world: WorldState,
+    ctx: {
+      tick: number;
+      vitalDeltas: { order: number; trust: number; resources: number; panic: number };
+      changes: TurnBeatChange[];
+      tickConfrontations: ConfrontationScene[];
+      tickEvents: WorldEvent[];
+    }
+  ): string {
+    const { tick, vitalDeltas, changes, tickConfrontations, tickEvents } = ctx;
+    const prevTick = tick - 1;
+
+    // 1. Identify what just erupted in THIS tick (effect clause)
+    let effectClause = '';
+    const bpEvent = tickEvents.find((e) => e.kind === 'breaking_point');
+    const dueRipple = tickEvents.find((e) => e.kind === 'dilemma' && e.title.startsWith('余波'));
+
+    if (world.status === 'completed' && world.ending) {
+      effectClause = `本幕尘埃落定，最终锁定「${world.ending.ending.title}」`;
+    } else if (tickConfrontations[0]) {
+      const c = tickConfrontations[0];
+      effectClause = `本幕${c.initiatorName}与${c.targetName}在${c.zoneName}当面撕破脸`;
+    } else if (world.activeDilemma && world.activeDilemma.triggeredAtTick === tick) {
+      effectClause = `本幕局势逼近生死线，触发关键拍板「${trimCleanBeatText(world.activeDilemma.title, 20)}」`;
+    } else if (bpEvent) {
+      const bpNpc = world.npcs.find((n) => n.id === bpEvent.actorIds[0]);
+      effectClause = bpNpc
+        ? `本幕${bpNpc.name}彻底坐不住，破防触发「${bpNpc.breakingPointLabel || trimCleanBeatText(bpEvent.title, 18)}」`
+        : `本幕引爆临界变故「${trimCleanBeatText(bpEvent.title, 20)}」`;
+    } else if (dueRipple) {
+      effectClause = `本幕前因余波正式落地：${trimCleanBeatText(dueRipple.title, 22)}`;
+    } else if (vitalDeltas.trust >= 6 && vitalDeltas.panic <= -4) {
+      effectClause = `本幕信任显著回暖、恐慌降温，风向出现明显松动`;
+    } else if (vitalDeltas.panic >= 6) {
+      effectClause = `本幕紧张情绪连锁发酵，风声进一步蔓延`;
+    } else if (changes[0]) {
+      effectClause = `本幕${trimCleanBeatText(changes[0].summary, 28)}`;
+    } else {
+      effectClause = `本幕各方暗中调整筹码，局势继续发酵`;
+    }
+
+    // 2. Identify concrete player cause from prevTick (highest impact first!)
+    const prevDilemma = [...(world.resolvedDilemmas || [])].reverse().find((d) => d.tick === prevTick);
+    if (prevDilemma) {
+      return `承接上一幕你拍板「${trimCleanBeatText(prevDilemma.choiceLabel, 20)}」 → ${effectClause}`;
+    }
+
+    const prevGroup = [...(world.groupDialogues || [])].reverse().find((g) => g.tick === prevTick);
+    if (prevGroup) {
+      const groupNames = prevGroup.targetNpcNames.slice(0, 3).join('、');
+      return `承接上一幕你召集${groupNames}当面对质 → ${effectClause}`;
+    }
+
+    const prevEvConf = [...(world.confrontations || [])]
+      .reverse()
+      .find((c) => c.initiatorId === 'player' && c.tick === prevTick);
+    if (prevEvConf) {
+      return `承接上一幕你亮出铁证质询${prevEvConf.targetName} → ${effectClause}`;
+    }
+
+    const prevCardOrIntervention = [...world.events]
+      .reverse()
+      .find((e) => e.kind === 'intervention' && e.tick === prevTick);
+    if (prevCardOrIntervention) {
+      return `承接上一幕你打出「${trimCleanBeatText(prevCardOrIntervention.title, 18)}」 → ${effectClause}`;
+    }
+
+    // Check 1-on-1 direct chats at prevTick
+    const chattedPrevTick = world.npcs
+      .map((npc) => {
+        const turns = (npc.playerConversationHistory || []).filter((t) => t.tick === prevTick);
+        return turns.length > 0 ? { npc, lastTurn: turns[turns.length - 1], count: turns.length } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (chattedPrevTick.length > 0) {
+      const lead = chattedPrevTick.sort((a, b) => b.count - a.count)[0];
+      const actedThisTick =
+        changes.some((ch) => ch.actorName === lead.npc.name) ||
+        tickConfrontations.some((c) => c.initiatorId === lead.npc.id || c.targetId === lead.npc.id) ||
+        bpEvent?.actorIds.includes(lead.npc.id);
+      const actionVerb =
+        lead.lastTurn.moodShiftNote && /慌了|震动|真怒|起疑/.test(lead.lastTurn.moodShiftNote)
+          ? `步步紧逼并戳中${lead.npc.name}要害`
+          : lead.lastTurn.moodShiftNote && /松口|稍缓/.test(lead.lastTurn.moodShiftNote)
+            ? `与${lead.npc.name}私下斡旋试探`
+            : `当面追问${lead.npc.name}口风`;
+      if (
+        actedThisTick &&
+        !bpEvent &&
+        !tickConfrontations[0] &&
+        !(world.activeDilemma && world.activeDilemma.triggeredAtTick === tick) &&
+        !(world.status === 'completed' && world.ending)
+      ) {
+        return `承接上一幕你${actionVerb} → 本幕${lead.npc.name}坐不住率先出招，引发连锁反应`;
+      }
+      return `承接上一幕你${actionVerb} → ${effectClause}`;
+    }
+
+    const prevClue = (world.clues || []).find((c) => c.discoveredAtTick === prevTick);
+    if (prevClue) {
+      return `承接上一幕你暗访查获《${trimCleanBeatText(prevClue.title, 16)}》 → ${effectClause}`;
+    }
+
+    // On finale/ending acts without an explicit prevTick action, pay off the player's
+    // latest decisive turning point (dilemma choice, roundtable confrontation, or evidence)
+    // instead of quoting ambient NPC chatter from prevBeat.headline.
+    if (world.status === 'completed' && world.ending) {
+      const latestDilemma = [...(world.resolvedDilemmas || [])].reverse().find((d) => d.tick < tick);
+      if (latestDilemma) {
+        return `承接你第 ${latestDilemma.tick} 幕拍板「${trimCleanBeatText(latestDilemma.choiceLabel, 24)}」的连锁余波 → ${effectClause}`;
+      }
+      const latestGroup = [...(world.groupDialogues || [])].reverse().find((g) => g.tick < tick);
+      if (latestGroup) {
+        const groupNames = latestGroup.targetNpcNames.slice(0, 3).join('、');
+        return `承接你此前召集${groupNames}当面对质的连锁余波 → ${effectClause}`;
+      }
+      const latestEvConf = [...(world.confrontations || [])]
+        .reverse()
+        .find((c) => c.initiatorId === 'player' && c.tick < tick);
+      if (latestEvConf) {
+        return `承接你此前亮出铁证质询${latestEvConf.targetName}的余波 → ${effectClause}`;
+      }
+      const latestIntervention = [...world.events]
+        .reverse()
+        .find((e) => e.kind === 'intervention' && e.tick < tick);
+      if (latestIntervention) {
+        return `承接你此前打出「${trimCleanBeatText(latestIntervention.title, 20)}」的连锁余波 → ${effectClause}`;
+      }
+    }
+
+    const prevBeat = (world.turnBeats || []).find((b) => b.tick === prevTick);
+    if (prevBeat) {
+      return `承接上一幕「${trimCleanBeatText(prevBeat.headline, 22)}」的余波 → ${effectClause}`;
+    }
+
+    return `风暴开场暗流初涌，各方围绕核心矛盾率先落子 → ${effectClause}`;
   }
 
   private applyVitalDelta(world: WorldState, delta: Partial<WorldState['environment']['vitals']>): void {

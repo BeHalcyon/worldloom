@@ -6,7 +6,11 @@ import type {
   ProviderKind,
   ProviderStatusResponse,
 } from '@worldloom/shared';
-import { AntigravityAcpClient } from './antigravityAcp.js';
+import {
+  AntigravityAcpClient,
+  DEFAULT_PREFERRED_ACP_MODEL,
+  selectPreferredInteractiveAcpConfig,
+} from './antigravityAcp.js';
 import { AntigravityCliAdapter } from './antigravityCli.js';
 import { LocalCliAdapter } from './localCliAdapter.js';
 import { LocalCognitiveEngine } from './localCognitive.js';
@@ -37,6 +41,7 @@ export class ProviderManager {
   private openaiAdapter: OpenAICompatAdapter;
   public readonly localEngine: LocalCognitiveEngine;
   private userLockedProvider = false;
+  private userLockedModel = Boolean(process.env.AGY_MODEL?.trim());
   private discovery: LocalDiscoveryReport = {
     scannedAt: new Date(0).toISOString(),
     servers: [],
@@ -62,8 +67,11 @@ export class ProviderManager {
       antigravity: {
         binaryPath: process.env.AGY_BINARY_PATH || 'agy',
         appDataDir: process.env.AGY_APP_DATA_DIR || '',
-        model: process.env.AGY_MODEL || 'gemini-4-hydrogen',
-        effort: 'low',
+        model: process.env.AGY_MODEL || DEFAULT_PREFERRED_ACP_MODEL,
+        effort:
+          process.env.AGY_EFFORT === 'low' || process.env.AGY_EFFORT === 'high'
+            ? process.env.AGY_EFFORT
+            : 'medium',
         sandbox: true,
       },
       openaiCompat: {
@@ -108,6 +116,32 @@ export class ProviderManager {
     const codexCli = disc.clis.find((c) => c.id === 'codex' && c.found);
     if (codexCli) this.codexAdapter.setBinaryPath(codexCli.binaryPath);
 
+    // Auto-select default interactive model (gemini-4-neon + medium when available)
+    // unless the user has explicitly locked another model/effort!
+    if (!this.userLockedModel && acpInfo.availableModels && acpInfo.availableModels.length > 0) {
+      const preferred = selectPreferredInteractiveAcpConfig(
+        acpInfo.availableModels,
+        this.config.antigravity.model,
+        this.config.antigravity.effort,
+        this.userLockedModel
+      );
+      if (
+        preferred.model !== this.config.antigravity.model ||
+        preferred.effort !== this.config.antigravity.effort
+      ) {
+        this.config.antigravity.model = preferred.model;
+        this.config.antigravity.effort = preferred.effort;
+        this.acpClient.updateOptions({
+          model: preferred.model,
+          effort: preferred.effort,
+        });
+        this.cliAdapter.updateOptions({
+          model: preferred.model,
+          effort: preferred.effort,
+        });
+      }
+    }
+
     // Zero-auth smart auto-selection on initial boot if user hasn't locked a provider:
     // Priority 1: Live local HTTP LLM server (Ollama / LM Studio / vLLM / llama.cpp) with models!
     // Priority 2: Already-authenticated Antigravity ACP
@@ -143,7 +177,7 @@ export class ProviderManager {
       }
     }
 
-    return acpInfo;
+    return this.acpClient.getInfo();
   }
 
   public async scanLocalOnly(): Promise<LocalDiscoveryReport> {
@@ -162,6 +196,19 @@ export class ProviderManager {
   public async submitAcpLoginCode(codeOrUrl: string): Promise<{ ok: boolean; message: string }> {
     const res = await this.acpClient.submitLoginCode(codeOrUrl);
     if (res.ok && this.acpClient.getInfo().authenticated) {
+      const acpNow = this.acpClient.getInfo();
+      if (!this.userLockedModel && acpNow.availableModels && acpNow.availableModels.length > 0) {
+        const preferred = selectPreferredInteractiveAcpConfig(
+          acpNow.availableModels,
+          this.config.antigravity.model,
+          this.config.antigravity.effort,
+          this.userLockedModel
+        );
+        this.config.antigravity.model = preferred.model;
+        this.config.antigravity.effort = preferred.effort;
+        this.acpClient.updateOptions({ model: preferred.model, effort: preferred.effort });
+        this.cliAdapter.updateOptions({ model: preferred.model, effort: preferred.effort });
+      }
       this.config.activeProvider = 'antigravity_acp';
       this.userLockedProvider = true;
       this.lastFallbackReason = undefined;
@@ -259,6 +306,9 @@ export class ProviderManager {
     if (patch.cognitionMode) this.config.cognitionMode = patch.cognitionMode;
 
     if (patch.antigravity) {
+      if (patch.antigravity.model !== undefined || patch.antigravity.effort !== undefined) {
+        this.userLockedModel = true;
+      }
       this.config.antigravity = { ...this.config.antigravity, ...patch.antigravity };
       this.acpClient.updateOptions({
         binaryPath: this.config.antigravity.binaryPath,
@@ -365,7 +415,7 @@ export class ProviderManager {
       const msMatch = rawMsg.match(/after\s+(\d+)\s*ms/i);
       const timeoutMs = msMatch
         ? Number(msMatch[1])
-        : req.timeoutMs || (req.priority === 'simulation' ? 20000 : 45000);
+        : req.timeoutMs || (req.priority === 'simulation' ? 22000 : 60000);
       const sec = Math.max(1, Math.round(timeoutMs / 1000));
       if (provider === 'antigravity_acp') {
         return `Antigravity ACP 响应超时 (${sec}s)，建议在引擎设置切换 gemini-4-hydrogen 或「快速」思考度`;
@@ -495,7 +545,7 @@ export class ProviderManager {
         userPrompt,
         jsonMode: true,
         maxTokens: 520,
-        timeoutMs: ctx.playerMessage ? 45000 : 20000,
+        timeoutMs: ctx.playerMessage ? 60000 : 22000,
         priority: ctx.playerMessage ? 'interactive' : 'simulation',
         sessionKey: ctx.playerMessage ? `chat:${ctx.npc.id}` : `sim:${ctx.npc.id}`,
         onDelta,

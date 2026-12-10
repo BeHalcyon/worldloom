@@ -22,6 +22,12 @@ export interface DefaultRoleOption {
   accentColor: string;
 }
 
+export interface WorldviewPillars {
+  setting: string;
+  spark: string;
+  stakes: string;
+}
+
 export interface ScenarioGuide {
   id: string;
   hookOneLiner: string;
@@ -29,6 +35,8 @@ export interface ScenarioGuide {
   howItUnfolds: string;
   trajectories: TrajectoryPreview[];
   firstMoveTip: string;
+  worldviewPillars?: WorldviewPillars;
+  actHints?: string[];
   quickReplies?: QuickReplyChip[];
   defaultRoles?: DefaultRoleOption[];
 }
@@ -60,6 +68,17 @@ export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
       },
     ],
     firstMoveTip: '先找「周济川」套出毒量真相，或直接敲打抖个不停的「小桃」，一语就能撬动整座凤仪宫！',
+    worldviewPillars: {
+      setting: '中宫寿宴前夜，凤仪宫四门落锁。六人困在同一局生死棋里，三日之内必有人倒在御前。',
+      spark: '敬给萧令仪的碧螺春查出半钱鹤顶砂，端茶宫女小桃袖中滚落半枚碎耳坠，人人皆有嫌疑。',
+      stakes: '周济川攥着御药房誊录簿，苏连海候着往御前递话；真证物、假供词与帝心向背皆可做局。',
+    },
+    actHints: [
+      '先找周济川问清毒量真伪，或直接敲打慌神的小桃——谁先松口，谁背后的人就先露破绽。',
+      '试试拉沈昭华、萧令仪或林晚晴当面对质，把「碎耳坠」抛到桌面上看谁先变脸。',
+      '中盘风暴将起，盯紧御前大总管苏连海的站队——他递给皇帝的那句话能一锤定音。',
+      '终局前两幕决定生死：自证昭雪、借刀易主，还是拉宿敌共赴冷宫，果断亮出最后底牌。',
+    ],
     quickReplies: [
       {
         label: '试探口风',
@@ -136,6 +155,17 @@ export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
       },
     ],
     firstMoveTip: '先找狗仔「王克」探底价，或直接和前女友「林初夏」正面谈判——热搜每晚一幕都在涨价！',
+    worldviewPillars: {
+      setting: '凌晨热搜榜首瞬间爆紫，四千万粉顶流工作室警铃大作——距高奢全球官宣仅剩 48 小时。',
+      spark: '18 秒「深夜密会＋阴阳合同」匿名录音空降第一，真假未辩却已把金主与百万粉圈拖入火海。',
+      stakes: '林初夏握着未剪辑录屏，王克坐等加价放续集，陆明轩悬着解约函，大粉头周糖随时倒戈。',
+    },
+    actHints: [
+      '先找狗仔王克探明他手里还压着什么续集，再逼顾言把真实底线交干净，别替他蒙眼背锅。',
+      '切到「多人对质」把顾言、林初夏和陆明轩拉进同一间房，逼三方把真条件摊上台面。',
+      '热搜反扑期盯紧粉头周糖与金主陆明轩的耐心——强行捂嘴只会连环爆雷，关键拍板要果断止损。',
+      '最后两幕定输赢：趁终局前锁定体面致歉、反杀狗仔，或亲手撕开黑幕，看谁笑到热搜散场。',
+    ],
     quickReplies: [
       {
         label: '套真料',
@@ -212,6 +242,17 @@ export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
       },
     ],
     firstMoveTip: '先找「周瑜」或「诸葛亮」试探彼此底牌，再对「孙权」递出一句关键建言，撬动赤壁走向！',
+    worldviewPillars: {
+      setting: '建安十三年深秋，曹操挟荆州之威陈兵江北，柴桑战降未决，三日将定天下是否提前归曹。',
+      spark: '曹军劝降檄文送抵江东，元老张昭率士族力主请降，周瑜与诸葛亮各怀奇谋却彼此提防。',
+      stakes: '吴郡粮船迟疑未发、蒋干夜访反间、蔡中暗通北岸、黄盖苦肉待发——走漏一分风声满盘皆输。',
+    },
+    actHints: [
+      '先去江东驿馆或大寨找周瑜、诸葛亮探清底牌，顺手摸清鲁肃与张昭在孙权面前的分量。',
+      '盯紧过江说客蒋干与伪降细作蔡中——把周瑜与黄盖拉到一处碰头，谨防苦肉反间计泄密。',
+      '中盘吴郡粮船与孙刘互信齐亮红灯，主动约陆绩与士族当面议事，别让猜忌提前拆散联军。',
+      '决战临近，核实庞统连环计与江风军情，亲手点燃赤壁东风，或改写江东归属开启异史。',
+    ],
     quickReplies: [
       {
         label: '探听虚实',
@@ -288,6 +329,17 @@ export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
       },
     ],
     firstMoveTip: '先找「裴清晏」或「林素衣」摸清真粮库存，别轻易信醉月茶肆里半真半假的传言！',
+    worldviewPillars: {
+      setting: '贞观晚秋长安西市，百工云集、钱庄密布。三日粮荒风波，牵动京兆百万人家烟火。',
+      spark: '南门驿卒陈快马传出“漕运受阻”风声，豪商沈万贯连夜扫货抬价，西市米价半日翻倍。',
+      stakes: '常平仓虎符在裴清晏掌中，孙仓曹藏着陈米密账，林素衣硬扛挤兑，铁匠赵大锤随时带人围市。',
+    },
+    actHints: [
+      '先找驿卒陈快马或青禾东家林素衣核对真水文与真库存，别被醉月茶肆柳三寸的段子带偏。',
+      '追查孙仓曹的常平仓密账，或拉裴清晏、沈万贯与御史狄铁面当面对质，戳破囤粮高杠杆虚火。',
+      '中盘百工坊恐慌飙升，决定开仓平粜还是铁腕限价——一纸死令逼闭米铺只会引爆黑市民变。',
+      '终局前联手西域商队阿史那·铁勒与御史合围奸商，砸穿囤米盘，重塑长安西市公信力。',
+    ],
     quickReplies: [
       {
         label: '打听底牌',
@@ -364,6 +416,17 @@ export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
       },
     ],
     firstMoveTip: '先找「苏婉」探听真名单下落，或直接和「陆燃」交底，决定这 36 小时的胜负手！',
+    worldviewPillars: {
+      setting: '估值百亿的 AI 独角兽距期权行权只剩最后 36 小时，整座星云大厦在诡异沉默中暗流沸腾。',
+      spark: '茶水间公用打印机惊现半页“30% 组织瘦身名单”，高管避而不谈，内网与脉脉瞬间炸锅。',
+      stakes: '陆燃握着生产机房最高密钥，苏婉锁着真名单，陈野号召停工，猎头顾明轩与记者江晚照蹲守大堂。',
+    },
+    actHints: [
+      '先找 HRBP 苏婉摸清真名单下落，再去研发工位稳住陆燃与 CTO 林深，别让流言提前引爆停工。',
+      '把沈致远、陆燃和苏婉拉到一起多人摊牌，逼高管把补偿方案与行权底线明明白白摆上桌。',
+      '中盘猎头顾明轩与记者江晚照开始收网——透明协商软着陆，还是留证掀桌，关键时刻切忌犹豫。',
+      '行权窗口临近，守住许默的机房安全线与研发人心，亲手拍板体面新契约或全网热搜爆雷。',
+    ],
     quickReplies: [
       {
         label: '套话摸底',
@@ -440,6 +503,17 @@ export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
       },
     ],
     firstMoveTip: '先找「白芷」稳住伤员与民心，或直接找「秦寒山」摊牌 C 区钥匙去向！',
+    worldviewPillars: {
+      setting: '零下 60℃ 极夜风暴封锁地表 72 小时，地下穹顶供氧跌破 68%，距破冰车队抵达还有三天。',
+      spark: '维修工撞破议会私藏的 C 区秘密粮库，受冻挨饿的底层矿工瞬间炸锅，信任防线全面撕裂。',
+      stakes: '秦寒山紧锁秘库防风暴延期，雷震握着反应堆热源，白芷死守病房供氧，黑市阿九趁乱抬价。',
+    },
+    actHints: [
+      '先找总工陈工或医师白芷摸清供氧与滤芯家底，再去议会大厅逼问总督秦寒山为何隐瞒秘库。',
+      '把秦寒山、雷震与白芷拉上同一张谈判桌——让矿工亲眼看见真实账本，才能按住强冲 C 区的怒火。',
+      '中盘严寒叠加布道者莫沉的恐慌传言，借广播员夏岚公开实情，盯防黑市阿九倒卖氧气滤芯。',
+      '极夜最后关头，协调斥候陆远行与工团保住反应堆热源，带全舱熬到破冰车队信号接通。',
+    ],
     quickReplies: [
       {
         label: '探听内情',
@@ -516,6 +590,17 @@ export const SCENARIO_GUIDES: Record<string, ScenarioGuide> = {
       },
     ],
     firstMoveTip: '先找「林知微」核对录音破绽，或直接敲打流量播客「阿K」看谁先露马脚！',
+    worldviewPillars: {
+      setting: '海湾小镇距全民公投仅剩 48 小时：卖掉百年老渔港换 AI 超算财政，还是死守三代人的海？',
+      spark: '一段模糊“财团排污录音”与“工会偷税帖”同时刷屏广场，真假未辩，邻里已撕成水火两派。',
+      stakes: '镇长温明哲急需救命财政，海伯誓死护港，维克多手握撤资权，调查记者林知微硬刚播客阿K。',
+    },
+    actHints: [
+      '先去灯塔咖啡馆或报社找林知微、苏博士核对录音破绽，分清哪条猛料是资本或播客剪辑出来的。',
+      '拉海伯、温明哲与财团副总裁维克多三方当面对质，把零排承诺与渔港分红白纸黑字拍在桌上。',
+      '中盘播客阿K借剪辑谣言把听证会搅成骂战，果断公开核查实证，阻止流量把全镇彻底撕裂。',
+      '公投落槌前稳住小镇秩序与摇摆选民，促成渔港共管双赢，或直面资本撤离后的现实考验。',
+    ],
     quickReplies: [
       {
         label: '追问真相',
@@ -597,6 +682,21 @@ export function getScenarioGuide(scenarioId: string, worldTitle: string, premise
       },
     ],
     firstMoveTip: '先找任意角色聊一句，或直接按下方「推进第 1 幕」看变故如何发生！',
+    worldviewPillars: {
+      setting: `你亲手锻造的原创舞台《${worldTitle}》已亮灯，多方势力正带着各自算盘进场落座。`,
+      spark: premise
+        ? premise.length > 56
+          ? `${premise.slice(0, 55)}…`
+          : premise
+        : `第一道裂痕已在《${worldTitle}》中悄然炸开，表面平静撑不过今晚。`,
+      stakes: '每人心里都藏着未说出口的私心与软肋——拉拢盟友、撕开谎言，局势就会朝你的方向倾倒。',
+    },
+    actHints: [
+      '先点选 1–2 位关键角色私聊套话，摸清谁在隐瞒真相、谁能被你拉入同一阵营。',
+      '切到「多人对质」把互相猜忌的对手拉进同一间房，看现场化学反应如何瞬间炸开。',
+      '遇上关键危机抉择或搜到铁证时果断亮牌——你的每一次拍板都会滚出后续连锁变故。',
+      '终局将近，按住失控指标或顺势推向你最想看的震撼结局，完结后还能一键复盘与分叉对照。',
+    ],
     quickReplies: [
       {
         label: '试探口风',

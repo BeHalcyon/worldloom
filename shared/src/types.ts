@@ -556,11 +556,37 @@ export interface TurnBeatChange {
   tone: 'drama' | 'crisis' | 'twist' | 'positive';
 }
 
+export interface GroupDialogueReaction {
+  npcId: string;
+  npcName: string;
+  npcRole: string;
+  speech: string;
+  innerThought?: string;
+  moodShiftNote?: string;
+  attitudeDelta?: number;
+}
+
+export interface GroupDialogueEntry {
+  id: string;
+  tick: number;
+  clockLabel: string;
+  senderName: string;
+  targetNpcIds: string[];
+  targetNpcNames: string[];
+  playerText: string;
+  reactions: GroupDialogueReaction[];
+  clashSummary?: string;
+  engineUsed: string;
+  fallbackReason?: string;
+  latencyMs?: number;
+}
+
 export interface TurnBeat {
   tick: number;
   clockLabel: string;
   actTitle: string;
   headline: string;
+  bridgeFromPrevAct?: string;
   changes: TurnBeatChange[];
   vitalDeltas: {
     order: number;
@@ -674,6 +700,8 @@ export interface WorldState {
   turnBeats?: TurnBeat[];
   playerPersona?: PlayerPersona | null;
   playableRoles?: PlayableRoleOption[];
+  groupDialogues?: GroupDialogueEntry[];
+  narrativeFlags?: string[];
 }
 
 // ---- V2 Gameplay Loop: Dilemmas, Missions, Clues, Confrontations & Endings -
@@ -728,6 +756,7 @@ export interface DilemmaChoice {
     };
     grantClue?: Omit<ClueItem, 'discoveredAtTick' | 'usedInConfrontation'>;
     credibilityDelta?: number;
+    narrativeFlags?: string[];
     outcomeHeadline: string;
     outcomeNarrative: string;
   };

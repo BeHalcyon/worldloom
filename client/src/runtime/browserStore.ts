@@ -30,11 +30,23 @@ function getStorage(): Storage | null {
 }
 
 function buildSummary(world: WorldState, updatedAt: string): SavedWorldSummary {
+  const soloChats = (world.npcs || []).reduce(
+    (sum, n) => sum + (n.playerConversationHistory?.length || 0),
+    0
+  );
+  const groupChats = world.groupDialogues?.length || 0;
   return {
     worldId: world.worldId,
     scenarioId: world.scenarioId,
     title: world.title,
+    scenarioTitle: world.title,
     tick: world.environment.tick,
+    maxTicks: world.environment.maxTicks,
+    status: world.status,
+    roleName: world.playerPersona?.roleName || world.player?.name,
+    endingTitle: world.ending?.ending?.title,
+    endingRank: world.ending?.ending?.rank,
+    chatCount: soloChats + groupChats,
     branchCount: world.branches.length,
     headline: world.environment.headline,
     updatedAt,
@@ -156,6 +168,29 @@ export class WorldStore implements PublicInterface<ServerWorldStore> {
 
     const mem = this.memoryFallback.get(worldId);
     return mem ? structuredClone(mem.world) : null;
+  }
+
+  public deleteWorld(worldId: string): boolean {
+    let existed = this.memoryFallback.delete(worldId);
+    const storage = getStorage();
+    if (storage) {
+      const key = this.getWorldKey(worldId);
+      try {
+        if (storage.getItem(key) !== null) {
+          existed = true;
+        }
+        storage.removeItem(key);
+        const existingIndex = this.readIndex(storage);
+        const filtered = existingIndex.filter((item) => item.worldId !== worldId);
+        if (filtered.length !== existingIndex.length) {
+          existed = true;
+          this.writeIndex(storage, filtered);
+        }
+      } catch {
+        // Ignore storage error
+      }
+    }
+    return existed;
   }
 
   public listWorlds(): SavedWorldSummary[] {

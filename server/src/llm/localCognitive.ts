@@ -383,57 +383,138 @@ function pickPrimaryRivalName(
   return undefined;
 }
 
-function getTimeFlavor(hourOfDay: number, theme: ThemeStyle, idx: number, scenarioId?: string): string {
-  const bucket = hourOfDay < 11 ? 0 : hourOfDay < 16 ? 1 : hourOfDay < 20 ? 2 : 3;
+export function getTimeFlavor(hourOfDay: number, theme: ThemeStyle, idx: number, scenarioId?: string): string {
+  const normalizedHour = Number.isFinite(hourOfDay) ? ((Math.floor(hourOfDay) % 24) + 24) % 24 : 12;
+  // Strictly partitioned 7 time-of-day buckets:
+  // 0: 0..4 (深夜/凌晨) | 1: 5..7 (黎明/天将亮) | 2: 8..10 (上午/早高峰)
+  // 3: 11..13 (午间) | 4: 14..17 (午后) | 5: 18..20 (傍晚/黄金档) | 6: 21..23 (深夜)
+  const bucket =
+    normalizedHour <= 4
+      ? 0
+      : normalizedHour <= 7
+        ? 1
+        : normalizedHour <= 10
+          ? 2
+          : normalizedHour <= 13
+            ? 3
+            : normalizedHour <= 17
+              ? 4
+              : normalizedHour <= 20
+                ? 5
+                : 6;
+
   const scenarioBanks: Record<string, string[][]> = {
     palace_tea: [
-      ['宫门初启', '晨露未散', '请安时辰刚过'],
-      ['午后日影斜照', '殿前熏香渐淡', '宫廊正静'],
-      ['宫灯初上', '暮色压过琉璃瓦', '寿宴将近'],
-      ['更漏渐深', '深宫烛影摇曳', '夜色锁紧凤仪宫'],
+      ['子夜更漏渐深', '凌晨宫廊静得渗人', '深夜凤仪宫烛影摇曳'],
+      ['天将破晓晨雾未散', '黎明宫门初启', '五更梆子刚落'],
+      ['上午请安时辰刚过', '辰时日影渐升', '白日宫廊人来人往'],
+      ['午时日影正当头', '午间殿前熏香渐淡', '晌午宫苑沉闷异常'],
+      ['午后日影斜照', '下午宫廊正静', '未时风声悄然四起'],
+      ['傍晚宫灯初上', '暮色压过琉璃瓦', '黄昏寿宴鼓乐将催'],
+      ['深夜烛影摇曳', '入夜凤仪宫门紧锁', '更深霜露压檐'],
     ],
     celebrity_scandal: [
-      ['早高峰舆情刚炸锅', '清晨热搜榜又翻一轮', '大清早广场沸腾'],
-      ['午后公关博弈正酣', '热搜词条又换风向', '下午舆情紧绷'],
-      ['黄金档吃瓜高峰将至', '官宣倒计时逼近', '傍晚评论区暴涨'],
-      ['凌晨热搜刷屏不止', '深夜反转将至', '夜半吃瓜人未眠'],
+      ['凌晨热搜刷屏不止', '深夜公关室灯火未熄', '半夜评论区还在疯涨'],
+      ['天将亮时风向突变', '黎明前热搜榜暗流涌动', '破晓前夕公关神经紧绷'],
+      ['早高峰舆情刚炸锅', '上午热搜榜又翻一轮', '上午全网广场沸腾'],
+      ['午间热搜词条再翻', '中午吃瓜热度蹿升', '午间各方通稿密集交锋'],
+      ['午后公关博弈正酣', '下午热搜风向又拐', '午后舆情紧绷到顶点'],
+      ['傍晚黄金档吃瓜高峰将至', '晚间官宣倒计时逼近', '傍晚评论区火力暴涨'],
+      ['深夜反转风声渐起', '夜半热搜广场仍未降温', '入夜吃瓜人依旧未眠'],
     ],
     chibi_eve: [
-      ['晨雾漫江', '军营卯时点卯', '江风初起'],
-      ['午后江面肃杀', '水寨旌旗猎猎', '晌午战鼓微鸣'],
-      ['江暮火光连岸', '残阳映红大江', '黄昏风势将变'],
-      ['夜江雾锁水寨', '更深烽火明灭', '入夜江东暗涌'],
+      ['深夜江雾锁水寨', '凌晨烽火明灭不定', '三更江面暗流汹涌'],
+      ['黎明晨雾漫江', '天将亮时水寨点卯', '破晓江风初起'],
+      ['上午江面肃杀', '辰时战船列阵', '上午水寨军令频传'],
+      ['午间江雾散尽', '晌午战鼓微鸣', '日中旌旗猎猎'],
+      ['午后江风渐紧', '下午水寨哨探往来', '未时北岸烟尘隐现'],
+      ['傍晚火光连岸', '残阳映红大江', '黄昏风势隐隐欲转'],
+      ['入夜江东暗涌', '深夜水寨灯火通明', '更深江风刺骨'],
     ],
   };
+
   const banks: Record<ThemeStyle, string[][]> = {
     corporate: [
-      ['早间刚落座', '晨会未散', '一早刷完消息'],
-      ['午后工位躁动', '咖啡凉了半杯', '临近下午节点'],
-      ['傍晚压城时', '灯火陆续亮起', '临近下班关口'],
-      ['深夜楼宇静寂', '加班灯光刺眼', '夜深风更紧'],
+      ['凌晨大楼寂静无声', '深夜加班灯依然刺眼', '半夜内网消息刷不停'],
+      ['天刚泛白早班未至', '黎明前大厦冷清寂静', '天将亮时风声已变'],
+      ['早高峰工位刚落座', '上午晨会刚散', '上午刚刷完内部消息'],
+      ['午间工位低声议论', '中午咖啡凉了半杯', '午休时间小群炸了锅'],
+      ['午后工位躁动不安', '下午临近汇报节点', '午后气氛越绷越紧'],
+      ['傍晚灯火陆续亮起', '临近下班关口', '傍晚压城风声更紧'],
+      ['深夜楼宇灯火零星', '入夜加班区气压极低', '夜深风更紧'],
     ],
     frostpunk: [
-      ['晨霜最重时', '早班刚换岗', '寒雾压顶之际'],
-      ['中班供热吃紧', '管廊结冰加重', '配给刚过半晌'],
-      ['极夜寒潮再起', '炉火明暗不定', '晚班警报将响'],
-      ['深宵冷气透骨', '静夜风雪砸壁', '子夜冰层作响'],
+      ['子夜寒风砸壁', '凌晨深宵冷气透骨', '深夜冰层发出闷响'],
+      ['黎明前寒雾最重', '天将微亮早班换岗', '破晓极夜寒潮未退'],
+      ['上午管廊霜气逼人', '早班巡检刚过', '上午配给队列排起长龙'],
+      ['午间供热骤然吃紧', '晌午热汤刚分完', '午间管路压力微晃'],
+      ['午后结冰加重', '下午中班神经紧绷', '午后舱内争执渐起'],
+      ['傍晚极夜寒潮再起', '晚班炉火明暗不定', '黄昏警报随时将响'],
+      ['深夜寒流呼啸', '入夜穹顶铁壳作响', '夜半巡逻灯影摇晃'],
     ],
     coastal: [
-      ['晨雾漫过码头', '早潮刚退', '海风微凉之际'],
-      ['午间广场人声稠', '日头偏高时', '正午风向又变'],
-      ['夕照落满港湾', '晚潮拍岸时', '暮色染红钟楼'],
-      ['夜风掠过海湾', '灯塔光束扫过', '入夜风波未歇'],
+      ['深夜海风拍打防波堤', '凌晨灯塔光束孤单扫过', '半夜小镇暗流未歇'],
+      ['黎明海雾漫过码头', '天将亮时早潮退去', '破晓渔船灯火微明'],
+      ['上午码头人声渐起', '早间广场议论纷飞', '上午海风吹散薄雾'],
+      ['午间广场人声稠密', '正午日头偏高', '午间公投风向又变'],
+      ['午后钟楼下越聚越多人', '下午海湾波涛渐急', '午后听证前夕气氛绷紧'],
+      ['傍晚夕照落满港湾', '晚潮拍岸暮色渐浓', '傍晚钟楼染上暗红'],
+      ['深夜海湾风声鹤唳', '入夜灯塔下暗影重重', '夜深公投前夜难眠'],
     ],
     changan: [
-      ['早市甫开', '晨钟余音尚在', '清早坊门初启'],
-      ['午时日影西斜', '市井正喧哗', '晌午米牌再翻'],
-      ['暮鼓将鸣', '秋雨淅沥渐密', '黄昏灯笼初上'],
-      ['夜市灯火通明', '更深霜露重', '入夜长安暗涌'],
+      ['子夜坊门紧闭', '凌晨更鼓余音消散', '深夜长安暗潮涌动'],
+      ['黎明晨雾漫坊', '天将破晓晓鼓将鸣', '五更城门初启'],
+      ['早市甫开人声鼎沸', '上午坊间议论四起', '辰时米铺刚卸门板'],
+      ['午时日影正当空', '午间西市正喧哗', '晌午米牌再次翻价'],
+      ['午后日影西斜', '下午茶肆座无虚席', '未时秋雨淅沥渐密'],
+      ['傍晚暮鼓将鸣', '黄昏灯笼初上', '傍晚街坊焦虑渐浓'],
+      ['深夜灯火渐暗', '入夜霜露更重', '更深长安暗流涌动'],
     ],
   };
+
   const chosenBank = (scenarioId && scenarioBanks[scenarioId]) || banks[theme] || banks.corporate;
-  const choices = chosenBank[bucket];
+  const choices = chosenBank[bucket] || chosenBank[0];
   return choices[Math.abs(idx) % choices.length];
+}
+
+/**
+ * Picks a voice speechOpener that does NOT address a different NPC by name/title
+ * so direct player chats NEVER produce broken double-addressee lines like "程姐，林小姐你光要...".
+ */
+function pickDialogueSafeOpener(
+  voice: VoiceFingerprint,
+  seed: number,
+  playerAddressal: string | undefined,
+  allNpcs: NpcAgent[],
+  selfNpcId: string
+): string {
+  const otherTitles = [
+    '程姐', '程总', '程大经纪人', '林小姐', '陆总', '顾言', '王克', '老K', '糖糖', '初夏',
+    '皇后娘娘', '皇后姐姐', '贵妃娘娘', '妹妹', '周太医', '苏公公', '林采女', '林小主',
+    '公瑾', '子翼', '张长史', '孔明', '陆公子', '蒋先生', '甘将军', '蔡兄',
+    '老雷', '雷哥', '沈掌柜', '林东家', '唐总', '江主笔', '温镇长', '海伯', '林记者',
+  ];
+  const otherNames = allNpcs
+    .filter((n) => n.id !== selfNpcId)
+    .map((n) => (n.name.includes('·') ? n.name.split('·').pop()! : n.name))
+    .filter((nm) => nm.length >= 2);
+  const blockedTargets = new Set([...otherTitles, ...otherNames]);
+  if (playerAddressal) {
+    blockedTargets.delete(playerAddressal);
+  }
+
+  const safeOpeners = voice.speechOpeners.filter((cand) => {
+    const head = cand.slice(0, 14);
+    for (const target of blockedTargets) {
+      if (head.includes(target) && (!playerAddressal || !playerAddressal.includes(target))) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  if (safeOpeners.length === 0) return '';
+  return safeOpeners[Math.abs(seed) % safeOpeners.length];
 }
 
 /**
@@ -1377,7 +1458,7 @@ const CHARACTER_VOICES: Record<string, VoiceFingerprint> = {
   },
   npc_paparazzi: {
     lexicon: ['下集高清大料', '八位数买断价', '凌晨爆词条', '全网直播预告', '加密硬盘'],
-    speechOpeners: ['哈哈，热搜第一挂得稳稳的，程大经纪人今晚还睡得着觉吗？', '家人们别急着散场啊，18 秒录音不过是开胃小菜，下集高清原片才叫劲爆！', '干狗仔十年我就认一条规矩：高奢官宣前 48 小时，这料值多少钱心里有数吧？', '发律师函吓唬谁呢？内娱发完律师函第二天进局子的顶流我可拍过不少！', '林小姐你光要一句道歉多亏啊，不如配合老哥明晚八点全网连麦！', '要么工作室拿诚意价码来茶室聊，要么咱们热搜广场不见不散！'],
+    speechOpeners: ['哈哈，热搜第一挂得稳稳的，今夜注定没人睡得着觉，', '18 秒录音不过是开胃小菜，下集高清原片才叫劲爆！', '干狗仔十年我就认一条规矩：高奢官宣前 48 小时，这料值多少钱心里有数吧？', '发律师函吓唬谁呢？内娱发完律师函第二天进局子的顶流我可拍过不少！', '想要一句轻飘飘的道歉可打发不了这波热度，', '要么拿诚意价码来茶室聊，要么咱们热搜广场不见不散！'],
     monologueOpeners: ['晃着存有备用视频的加密U盘咧嘴一笑，盘算程岚最多能掏出多少公关买断费，', '心底微微虚着那段硬拼进去的“阴阳合同”剪辑痕，盘算千万别真被工作室告赢诽谤，', '琢磨怎么从林初夏嘴里再套出那段吐糟粉丝的原录屏，好把流量炒破十亿阅读，', '盯着后台暴涨的直播预约数暗喜，无论买断还是开播这波都赚得盆满钵满，'],
     deceptiveMasks: [
       '哎哟我就是个帮吃瓜群众核实真相的娱乐记者，哪敢敲诈大明星呀！',
@@ -1715,7 +1796,7 @@ export class LocalCognitiveEngine {
       `${voice.monologueOpeners[seed % voice.monologueOpeners.length]}在${zone.name}${concreteStimulus}。心里始终放不下${agendaShort}，只能${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
       `${timeCue}，${zone.name}里${concreteStimulus}。${softSpotShort ? `${softSpotShort}——` : ''}越想越觉得${beliefText}，眼下只能${actionStrategyDesc[chosenAction]}，对外${utteranceIntent}。`,
       `暗自掂量着${lexA}和${lexB}：刚才在${zone.name}${concreteStimulus}，一想到${agendaShort}，与其干等着被人拿捏，不如${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
-      `${timeCue}在这${zone.name}转了一圈，${concreteStimulus}。${beliefText}这道理错不了，何况还压着${agendaShort}，不如${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
+      `${timeCue}，在这${zone.name}转了一圈，${concreteStimulus}。${beliefText}这道理错不了，何况还压着${agendaShort}，不如${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
     ];
 
     const innerMonologue = AntiRepetitionGuard.selectUnique(
@@ -1727,11 +1808,11 @@ export class LocalCognitiveEngine {
         const lPick = voice.lexicon[(seed + attempt) % voice.lexicon.length];
         const tPick = getTimeFlavor(environment.hourOfDay, theme, seed + attempt + 3, ctx.scenarioId);
         const patterns = [
-          `${piv}${tPick}在${zone.name}${concreteStimulus}，思及${lPick}与${agendaShort}，决定${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
+          `${piv}${tPick}，在${zone.name}${concreteStimulus}，思及${lPick}与${agendaShort}，决定${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
           `${tPick}，${zone.name}这边${concreteStimulus}。${lPick}这口子绝不能松，唯有先${actionStrategyDesc[chosenAction]}，对外${utteranceIntent}。`,
           `把${lPick}和${zone.name}里听见的风声合在一处看：${concreteStimulus}，再不${actionStrategyDesc[chosenAction]}就晚了，嘴上则${utteranceIntent}。`,
           `越琢磨越不对味——${zone.name}里${concreteStimulus}，偏偏牵扯到${lPick}，此刻只能先${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
-          `${tPick}的风向变得真快，${zone.name}${concreteStimulus}，关乎${agendaShort}不敢大意，先${actionStrategyDesc[chosenAction]}再说。`,
+          `${tPick}，风向变得真快，${zone.name}${concreteStimulus}，关乎${agendaShort}不敢大意，先${actionStrategyDesc[chosenAction]}再说。`,
           `绕不开${lPick}这道坎——刚才在${zone.name}${concreteStimulus}，横竖得先${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
         ];
         return patterns[(seed + attempt) % patterns.length];
@@ -1880,10 +1961,10 @@ export class LocalCognitiveEngine {
       const m2 = voice.deceptiveMasks[(seed + 2) % voice.deceptiveMasks.length];
       return [
         `${op(0)}${peerCall}${m0}`,
-        `${peerName ? `跟${peerName}交个心底：` : `${timeCue}劝各位一句：`}${m1}`,
+        `${peerName ? `跟${peerName}交个心底：` : `${timeCue}，劝各位一句：`}${m1}`,
         `${op(2)}把${rumorHook}放大成定局太草率了——${m2}`,
         `围绕${lex(0)}咱们的根子其实拧在一处：${m0}`,
-        `${timeCue}在${zoneName}听了一圈，其实没传得那么悬，${m1}`,
+        `${timeCue}，刚在${zoneName}听了一圈风声，围绕${lex(0)}大局远未失控——${m1}`,
       ];
     }
 
@@ -1891,62 +1972,62 @@ export class LocalCognitiveEngine {
       hoard: [
         `${op(0)}${eventHook}一出，谁还不先替自己护住${lex(0)}？指望空口承诺可过不了关。`,
         `${peerCall}别等${zoneName}断了退路才拍大腿——我先把关乎${lex(1)}的关键筹码攥稳再说！`,
-        `${timeCue}资源已经绷得这么紧，${op(1)}我得趁早给${lex(0)}留出安全垫。`,
+        `${timeCue}，资源已经绷得这么紧，${op(1)}我得趁早给${lex(0)}留出安全垫。`,
         `谁爱赌明天风平浪静谁去赌，在${zoneName}我先把${lex(2)}和家底收拢妥当！`,
       ],
       rally: [
         `${op(0)}${peerCall}${eventHook}已经砸在${zoneName}眼前，还指望咽气换体面？${beliefHook}！`,
         `别各自躲在角落叹气了！围绕${lex(0)}和${rumorHook}，今天必须逼对面拿出明账！`,
-        `${timeCue}了，${op(2)}我把话撂这儿：${beliefHook}，肯并肩讨个公道的现在就站出来！`,
+        `${timeCue}，${op(2)}我把话撂这儿：${beliefHook}，肯并肩讨个公道的现在就站出来！`,
         `${peerCall}咱们退一步对面就进两步！趁${zoneName}人心齐着，直接把${lex(1)}诉求拍上桌！`,
       ],
       spread_rumor: [
         `${peerCall}${op(0)}关于${rumorHook}千万别掉以轻心——刚刚牵出${lex(0)}的新裂口，比传得还狠！`,
-        `${timeCue}在${zoneName}压低声提个醒：${rumorHook}绝非空穴来风，${lex(1)}那边已有先手动作！`,
+        `${timeCue}，在${zoneName}压低声提个醒：${rumorHook}绝非空穴来风，${lex(1)}那边已有先手动作！`,
         `刚核对到${rumorHook}的延伸细节——牵扯到${lex(0)}和${lex(2)}，晚一步反应怕要吃闷亏！`,
         `${op(3)}你要真以为${rumorHook}只是风言风语，不妨去看看${lex(1)}那边的异常动静！`,
       ],
       mediate: [
         `${op(0)}${peerCall}此刻在${zoneName}把火拱到头顶只会玉石俱焚，先把${rumorHook}拆开核对清楚！`,
         `${peerCall}不管立场差多远，${lex(1)}不能先塌。各退半步，把能兑现的底线摆上桌！`,
-        `${timeCue}大伙儿心里已经够慌了，再互相扣帽子正中搅局者下怀——先让${zoneName}喘口气！`,
+        `${timeCue}，大伙儿心里已经够慌了，再互相扣帽子正中搅局者下怀——先让${zoneName}喘口气！`,
         `吵翻了天谁来收拾${lex(0)}的烂摊子？听我劝一句，先把火气摁住再逐条谈！`,
       ],
       investigate: [
         `${op(0)}关于${rumorHook}前后口径对不上号，我得顺着${lex(0)}的底细亲自深挖。`,
         `${peerCall}方才在${zoneName}你留意到不对劲没？${eventHook}背后多半还藏着${lex(1)}的猫腻。`,
-        `${timeCue}越乱越要抓实据——没把${lex(0)}的来龙去脉查清之前，我绝不胡乱站队。`,
+        `${timeCue}，越乱越要抓实据——没把${lex(0)}的来龙去脉查清之前，我绝不胡乱站队。`,
         `光听转述容易被人牵着走，我得把${rumorHook}和${lex(2)}的痕迹逐一核实清楚。`,
       ],
       sabotage: [
         `${op(0)}既然规矩早已偏心，那就别怪${lex(0)}在节骨眼上掉链子。`,
         `${peerCall}算盘打得太精反易翻车——等着瞧${eventHook}之后${lex(1)}还能体面撑多久。`,
-        `${timeCue}还想高枕无忧？既然对面在${lex(0)}上寸步不让，这出戏就别想顺顺当当唱完！`,
+        `${timeCue}，还想高枕无忧？既然对面在${lex(0)}上寸步不让，这出戏就别想顺顺当当唱完！`,
       ],
       converse: [
         `${peerCall}${op(0)}${eventHook}闹到这步田地，你在${zoneName}是怎么看${lex(0)}的？我是认准${beliefHook}。`,
-        `${timeCue}在${zoneName}看了一圈，${peerCall}你察觉没？围绕${rumorHook}，大家看${lex(1)}的眼神全变了。`,
+        `${timeCue}，在${zoneName}看了一圈，${peerCall}你察觉没？围绕${rumorHook}，大家看${lex(1)}的眼神全变了。`,
         `${peerCall}咱俩说句私房话——如今人人互相提防，${lex(0)}这道坎你打算怎么过？`,
         `刚在${zoneName}听见几句耐人寻味的议论，${peerCall}关于${lex(2)}你心里真有底吗？`,
       ],
       broadcast_post: [
-        `${op(0)}${timeCue}在${zoneName}亲见${eventHook}，我把态度亮明：${beliefHook}！`,
+        `${op(0)}${timeCue}，在${zoneName}亲见${eventHook}，我把态度亮明：${beliefHook}！`,
         `${op(1)}谈到${rumorHook}与${lex(0)}，越是捂着盖着，人心散得越快！`,
-        `${timeCue}盯着${zoneName}里${lex(1)}的每一点起伏，接下来这几刻就是分水岭——${beliefHook}。`,
+        `${timeCue}，盯着${zoneName}里${lex(1)}的每一点起伏，接下来这几刻就是分水岭——${beliefHook}。`,
         `不用再猜我的立场了：围绕${lex(0)}，${beliefHook}，谁想蒙混过关我都奉陪到底！`,
       ],
       move: [
         `${op(0)}光待在${zoneName}看不全棋盘，我挪步去${targetZoneName}亲眼盯盯${lex(0)}那边起了什么风！`,
         `${peerCall}${zoneName}消息太闷，我得赶去${targetZoneName}核实关于${lex(1)}的新动静。`,
-        `${timeCue}听说${targetZoneName}那头剑拔弩张，我亲自走一趟比在这儿闷猜强。`,
+        `${timeCue}，听说${targetZoneName}那头剑拔弩张，我亲自走一趟比在这儿闷猜强。`,
       ],
       reflect: [
         `${op(0)}容我静一息——把${zoneName}听来的${lex(0)}碎片拼在一块，轮廓其实已经清了。`,
-        `${timeCue}噪音越响越要沉住气，对照${beliefHook}，下一步落在${lex(1)}上才最稳。`,
+        `${timeCue}，噪音越响越要沉住气，对照${beliefHook}，下一步落在${lex(1)}上才最稳。`,
       ],
       work: [
         `${op(0)}外头风声再急，手头关乎${lex(0)}的要紧环节绝不能先断链。`,
-        `${timeCue}吵架顶不了事，先把${zoneName}里${lex(1)}这根大梁扛稳再论其他。`,
+        `${timeCue}，吵架顶不了事，先把${zoneName}里${lex(1)}这根大梁扛稳再论其他。`,
       ],
     };
 
@@ -2005,32 +2086,55 @@ export class LocalCognitiveEngine {
     const mask = voice.deceptiveMasks[k % voice.deceptiveMasks.length];
 
     if (isDeceptive) {
-      const deceptivePatterns = [
-        `${timeCue}在${zoneName}听见${anchor}，其实没必要草木皆兵——${mask}`,
-        `${peer ? `${peer}别听偏了，` : `诸位且慢下结论，`}${l1}这头的细账还在核平，${mask}`,
-        `扯上${l2}倒显得小题大做了，${timeCue}先把${zoneName}眼前这关平稳度过去吧。`,
-        `${mask}至于${anchor}，过两刻风声淡了大伙自然明白其中曲直。`,
+      const scenarioMaskPool: Record<string, string[]> = {
+        celebrity_scandal: [
+          `${timeCue}，这波${anchor}水分大得很，${mask}`,
+          `${peer ? `话摆在这儿，${peer}——` : `在${zoneName}说句实在话，`}别顺着营销号的节奏往坑里跳，${mask}`,
+          `眼下热搜一小时换三拨人，${timeCue}，先把${l1}稳住再看谁笑到最后。`,
+          `${mask}至于${anchor}，等正式文件落地，自然看清谁在浑水摸鱼。`,
+          `${peer ? `劝${peer}一句，` : `在这${zoneName}提醒一声：`}此刻沉住气守住${l1}和${l3}，别白给对家送弹药。`,
+          `外头把${anchor}吹得天花乱坠，真落到${l1}的实锤上，远没到翻盘那步。`,
+          `${timeCue}，越乱越有人想趁火打劫，${l2}这边绝不会随随便便自乱阵脚。`,
+          `先把情绪收一收，围绕${l1}咱们走着瞧——${mask}`,
+        ],
+        palace_tea: [
+          `${timeCue}，深宫里风言风语最伤人，${anchor}尚无御前定论——${mask}`,
+          `${peer ? `${peer}且息怒，` : `诸位主子且慢动气，`}围绕${l1}须讲规矩与实证，${mask}`,
+          `寿宴在即，${timeCue}，切莫因几句闲话惊扰了${zoneName}体面。`,
+          `${mask}至于${anchor}，待太医院与御前核明，自会水落石出。`,
+          `${peer ? `私下劝${peer}一句：` : `在${zoneName}多嘴提醒一声：`}此刻守稳${l1}与${l3}方为上策，切忌先露破绽。`,
+          `谁把${anchor}传得这般骇人？照眼下${l1}的章程，远没到撕破脸那一步。`,
+          `${timeCue}，人心易浮，${l2}之事断不可听信一面之词。`,
+          `且容此事再缓缓，单凭${l1}的片面风声——${mask}`,
+        ],
+      };
+      const defaultDeceptivePatterns = [
+        `${timeCue}，在${zoneName}听见${anchor}，局势远没有外头传得那样不可收拾——${mask}`,
+        `${peer ? `${peer}先沉住气，` : `诸位且慢下结论，`}围绕${l1}我们很快会有正式交代，${mask}`,
+        `眼下风声太杂，${timeCue}，先把${zoneName}的${l2}稳住再论长短。`,
+        `${mask}至于${anchor}，过两刻真相明朗了，大伙自然看清曲直。`,
         `${peer ? `私下劝${peer}一句：` : `在${zoneName}提醒一声：`}眼下把${l1}和${l3}稳住比什么都强，别替外人抬轿。`,
-        `谁把${anchor}传得这么玄乎？照我手里${l1}的口径，局势远没到撕破脸那步。`,
-        `${timeCue}别让焦躁毁了${l2}，真要有什么变动，正式口径绝不会瞒着${zoneName}。`,
+        `谁把${anchor}传得这么玄乎？照我手里掌握的${l1}情况，远没到撕破脸那步。`,
+        `${timeCue}，别让焦躁毁了${l2}，真要有什么变动，正式口径绝不会瞒着${zoneName}。`,
         `都冷静听我拆解下${l1}——${mask}`,
       ];
+      const deceptivePatterns = (scenarioId && scenarioMaskPool[scenarioId]) || defaultDeceptivePatterns;
       return deceptivePatterns[attempt % deceptivePatterns.length];
     }
 
     const authenticPatterns = [
-      `${timeCue}走在${zoneName}里，越看${anchor}越觉得不对劲——${beliefShort}，这根弦谁也别松！`,
+      `${timeCue}，走在${zoneName}里，越看${anchor}越觉得不对劲——${beliefShort}，这根弦谁也别松！`,
       `${peer ? `${peer}，你实话讲：` : `大伙儿摸着良心算算：`}牵动${l1}和${l2}的${anchor}闹成这样，真能靠拖字诀蒙混过去？`,
       `听完${zoneName}刚传出的${anchor}，我更笃定“${beliefShort}”——${l1}这块底线一步不能退！`,
-      `${timeCue}大伙儿早就不信空话了，围绕${l1}再打太极只会把${zoneName}彻底搅乱！`,
+      `${timeCue}，大伙儿早就不信空话了，围绕${l1}再打太极只会把${zoneName}彻底搅乱！`,
       `旁人怎么圆场我不管，盯着${l2}看了这么久，${anchor}已经把底牌亮了一半！`,
       `${peer ? `刚和${peer}照面就觉着气氛发紧，` : `${zoneName}这会儿火药味快满出来了，`}事关${l1}与${l3}，拖得越久越难收场！`,
-      `谁还敢说${anchor}跟自己无关？${timeCue}把${l1}的账翻开，每个人都在同一条船上！`,
+      `谁还敢说${anchor}跟自己无关？${timeCue}，把${l1}的账翻开，每个人都在同一条船上！`,
       `别拿旧话术应付${zoneName}了——人心早就绷不住了，${beliefShort}才是眼下最要紧的！`,
-      `趁着${timeCue}还没彻底乱套，把${l2}和${anchor}摆上桌面核实，省得明早悔青肠子。`,
+      `${timeCue}，趁着局势还没彻底乱套，把${l2}和${anchor}摆上桌面核实，省得明早悔青肠子。`,
       `${peer ? `${peer}留步听句实在话：` : `凭我这么多年的眼力说一句：`}${l1}一旦失守，${zoneName}连回旋余地都不会剩！`,
       `从${l3}的细微异动就能瞧出来，${anchor}绝不是终点，真正的大考还在后头。`,
-      `${timeCue}里${zoneName}每个人都在暗自打鼓——要破${anchor}这团迷雾，还得靠${l1}见真章！`,
+      `${timeCue}，${zoneName}每个人都在暗自打鼓——要破${anchor}这团迷雾，还得靠${l1}见真章！`,
     ];
     return authenticPatterns[attempt % authenticPatterns.length];
   }
@@ -2183,7 +2287,7 @@ export class LocalCognitiveEngine {
     const { npc, zone, environment, allNpcs, theme } = ctx;
     const msg = playerMessage.text.trim();
     const seed = hashString(`${npc.id}:${msg}:${environment.tick}`);
-    const op = voice.speechOpeners[seed % voice.speechOpeners.length];
+    const op = pickDialogueSafeOpener(voice, seed, extras?.playerAddressal, allNpcs, npc.id);
     const mOp = voice.monologueOpeners[seed % voice.monologueOpeners.length];
     const lex = voice.lexicon[seed % voice.lexicon.length];
     const isAncient = theme === 'changan';
@@ -2230,7 +2334,8 @@ export class LocalCognitiveEngine {
       );
     const isProvoking =
       /内幕|骗|隐瞒|裁员名单|崩|完蛋|跑路|造反|罢工|危机|涨价|泄露|私藏|亏空|排污是真的|勾结|黑幕|贪/.test(msg);
-    const isQuestion = /\?|？|怎么看|真的吗|为什么|打算|怎么办|下一步|真相|怎么走|后手/.test(msg);
+    const isQuestion = /\?|？|怎么看|真的吗|为什么|打算|怎么办|下一步|真相|怎么走|后手|怎么样|进展|情况/.test(msg);
+    const isStatusCheckIn = /^(?:现在)?(?:怎么样了?|啥情况|什么情况|进展如何|进度怎么样|有动静吗|谈得怎么样)[？?！!。]*$/.test(msg);
 
     const trustPlayer =
       playerMessage.credibility + npc.traits.agreeableness * 24 - npc.traits.neuroticism * 14 - (contradiction ? 45 : 0);
@@ -2777,6 +2882,17 @@ export class LocalCognitiveEngine {
           `行，那我不绕弯子说句大白话：${topBeliefShort}。${rivalName ? `眼下最大的麻烦就是${rivalName}，你要帮得上忙就直说怎么配合！` : `你有什么真招直接亮出来，别互相猜哑谜了。`}`,
           `好好好，我不打官腔——眼下${zone.name}火烧眉毛，我只认一件事：${topBeliefShort}。剩下的废话省了，咱们直接谈下一步怎么走！`,
         ];
+      } else if (isStatusCheckIn) {
+        const moodNote =
+          npc.emotions.fear >= 65
+            ? `眼下风声紧得让人喘不过气`
+            : npc.emotions.anger >= 62
+              ? `大伙儿火气都已经顶到嗓子眼了`
+              : `台面上暂时压着，水底下暗流可没停过`;
+        speechCandidates = [
+          `${naturalRecall}${moodNote}——${knownRumorTitle ? `外头都在传「${knownRumorTitle}」，` : ''}${topBeliefShort}。${rivalName ? `我正盯紧${rivalName}那头的动静呢` : `你这边有什么新打算直接开口吧`}。`,
+          `${naturalRecall}刚在${zone.name}理完这边的头绪：${topBeliefShort}。${rivalName ? `眼下最悬的就是${rivalName}随时可能出招` : `这会儿正等着看下一步风向怎么拐`}，你手里有什么新筹码？`,
+        ];
       } else if (isDeceptive) {
         speechCandidates = [
           `${naturalRecall}${op}眼下${zone.name}风向一天三变，谁敢把话说死？反正照我看，${topBeliefShort}。`,
@@ -2816,7 +2932,7 @@ export class LocalCognitiveEngine {
         if (contradiction) {
           return `别在我眼前演戏了！你先前明明说过“${extractNaturalSnippet(contradiction.earlierClaimText, 18)}”，眼下又改口称“${extractNaturalSnippet(contradiction.laterClaimText, 18)}”，两面三刀休想蒙蔽${zone.name}！`;
         }
-        const altOp = voice.speechOpeners[(seed + attempt) % voice.speechOpeners.length];
+        const altOp = pickDialogueSafeOpener(voice, seed + attempt, extras?.playerAddressal, allNpcs, npc.id);
         const intentFallbacks: Record<typeof intentTag, string[]> = {
           contradiction: [
             `前后两张嘴，我可没工夫听你继续圆谎——今天在${zone.name}咱们把话说死，你的话我半个字都不会再信！`,
@@ -2937,37 +3053,37 @@ export class LocalCognitiveEngine {
         const replyFallbacks =
           peerTrust >= 18
             ? [
-                `${author.name}这番话点透了${lA}的要害，${tCue}总算有人敢在${zoneName}说真话！`,
+                `${author.name}这番话点透了${lA}的要害，${tCue}，总算有人敢在${zoneName}说真话！`,
                 `难得见人把${lB}看得这么清，${author.name}，这件事我跟定你了。`,
                 `说得在理！照${zoneName}眼前这态势，${author.name}提的${lA}确实一刻拖不得。`,
                 `${opAlt}${author.name}这回算是把${lB}摊到明面上了，我算你一份！`,
                 `在${zoneName}等了半天就等${author.name}这句实在话，${lA}绝不能再拖！`,
-                `${tCue}听${author.name}提起${lA}，我心里总算踏实半分，往后并肩盯着${lB}！`,
+                `${tCue}，听${author.name}提起${lA}，我心里总算踏实半分，往后并肩盯着${lB}！`,
                 `提到“${postSnip}”，${author.name}算说到我心坎里了，${lA}这步棋咱们步调一致。`,
                 `真要讲句公道话，${author.name}在${zoneName}护住${lB}这份担当，我认！`,
-                `${tCue}局势这么乱，全靠${author.name}把“${postSnip}”点明，接下来我替你搭把手。`,
+                `${tCue}，局势这么乱，全靠${author.name}把“${postSnip}”点明，接下来我替你搭把手。`,
                 `冲着${author.name}刚才那句“${postSnip}”，涉及${lA}的事我一定站在你这边。`,
               ]
             : peerTrust <= -18
               ? [
                   `${author.name}把话讲得冠冕堂皇，可${lA}的烂摊子谁来兜底？别糊弄${zoneName}的人！`,
-                  `少拿这套说辞唬人，${author.name}——${tCue}先把${lB}的实账晒出来再指手画脚！`,
+                  `少拿这套说辞唬人，${author.name}——${tCue}，先把${lB}的实账晒出来再指手画脚！`,
                   `听着真讽刺，${author.name}！你盯着${lA}打的算盘全${zoneName}谁看不出来？`,
                   `${opAlt}${author.name}话倒说得漂亮，可真碰上${lB}你肯退半步吗？`,
                   `在${zoneName}放空炮谁不会？${author.name}有本事先把${lA}和${lB}摊在桌面上！`,
-                  `${tCue}还在这儿拿${lA}带风向，${author.name}，大伙儿的眼睛可没瞎！`,
+                  `${tCue}，还在这儿拿${lA}带风向，${author.name}，大伙儿的眼睛可没瞎！`,
                   `刚听你扯什么“${postSnip}”我都想笑——${author.name}，${lB}里的猫腻你真当没人知情？`,
                   `休想拿“${postSnip}”把水搅浑，${author.name}！${zoneName}里这笔${lA}账可没这么好糊弄。`,
-                  `${tCue}偏偏蹦出来喊“${postSnip}”，${author.name}安的什么心，明眼人一眼便知！`,
+                  `${tCue}，偏偏蹦出来喊“${postSnip}”，${author.name}安的什么心，明眼人一眼便知！`,
                   `越听你提${lA}越觉得可笑，${author.name}——真要讲理，先解释清楚“${postSnip}”背后的私心！`,
                 ]
               : [
-                  `${author.name}提的${lA}值得留神，不过${tCue}风向未定，我再观望两刻。`,
+                  `${author.name}提的${lA}值得留神，不过${tCue}，风向未定，我再观望两刻。`,
                   `话不能只听一面，${author.name}——牵扯到${lB}，恐怕还有没翻开的底牌。`,
                   `${zoneName}里众说纷纭，${author.name}这番判断对不对，很快就会在${lA}上见分晓。`,
                   `记下${author.name}这句了；真要动到${lB}，到时候可没退路可走。`,
                   `关于“${postSnip}”我暂且保留三分疑虑，${author.name}，先看看${lA}接下来怎么变吧。`,
-                  `${tCue}听到${author.name}聊起“${postSnip}”，${lB}这潭水比咱们想的还要深。`,
+                  `${tCue}，听到${author.name}聊起“${postSnip}”，${lB}这潭水比咱们想的还要深。`,
                 ];
         return replyFallbacks[attempt % replyFallbacks.length];
       }
@@ -2990,10 +3106,12 @@ export class LocalCognitiveEngine {
     const op = voice.speechOpeners[seed % voice.speechOpeners.length];
     const lex = voice.lexicon[seed % voice.lexicon.length];
     const otherName = detection.otherNpcName || '同僚';
+    const toOtherText = (detection.otherClaimText || detection.earlierClaimText).slice(0, 22);
+    const toMeText = (detection.accuserClaimText || detection.laterClaimText).slice(0, 22);
 
     const candidates = [
-      `全员避雷！刚和${otherName}对完口径，${world.player.name}对${otherName}信誓旦旦称“${detection.earlierClaimText.slice(0, 20)}”，转脸却来跟我兜售“${detection.laterClaimText.slice(0, 20)}”——两面三刀挑拨${lex}！`,
-      `${op}真是好手段啊${world.player.name}！你给${otherName}灌的是“${detection.earlierClaimText.slice(0, 20)}”，塞给我的却是截然相反的“${detection.laterClaimText.slice(0, 20)}”！从此刻起谁再信你谁是傻子！`,
+      `全员避雷！刚和${otherName}对完口径，${world.player.name}对${otherName}信誓旦旦称“${toOtherText}”，转脸却来跟我兜售“${toMeText}”——两面三刀挑拨${lex}！`,
+      `${op}真是好手段啊${world.player.name}！你给${otherName}灌的是“${toOtherText}”，塞给我的却是截然相反的“${toMeText}”！从此刻起谁再信你谁是傻子！`,
     ];
 
     return AntiRepetitionGuard.selectUnique(
@@ -3031,10 +3149,10 @@ export class LocalCognitiveEngine {
   public answerInterview(world: WorldState, npc: NpcAgent, question: string): { reply: string; innerThought: string } {
     const voice = getVoiceFingerprint(npc, world.theme);
     const seed = hashString(`${npc.id}:${question}:${world.environment.tick}`);
-    const op = voice.speechOpeners[seed % voice.speechOpeners.length];
+    const addr = resolvePlayerAddressal(world, npc);
+    const op = pickDialogueSafeOpener(voice, seed, addr.isRoleMode ? addr.addressal : undefined, world.npcs, npc.id);
     const mOp = voice.monologueOpeners[seed % voice.monologueOpeners.length];
     const lex = voice.lexicon[seed % voice.lexicon.length];
-    const addr = resolvePlayerAddressal(world, npc);
 
     // Epistemically isolated facts & rumors ONLY!
     const knownRumors = CausalPlotEngine.getKnownRumorsForNpc(world, npc);
@@ -3139,7 +3257,7 @@ export class LocalCognitiveEngine {
     } else if (/谣言|传闻|消息|舆论|听说|风声/.test(question)) {
       reply =
         knownRumors.length > 0
-          ? `${speakerLead}${op}${priorTalkCue}传到我耳里的头号风声就是「${knownRumors[0].title}」。眼下${zoneName}里人人草木皆兵，不管它真假几成，光凭这股风声就足够改写${lex}的走向。`
+          ? `${speakerLead}${op}${priorTalkCue}传到我耳里的头号风声就是「${knownRumors[0].title}」。眼下${zoneName}里人心浮躁得很，不管它真假几成，光凭这股风声就足够改写${lex}的走向。`
           : `${speakerLead}${op}${priorTalkCue}外头有什么小道消息我不清楚——也没人跑来${zoneName}跟我嚼舌根。我只认自己亲眼看见的${lex}动静！`;
     } else {
       reply = `${speakerLead}${op}${priorTalkCue}最让我放不下的，就是${
@@ -3207,12 +3325,219 @@ export class LocalCognitiveEngine {
       );
     }
 
+    const oracleCounterfactual =
+      world.environment.rules.informationTransparency < 75
+        ? `建议在当前节点 **分裂新世界线**，将“信息透明度”拉升至 80+ 或召集 **${mostInfluential?.name || '核心人物'}** 等人发起多人对质，对比后续的恐慌/信任剪刀差。`
+        : world.environment.rules.rumorVirality > 45
+          ? `当前信息透明度已达 ${Math.round(world.environment.rules.informationTransparency)}，建议 **分裂新世界线**，压低“流言传染度”或向核心推手亮出铁证质询，验证截断谣言链的蝴蝶效应。`
+          : `当前信息已高度透明（${Math.round(world.environment.rules.informationTransparency)}），建议 **分裂新世界线**，反向放宽流言或对 **${mostInfluential?.name || '核心人物'}** 改走截然不同的抉择路线，直观对比平行终局！`;
+
     parts.push(
       '',
       `**5. 反事实推演建议（蝴蝶效应实验）**`,
-      `> 建议在当前节点 **分裂新世界线**，将“信息透明度”拉升至 80+ 或对 **${mostInfluential?.name || '核心人物'}** 投放针对性干预，对比 10–12 刻后的恐慌/信任剪刀差与破防链分叉。`
+      `> ${oracleCounterfactual}`
     );
 
     return parts.join('\n');
+  }
+
+  /**
+   * Multi-Person Group Dialogue / Roundtable Synthesizer (Offline & Fallback):
+   * Each summoned NPC reacts distinctly in character to BOTH the player AND what earlier
+   * summoned peers in the room just said (ally backup vs rival clash vs reconciliation!).
+   */
+  public deliberateGroupDialogue(
+    world: WorldState,
+    targets: NpcAgent[],
+    message: string
+  ): {
+    reactions: Array<{
+      npcId: string;
+      npcName: string;
+      npcRole: string;
+      speech: string;
+      innerThought: string;
+      moodDelta: { fear?: number; anger?: number; hope?: number; trust?: number; stress?: number };
+      attitudeDelta: number;
+    }>;
+    clashSummary: string;
+  } {
+    const cleanMsg = message.trim();
+    const tick = world.environment.tick;
+    const isAncient = world.theme === 'changan';
+    const isMediation = /和解|道歉|认错|谈妥|休战|停手|双赢|联手|合作|各退一步|坐下来|一起|齐心/.test(cleanMsg);
+    const isConfront = /对质|拆穿|摊牌|底牌|撒谎|演戏|谁干的|操盘|真凶|实锤|证据|录屏|耳坠|税单|密账|逼|表态|给个准话/.test(cleanMsg);
+    const isBribe = /\d+\s*[万wW块元两贯千亿]|封口|买断|价码|开价|条件|公关费|分成/.test(cleanMsg);
+
+    const reactions: Array<{
+      npcId: string;
+      npcName: string;
+      npcRole: string;
+      speech: string;
+      innerThought: string;
+      moodDelta: { fear?: number; anger?: number; hope?: number; trust?: number; stress?: number };
+      attitudeDelta: number;
+    }> = [];
+
+    const spokenSoFar: Array<{ npc: NpcAgent; speech: string }> = [];
+    const clashNotes: string[] = [];
+    const allyNotes: string[] = [];
+
+    for (let idx = 0; idx < targets.length; idx++) {
+      const npc = targets[idx];
+      const voice = getVoiceFingerprint(npc, world.theme);
+      const addr = resolvePlayerAddressal(world, npc);
+      const seed = hashString(`group:${npc.id}:${cleanMsg}:${tick}:${idx}`);
+      const lex = voice.lexicon[seed % voice.lexicon.length];
+      const topBelief = extractNaturalSnippet(
+        npc.beliefs[0]?.statement || `守住${lex}这条底线`,
+        26
+      );
+      const addressPrefix = addr.isRoleMode ? `${addr.addressal}，` : '';
+      const secretHit = detectSecretOrSoftSpotHit(cleanMsg, npc, world.npcs);
+
+      // Find the sharpest rival or closest ally among OTHER summoned people (preferring someone who already spoke!)
+      const otherTargets = targets.filter((t) => t.id !== npc.id);
+      const prevSpokenRival = [...spokenSoFar]
+        .reverse()
+        .find((s) => (npc.relationships[s.npc.id] ?? 0) <= -15)?.npc;
+      const prevSpokenAlly = [...spokenSoFar]
+        .reverse()
+        .find((s) => (npc.relationships[s.npc.id] ?? 0) >= 18)?.npc;
+      const roomRival =
+        prevSpokenRival ||
+        otherTargets
+          .filter((t) => (npc.relationships[t.id] ?? 0) <= -10)
+          .sort((a, b) => (npc.relationships[a.id] ?? 0) - (npc.relationships[b.id] ?? 0))[0];
+      const roomAlly =
+        prevSpokenAlly ||
+        otherTargets
+          .filter((t) => (npc.relationships[t.id] ?? 0) >= 15)
+          .sort((a, b) => (npc.relationships[b.id] ?? 0) - (npc.relationships[a.id] ?? 0))[0];
+
+      let speech = '';
+      let innerThought = '';
+      const moodDelta: { fear?: number; anger?: number; hope?: number; trust?: number; stress?: number } = {};
+      let attitudeDelta = 0;
+
+      if (secretHit.hit) {
+        const isAnxious = npc.emotions.fear >= 50 || npc.traits.neuroticism >= 0.56;
+        speech = isAnxious
+          ? `${addressPrefix}当着${otherTargets.map((t) => t.name).slice(0, 2).join('和')}的面，你提${secretHit.hitLabel || '那些旧事'}干什么？！${
+              roomRival ? `${roomRival.name}正巴不得看我笑话呢——` : ''
+            }这事绝不是外头传的那样，容我私下跟你解释！`
+          : `${addressPrefix}把大家全叫到一屋子，就为了拿${secretHit.hitLabel || '这种老底'}当众架我？${
+              roomRival ? `${roomRival.name}你也别急着冷笑，` : ''
+            }真要掀桌子，在座谁的账本经得起细翻！`;
+        innerThought = `糟了！居然当着${otherTargets.map((t) => t.name).join('、')}的面直接捅破${secretHit.hitLabel || '我的死穴'}，再被追问下去肯定兜不住！`;
+        moodDelta.fear = 12;
+        moodDelta.stress = 14;
+        moodDelta.anger = isAnxious ? 5 : 10;
+        moodDelta.trust = -8;
+        attitudeDelta = -10;
+        if (roomRival) clashNotes.push(`${npc.name}被当场戳中软肋，与${roomRival.name}剑拔弩张`);
+      } else if (isMediation) {
+        const willing = npc.traits.agreeableness >= 0.44 || (addr.sentiment === 'ally');
+        if (prevSpokenRival) {
+          speech = willing
+            ? `${addressPrefix}既然把大家叫到一起摊开谈，我给面子——只要${prevSpokenRival.name}刚才那番话肯落到白纸黑字、别再背后耍花招，${topBelief}这关我愿意各退半步。`
+            : `${addressPrefix}听见${prevSpokenRival.name}刚才那副口吻你也瞧见了，嘴上说着体面，手里可半点没松！想让我点头和解，先让${prevSpokenRival.name}拿出实打实的诚意！`;
+          if (willing) allyNotes.push(`${npc.name}在压力下松口愿与${prevSpokenRival.name}各退半步`);
+          else clashNotes.push(`${npc.name}当面顶回${prevSpokenRival.name}，拒绝空口和解`);
+        } else if (prevSpokenAlly) {
+          speech = `${addressPrefix}我跟${prevSpokenAlly.name}想一块去了——眼下再内耗下去谁也讨不了好。围绕${lex}，只要今天把底线定死，咱们可以一起把这页翻过去。`;
+          allyNotes.push(`${npc.name}力挺${prevSpokenAlly.name}促成破冰`);
+        } else {
+          speech = willing
+            ? `${addressPrefix}难得把几方正主凑在一张桌上。我把态度摆明：${topBelief}。只要今天大家真肯收手谈实事，我第一个配合稳住局面。`
+            : `${addressPrefix}谈和解说得轻巧，可${roomRival ? `${roomRival.name}` : '对面'}之前干的事大伙可都记着账呢！想要我松口，先拿实在条件说话。`;
+        }
+        innerThought = willing
+          ? `当众表态愿谈总比撕破脸强，先观察${otherTargets[0]?.name || '旁人'}的脸色，看看能不能借这桌谈出体面台阶。`
+          : `先把价码咬死，绝不能在${roomRival?.name || '众人'}面前显得自己先怂了。`;
+        moodDelta.hope = willing ? 9 : 2;
+        moodDelta.trust = willing ? 8 : -2;
+        moodDelta.anger = willing ? -8 : 3;
+        moodDelta.stress = willing ? -6 : 2;
+        attitudeDelta = willing ? 8 : -2;
+      } else if (isBribe) {
+        const greedy =
+          npc.traits.agreeableness <= 0.34 ||
+          /狗仔|猎头|钱庄|巨贾|黑鼠|老K|经纪人/.test(`${npc.role} ${npc.archetype}`);
+        if (prevSpokenRival) {
+          speech = greedy
+            ? `${addressPrefix}当着${prevSpokenRival.name}的面谈价码倒够爽快！不过听见${prevSpokenRival.name}刚才的口径没？这摊子水浑得很，想让我点头，筹码得翻倍。`
+            : `${addressPrefix}拿钱摆平？${prevSpokenRival.name}刚才还在遮遮掩掩，现在又想花钱封口？我干${npc.role}不吃这一套——${topBelief}！`;
+          clashNotes.push(`${npc.name}与${prevSpokenRival.name}因利益条件当场翻脸`);
+        } else {
+          speech = greedy
+            ? `${addressPrefix}既然把大家叫来谈条件，那我直说了：今天这局涉及${lex}，谁给得出真保障，我就帮谁说话。`
+            : `${addressPrefix}别把所有人都当成能用钱打发的筹码。在座眼睛都亮着，${topBelief}，这不是暗箱交易能糊弄过去的。`;
+        }
+        innerThought = greedy
+          ? `多方都在场正好抬高筹码，看看谁先扛不住压力掏出最大诚意。`
+          : `这种场合提交易简直是在试探底线，绝不能被拖下水。`;
+        moodDelta.anger = greedy ? 0 : 9;
+        moodDelta.trust = greedy ? 2 : -8;
+        moodDelta.hope = greedy ? 6 : -3;
+        attitudeDelta = greedy ? 3 : -8;
+      } else {
+        // Confrontation / Open Roundtable (default dramatic clash!)
+        if (prevSpokenRival) {
+          speech = isAncient
+            ? `${addressPrefix}听见${prevSpokenRival.name}方才那番辩白我都替他脸红！今日众人皆在座，围绕${lex}何必再藏着掖着？${topBelief}，敢不敢当众对质到底！`
+            : `${addressPrefix}听见${prevSpokenRival.name}刚才那话我就想笑——都当面对质了还在打太极？关于${lex}，我把话放这儿：${topBelief}，今天谁撒谎谁下不来台！`;
+          innerThought = `${prevSpokenRival.name}果然想在众人面前先抢话语权，必须立刻顶回去把火引到他身上！`;
+          moodDelta.anger = 10;
+          moodDelta.stress = 7;
+          moodDelta.trust = -5;
+          attitudeDelta = -6;
+          clashNotes.push(`${npc.name}当面戳破${prevSpokenRival.name}的说辞，现场火药味拉满`);
+        } else if (prevSpokenAlly) {
+          speech = isAncient
+            ? `${addressPrefix}${prevSpokenAlly.name}方才已把话挑明，在下再添一句：${topBelief}。${roomRival ? `${roomRival.name}莫要再装聋作哑了！` : '诸位今日须给个准信！'}`
+            : `${addressPrefix}我站${prevSpokenAlly.name}这边——刚才他已经说到点子上了。${topBelief}，${roomRival ? `${roomRival.name}，你今天别想再蒙混过关！` : '大家把底牌全亮在桌面上吧！'}`;
+          innerThought = `顺着${prevSpokenAlly.name}的话头趁热施压，正好借${world.player.name}攒的这场局逼对面松口。`;
+          moodDelta.hope = 5;
+          moodDelta.trust = 4;
+          moodDelta.stress = 3;
+          attitudeDelta = 5;
+          allyNotes.push(`${npc.name}帮腔声援${prevSpokenAlly.name}形成合围`);
+        } else {
+          speech = isConfront
+            ? `${addressPrefix}既然把${otherTargets.map((t) => t.name).slice(0, 2).join('、')}全拉进同一间屋子摊牌，那我也不藏着了——${topBelief}。${
+                roomRival ? `至于某些人背地里在${lex}上动的手脚，今天正好当面算清！` : `谁心里有鬼，今天一照面就藏不住！`
+              }`
+            : `${addressPrefix}大伙儿难得碰个正着，我就直说我的底线：${topBelief}。${
+                roomRival ? `眼下最该表态的不是我，是坐我对面的${roomRival.name}。` : `围绕${lex}，接下来怎么走，听听各位还有什么真话。`
+              }`;
+          innerThought = `被拉进这场多人对局，必须先声夺人定住调子，护住“${extractNaturalSnippet(npc.secretAgenda, 24)}”。`;
+          moodDelta.stress = 6;
+          moodDelta.anger = isConfront ? 7 : 3;
+          attitudeDelta = isConfront ? -3 : 1;
+        }
+      }
+
+      spokenSoFar.push({ npc, speech });
+      reactions.push({
+        npcId: npc.id,
+        npcName: npc.name,
+        npcRole: npc.role,
+        speech,
+        innerThought,
+        moodDelta,
+        attitudeDelta,
+      });
+    }
+
+    const namesLabel = targets.map((t) => t.name).join('、');
+    const clashSummary =
+      clashNotes[0] ||
+      allyNotes[0] ||
+      (isMediation
+        ? `${namesLabel}在你的撮合下罕见同框表态，部分对立情绪出现松动`
+        : `${namesLabel}当面亮明各自底线，暗流博弈彻底摆上台面`);
+
+    return { reactions, clashSummary };
   }
 }

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { WorldState } from '@worldloom/shared';
 import { OracleAgent } from './oracleAgent.js';
 import { CausalPlotEngine } from './causalPlotEngine.js';
@@ -6,6 +9,12 @@ import { SimulationEngine } from './simulationEngine.js';
 import { ProviderManager } from '../llm/providerManager.js';
 import { BUILTIN_SCENARIOS, getScenarioById } from '../scenarios/index.js';
 import { WorldForge } from '../scenarios/worldForge.js';
+
+// Isolate all audit world saves into a temporary directory so npm test NEVER pollutes server/data/worlds!
+const AUDIT_STORE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'worldloom-audit-test-'));
+afterAll(() => {
+  fs.rmSync(AUDIT_STORE_DIR, { recursive: true, force: true });
+});
 
 function createAuditHarness() {
   const providerManager = new ProviderManager();
@@ -15,14 +24,18 @@ function createAuditHarness() {
   const confrontationEvents: string[] = [];
   const unlockedEndings: string[] = [];
 
-  const engine = new SimulationEngine(providerManager, {
-    onWorldUpdate: () => {},
-    onThoughtStream: () => {},
-    onNotification: (_wId, payload) => notifications.push(payload),
-    onDilemmaTriggered: (_wId, d) => triggeredDilemmas.push(d.id),
-    onConfrontationEvent: (_wId, c) => confrontationEvents.push(c.id),
-    onEndingUnlocked: (_wId, e) => unlockedEndings.push(e.ending.id),
-  });
+  const engine = new SimulationEngine(
+    providerManager,
+    {
+      onWorldUpdate: () => {},
+      onThoughtStream: () => {},
+      onNotification: (_wId, payload) => notifications.push(payload),
+      onDilemmaTriggered: (_wId, d) => triggeredDilemmas.push(d.id),
+      onConfrontationEvent: (_wId, c) => confrontationEvents.push(c.id),
+      onEndingUnlocked: (_wId, e) => unlockedEndings.push(e.ending.id),
+    },
+    { storeDir: AUDIT_STORE_DIR }
+  );
   const oracle = new OracleAgent(providerManager);
   return {
     providerManager,
@@ -139,6 +152,9 @@ const FORBIDDEN_META_PATTERNS = [
   /·\d+刻\)直言：/,
   /·新风声·新风声/,
   /在([\u4e00-\u9fffA-Za-z0-9]+)因在\1/,
+  /这头的细账还在核平/,
+  /其实没必要草木皆兵/,
+  /倒显得小题大做了/,
 ];
 
 describe('Worldloom Ruthless Logic, Causality & Reasoning Audit Suite', () => {

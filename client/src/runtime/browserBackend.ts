@@ -3,6 +3,7 @@ import type {
   CognitionMode,
   EndingDefinition,
   EvidenceConfrontationResponse,
+  GroupDialogueEntry,
   InterventionPayload,
   PlayMode,
   PlayerPersona,
@@ -189,6 +190,10 @@ class BrowserBackend {
     return { world: clone(world) };
   }
 
+  public async deleteWorld(worldId: string): Promise<{ ok: boolean }> {
+    return { ok: this.engine.deleteWorld(worldId) };
+  }
+
   public async startWorld(worldId: string): Promise<{ world: WorldState }> {
     const world = this.engine.start(worldId);
     if (!world) throw new Error('World not found');
@@ -247,6 +252,14 @@ class BrowserBackend {
     moodShiftNote?: string;
   }> {
     const result = await this.engine.applyIntervention(worldId, payload);
+    return clone(result);
+  }
+
+  public async groupSpeak(
+    worldId: string,
+    payload: { targetNpcIds: string[]; message: string }
+  ): Promise<{ world: WorldState; entry: GroupDialogueEntry }> {
+    const result = await this.engine.processGroupSpeak(worldId, payload.targetNpcIds, payload.message);
     return clone(result);
   }
 
@@ -367,10 +380,13 @@ class BrowserBackend {
     };
   }
 
-  public async generateReport(worldId: string): Promise<{ report: SimulationReport }> {
+  public async generateReport(
+    worldId: string,
+    enhanceWithAi?: boolean
+  ): Promise<{ report: SimulationReport }> {
     const world = this.engine.getWorld(worldId);
     if (!world) throw new Error('World not found');
-    const report = await this.oracle.generateReport(world);
+    const report = await this.oracle.generateReport(world, { enhanceWithAi: Boolean(enhanceWithAi) });
     const syncedReport = this.engine.attachReport(world.worldId, report);
     return { report: clone(syncedReport) };
   }

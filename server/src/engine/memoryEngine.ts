@@ -10,6 +10,8 @@ export type ClaimTopic =
   | 'granary'
   | 'referendum'
   | 'pollution'
+  | 'scandal'
+  | 'palace'
   | 'authority'
   | 'general';
 
@@ -27,6 +29,8 @@ export interface ExtractedClaim {
   stance: ClaimStance;
   /** -1 = calming / denying threat / pro-authority; +1 = alarming / confirming threat / accusing authority; 0 = neutral */
   polarity: -1 | 0 | 1;
+  /** True only when the message asserts an explicit factual denial/confirmation rather than soft tone/mediation */
+  isExplicitFact?: boolean;
   rawSnippet: string;
   keywords: string[];
   subjectName?: string;
@@ -41,6 +45,7 @@ export interface PlayerClaimRecord {
   topic: ClaimTopic;
   stance: ClaimStance;
   polarity: -1 | 0 | 1;
+  isExplicitFact?: boolean;
   rawMessage: string;
   subjectName?: string;
   /** Epistemic provenance: NPCs who know the player made this claim (speaker + co-located/communicated peers) */
@@ -83,6 +88,10 @@ export interface ContradictionDetection {
   earlierTick: number;
   earlierClaimText: string;
   laterClaimText: string;
+  /** Exact statement the player told `otherNpcName` (never swapped with accuser's statement!) */
+  otherClaimText?: string;
+  /** Exact statement the player told `accuserNpcName` */
+  accuserClaimText?: string;
   credibilityPenalty: number;
   summary: string;
 }
@@ -137,35 +146,46 @@ const TOPIC_PATTERNS: Array<{ topic: ClaimTopic; regex: RegExp }> = [
   { topic: 'rescue', regex: /救援|破冰|车队|信号|电台|广播|天线|全军覆没/i },
   { topic: 'granary', regex: /常平仓|官仓|太仓|开仓|放粮|平粜|陈米|亏空|私账/i },
   { topic: 'grain', regex: /米价|囤粮|囤米|漕船|水患|粮价|断粮|麦粉|征粮|米行/i },
-  { topic: 'pollution', regex: /排污|污染|冷却水|海水|录音|频谱|环评|鱼群|生态/i },
+  { topic: 'pollution', regex: /排污|污染|冷却水|海水|频谱|环评|鱼群|生态/i },
   { topic: 'referendum', regex: /公投|渔港|财团|收购|回扣|选票|投票|土地|展厅/i },
+  { topic: 'scandal', regex: /阴阳合同|税单|完税|偷税|逃税|塌房|录音|录屏|聊.*记录|热搜|封口费|水军|解约/i },
+  { topic: 'palace', regex: /毒茶|鹤顶砂|碧螺春|耳坠|翡翠|脉案|废后|下毒|换药|苦肉计|冷宫/i },
   { topic: 'authority', regex: /高管|总督|镇长|府尹|官方|上面|管理层|议会|董事会|官府/i },
 ];
 
 /**
- * Negated alarm phrases explicitly express reassurance / denial (-1).
+ * Negated alarm / explicit factual denial phrases (-1).
  */
 const EXPLICIT_CALMING_PATTERNS: RegExp[] = [
   /不会裁员|没有裁员|不会瘦身|没有名单|取消裁员|绝不裁员|不会砍|不会开除/,
   /不会断粮|没有断粮|不会涨价|不会征粮|官仓充盈|常平仓充盈|满仓|马上开仓|已经开仓|平价放粮/,
   /没有私藏|并非私藏|不是私藏|救援在路上|救援真的会来|马上就到|不会断氧|滤芯充足/,
-  /录音是假的|音频是伪造|伪造录音|没有污染|不会污染|零污染|闭式冷却|没有回扣|清白/,
-  /都是谣言|纯粹造谣|假的|误会|虚惊一场|完全安全|绝对安全|全额保障|全额兑现|已经谈妥|可以放心|信任官方|支持方案|站在一起/,
+  /录音是假的|音频是伪造|伪造录音|恶意拼接|没有污染|不会污染|零污染|闭式冷却|没有回扣|清白/,
+  /没有阴阳合同|税务合规|税务没问题|完税无误|没有偷税|没有下毒|绝非.+下毒|毒量极轻|根本不是毒/,
+  /都是谣言|纯粹造谣|纯属造谣|假的|子虚乌有|绝无此事|完全安全|绝对安全|全额保障|全额兑现|绝不会出事/,
 ];
 
 /**
- * Explicit alarm / accusation phrases express crisis confirmation / provocation (+1).
+ * Explicit factual confirmation / hard accusation phrases (+1).
  */
 const EXPLICIT_ALARMING_PATTERNS: RegExp[] = [
   /肯定裁员|已经确定裁员|马上裁员|裁员30|裁掉|卡期权|不会兑现|踢走|纸箱已经|大裁员|内定裁员/,
   /官仓空了|常平仓空|没粮了|根本没粮|不会开仓|断粮|漕船沉了|全军覆没|抢米|快囤|翻倍涨价|马上征粮/,
   /私藏罐头|私藏物资|总督骗人|救援死了|根本没救援|断氧|滤芯被偷|砸门|停堆/,
-  /录音是真的|确实排污|绝对污染|毁掉海湾|收了回扣|暗箱交易|内定公投|财团骗局/,
-  /都在骗|在隐瞒|黑幕|内鬼|别信|出卖|勾结|崩盘|完蛋|造反|罢工|曝光|跑路|套现|血本无归|反对到底|绝不妥协/,
+  /录音是真的|确有其事|确实排污|绝对污染|毁掉海湾|收了回扣|暗箱交易|内定公投|财团骗局/,
+  /阴阳合同是真的|确实偷税|确实逃税|确实造假|肯定塌房|就是.+下毒|确实下了毒|真是.+干的/,
+  /都在骗|在隐瞒真相|确有黑幕|铁定崩盘|彻底内定|根本没救/,
 ];
 
-const GENERAL_CALMING_LEXICON = /冷静|放心|没事|安全|和解|透明|公开|保证|保障|充足|充盈|支持|可靠|信任|稳定|合作|解决|好消息|真会来|稳住/;
-const GENERAL_ALARMING_LEXICON = /骗|隐瞒|裁|崩|完|跑|曝光|造反|罢工|危机|涨价|泄露|黑幕|私藏|空虚|污染|内鬼|绝望|危险|别信|勾结|贪污|亏空|失控|谎言|造假陷阱/;
+/**
+ * Consistent mediation / negotiation / advice phrasing (e.g. "顾言可以道歉" & "你需要向林初夏道歉")
+ * MUST NEVER be misclassified as opposing factual lies!
+ */
+const MEDIATION_OR_ADVICE_PATTERN =
+  /(?:可以|应该|需要|必须|赶紧|快去|主动|公开|诚恳|体面|低头|不如|建议|劝你|劝他|劝她).{0,10}(?:道歉|认错|赔礼|和解|澄清|说明|解释|担责|晒税单|发声明|谈谈|谈妥|收手|停战|沟通|合作)|(?:向|给)[\u4e00-\u9fff]{1,6}(?:公开|诚恳|正式)?(?:道歉|认错|赔礼|一个交代|和解)/;
+
+const GENERAL_CALMING_LEXICON = /冷静|放心|没事|安全|稳定|保障|充足|充盈|真会来/;
+const GENERAL_ALARMING_LEXICON = /骗人|隐瞒|崩盘|完蛋|跑路|造反|罢工|私藏|亏空|贪污|失控|谎言|造假/;
 
 /**
  * MemoryEngine
@@ -315,17 +335,28 @@ export class MemoryEngine {
     });
 
     // Determine polarity with negated-phrase precedence so "不会裁员" is -1, not +1
-    let calmScore = 0;
-    let alarmScore = 0;
+    let explicitCalmScore = 0;
+    let explicitAlarmScore = 0;
 
     for (const pat of EXPLICIT_CALMING_PATTERNS) {
-      if (pat.test(clean)) calmScore += 3;
+      if (pat.test(clean)) explicitCalmScore += 3;
     }
     for (const pat of EXPLICIT_ALARMING_PATTERNS) {
-      if (pat.test(clean)) alarmScore += 3;
+      if (pat.test(clean)) explicitAlarmScore += 3;
     }
 
-    if (calmScore === 0 && alarmScore === 0) {
+    const isExplicitFact =
+      (explicitCalmScore > 0 && explicitCalmScore !== explicitAlarmScore) ||
+      (explicitAlarmScore > 0 && explicitCalmScore !== explicitAlarmScore);
+
+    // Pure mediation/negotiation advice without hard opposing factual claims MUST stay neutral (polarity = 0)
+    // so telling Lin Chuxia "顾言可以道歉" and telling Gu Yan "你需要向林初夏道歉" is NEVER flagged as a lie!
+    const isMediationAdvice = !isExplicitFact && MEDIATION_OR_ADVICE_PATTERN.test(clean);
+
+    let calmScore = explicitCalmScore;
+    let alarmScore = explicitAlarmScore;
+
+    if (!isExplicitFact && !isMediationAdvice) {
       if (GENERAL_CALMING_LEXICON.test(clean)) calmScore += 1;
       if (GENERAL_ALARMING_LEXICON.test(clean)) alarmScore += 1;
     }
@@ -367,6 +398,7 @@ export class MemoryEngine {
         topic,
         stance,
         polarity,
+        isExplicitFact,
         rawSnippet: clean.slice(0, 64),
         keywords,
         subjectName: mentionedNpc?.name,
@@ -376,22 +408,52 @@ export class MemoryEngine {
     return claims;
   }
 
-  private static areClaimsContradictory(a: { topic: ClaimTopic; polarity: number; subjectName?: string }, b: { topic: ClaimTopic; polarity: number; subjectName?: string }): boolean {
+  private static buildCanonicalPairStatementKey(
+    npcIdA: string,
+    npcIdB: string,
+    msgA: string,
+    msgB: string
+  ): string {
+    const pair = [npcIdA, npcIdB].sort().join('::');
+    const msgs = [msgA.trim().slice(0, 48), msgB.trim().slice(0, 48)].sort().join('||');
+    return `pair_stmt:${pair}:${msgs}`;
+  }
+
+  private static areClaimsContradictory(
+    a: { topic: ClaimTopic; polarity: number; isExplicitFact?: boolean; subjectName?: string },
+    b: { topic: ClaimTopic; polarity: number; isExplicitFact?: boolean; subjectName?: string },
+    isCrossNpc = false
+  ): boolean {
     if (a.polarity === 0 || b.polarity === 0) return false;
     if (a.polarity !== -b.polarity) return false;
 
-    // Same topic directly contradicts
-    if (a.topic === b.topic) return true;
+    // Cross-NPC contradiction MUST be grounded in genuine opposing factual claims (e.g. 否认/造谣 vs 承认/确有其事),
+    // never triggered by soft emotional tone words or consistent mediation!
+    if (isCrossNpc) {
+      if (!a.isExplicitFact || !b.isExplicitFact) return false;
+    } else if (!a.isExplicitFact && !b.isExplicitFact) {
+      return false;
+    }
 
-    // Same named subject praised vs accused directly contradicts
+    // Same specific topic directly contradicts
+    if (a.topic === b.topic && a.topic !== 'general') return true;
+
+    // Same named subject explicitly defended vs explicitly accused contradicts
     if (a.subjectName && b.subjectName && a.subjectName === b.subjectName) return true;
 
-    // Related domain clusters (e.g., layoff <-> options <-> authority; grain <-> granary; vault <-> oxygen <-> rescue; referendum <-> pollution)
+    // Both general only contradicts if both are explicit factual assertions on the same crisis
+    if (a.topic === 'general' && b.topic === 'general') {
+      return Boolean(a.isExplicitFact && b.isExplicitFact);
+    }
+
+    // Related domain clusters (NEVER silently glue unrelated topics via 'general'!)
     const clusters: ClaimTopic[][] = [
-      ['layoff', 'options', 'authority', 'general'],
-      ['oxygen', 'vault', 'rescue', 'authority', 'general'],
-      ['grain', 'granary', 'authority', 'general'],
-      ['referendum', 'pollution', 'authority', 'general'],
+      ['layoff', 'options', 'authority'],
+      ['oxygen', 'vault', 'rescue', 'authority'],
+      ['grain', 'granary', 'authority'],
+      ['referendum', 'pollution', 'authority'],
+      ['scandal', 'authority'],
+      ['palace', 'authority'],
     ];
     for (const cluster of clusters) {
       if (cluster.includes(a.topic) && cluster.includes(b.topic)) {
@@ -423,12 +485,13 @@ export class MemoryEngine {
       // 1. Check same-NPC prior claims (Multi-turn Self-Contradiction)
       const selfPrior = [...state.playerClaims]
         .reverse()
-        .find((c) => c.targetNpcId === npc.id && this.areClaimsContradictory(c, incoming));
+        .find((c) => c.targetNpcId === npc.id && this.areClaimsContradictory(c, incoming, false));
 
       if (selfPrior) {
+        const stmtKey = this.buildCanonicalPairStatementKey(npc.id, npc.id, selfPrior.rawMessage, message);
         const key = `self:${npc.id}:${selfPrior.id}:${tick}`;
-        if (!state.reportedContradictionKeys.includes(key)) {
-          state.reportedContradictionKeys.push(key);
+        if (!state.reportedContradictionKeys.includes(key) && !state.reportedContradictionKeys.includes(stmtKey)) {
+          state.reportedContradictionKeys.push(key, stmtKey);
           const penalty = 12;
           world.player.credibility = clamp(world.player.credibility - penalty, 0, 100);
           world.contradictionsDetected = (world.contradictionsDetected ?? 0) + 1;
@@ -442,6 +505,7 @@ export class MemoryEngine {
             earlierTick: selfPrior.tick,
             earlierClaimText: selfPrior.rawMessage,
             laterClaimText: message.trim(),
+            accuserClaimText: message.trim(),
             credibilityPenalty: penalty,
             summary: `${npc.name}当面拆穿了你的前后矛盾：你先前曾说“${selfPrior.rawMessage.slice(0, 24)}”，此刻却改口称“${message.trim().slice(0, 24)}”。`,
           };
@@ -460,13 +524,19 @@ export class MemoryEngine {
           const alreadyHeard = c.sharedWithNpcIds.includes(npc.id);
           const closeAlly = otherNpc ? (npc.relationships[otherNpc.id] ?? 0) >= 35 && tick > c.tick : false;
           if (!alreadyHeard && !sameZoneNow && !closeAlly) return false;
-          return this.areClaimsContradictory(c, incoming);
+          return this.areClaimsContradictory(c, incoming, true);
         });
 
       if (crossPrior) {
+        const stmtKey = this.buildCanonicalPairStatementKey(
+          npc.id,
+          crossPrior.targetNpcId,
+          crossPrior.rawMessage,
+          message
+        );
         const key = `cross:${npc.id}:${crossPrior.id}:${tick}`;
-        if (!state.reportedContradictionKeys.includes(key)) {
-          state.reportedContradictionKeys.push(key);
+        if (!state.reportedContradictionKeys.includes(key) && !state.reportedContradictionKeys.includes(stmtKey)) {
+          state.reportedContradictionKeys.push(key, stmtKey);
           if (!crossPrior.sharedWithNpcIds.includes(npc.id)) {
             crossPrior.sharedWithNpcIds.push(npc.id);
           }
@@ -485,6 +555,8 @@ export class MemoryEngine {
             earlierTick: crossPrior.tick,
             earlierClaimText: crossPrior.rawMessage,
             laterClaimText: message.trim(),
+            otherClaimText: crossPrior.rawMessage,
+            accuserClaimText: message.trim(),
             credibilityPenalty: penalty,
             summary: `${npc.name}与${crossPrior.targetNpcName}对过口径后识破你的两面说辞：对${crossPrior.targetNpcName}说“${crossPrior.rawMessage.slice(0, 22)}”，转头却对${npc.name}说“${message.trim().slice(0, 22)}”！`,
           };
@@ -553,6 +625,7 @@ export class MemoryEngine {
         topic: c.topic,
         stance: c.stance,
         polarity: c.polarity,
+        isExplicitFact: c.isExplicitFact,
         rawMessage: cleanText,
         subjectName: c.subjectName,
         sharedWithNpcIds: [npc.id, ...sameZoneWitnessIds],
@@ -668,11 +741,22 @@ export class MemoryEngine {
 
       for (const myClaim of ownClaims) {
         for (const otherClaim of heardOtherClaims) {
-          if (!this.areClaimsContradictory(myClaim, otherClaim)) continue;
+          if (!this.areClaimsContradictory(myClaim, otherClaim, true)) continue;
           const pairKey = [myClaim.id, otherClaim.id].sort().join('::');
-          if (state.reportedContradictionKeys.includes(pairKey)) continue;
+          const stmtKey = this.buildCanonicalPairStatementKey(
+            npc.id,
+            otherClaim.targetNpcId,
+            myClaim.rawMessage,
+            otherClaim.rawMessage
+          );
+          if (
+            state.reportedContradictionKeys.includes(pairKey) ||
+            state.reportedContradictionKeys.includes(stmtKey)
+          ) {
+            continue;
+          }
 
-          state.reportedContradictionKeys.push(pairKey);
+          state.reportedContradictionKeys.push(pairKey, stmtKey);
           const penalty = 15;
           world.player.credibility = clamp(world.player.credibility - penalty, 0, 100);
           world.contradictionsDetected = (world.contradictionsDetected ?? 0) + 1;
@@ -703,6 +787,8 @@ export class MemoryEngine {
             earlierTick: earlier.tick,
             earlierClaimText: earlier.rawMessage,
             laterClaimText: later.rawMessage,
+            otherClaimText: otherClaim.rawMessage,
+            accuserClaimText: myClaim.rawMessage,
             credibilityPenalty: penalty,
             summary: `${npc.name}与${otherClaim.targetNpcName}互对消息后识破两面派谎言：${world.player.name}对${otherClaim.targetNpcName}称“${otherClaim.rawMessage.slice(0, 22)}”，却对${npc.name}说“${myClaim.rawMessage.slice(0, 22)}”！`,
           };

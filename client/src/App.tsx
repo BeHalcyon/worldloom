@@ -3,6 +3,7 @@ import { AlertTriangle, Flame, Sparkles, Swords, X } from 'lucide-react';
 import type {
   ConfrontationScene,
   EvidenceConfrontationResponse,
+  GroupDialogueEntry,
   InterventionPayload,
   PlayerPersona,
   PlayMode,
@@ -20,12 +21,65 @@ import { DirectorPanel } from './components/DirectorPanel.js';
 import { EndingCodexModal } from './components/EndingCodexModal.js';
 import { InspectorPanel, type InspectorTab } from './components/InspectorPanel.js';
 import { ProviderSettingsModal } from './components/ProviderSettingsModal.js';
+import { SaveArchiveModal } from './components/SaveArchiveModal.js';
 import { ScenarioGallery } from './components/ScenarioGallery.js';
 import { StoryBriefingModal } from './components/StoryBriefingModal.js';
 import { StoryStageView, type StoryDialogueResult } from './components/StoryStageView.js';
 import { TopTelemetryBar } from './components/TopTelemetryBar.js';
 import { WorldCanvas2D } from './components/WorldCanvas2D.js';
 import { WorldForgeModal } from './components/WorldForgeModal.js';
+
+const ACTIVE_WORLD_STORAGE_KEY = 'worldloom_active_world_id';
+
+function persistActiveWorld(worldId: string) {
+  try {
+    window.localStorage.setItem(ACTIVE_WORLD_STORAGE_KEY, worldId);
+  } catch {
+    // ignore storage quota/privacy mode errors
+  }
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('world') !== worldId) {
+      url.searchParams.set('world', worldId);
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  } catch {
+    // ignore history errors
+  }
+}
+
+function clearActiveWorld() {
+  try {
+    window.localStorage.removeItem(ACTIVE_WORLD_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('world')) {
+      url.searchParams.delete('world');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function getSavedActiveWorldId(): string | null {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get('world')?.trim();
+    if (fromUrl) return fromUrl;
+  } catch {
+    // ignore
+  }
+  try {
+    const fromStorage = window.localStorage.getItem(ACTIVE_WORLD_STORAGE_KEY)?.trim();
+    if (fromStorage) return fromStorage;
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 export const App: React.FC = () => {
   const [scenarios, setScenarios] = useState<ScenarioCardInfo[]>([]);
@@ -45,6 +99,9 @@ export const App: React.FC = () => {
   const [showWorldForge, setShowWorldForge] = useState(false);
   const [showPoster, setShowPoster] = useState(false);
   const [showEndingCodex, setShowEndingCodex] = useState(false);
+  const [showSaveArchive, setShowSaveArchive] = useState(false);
+  const [loadingSaves, setLoadingSaves] = useState(false);
+  const [restoringWorld, setRestoringWorld] = useState<boolean>(() => Boolean(getSavedActiveWorldId()));
   const [showProviderSettings, setShowProviderSettings] = useState(false);
   const [showStoryBriefing, setShowStoryBriefing] = useState(false);
   const [briefingFirstEntry, setBriefingFirstEntry] = useState(false);
@@ -69,6 +126,7 @@ export const App: React.FC = () => {
   const lastDilemmaIdRef = useRef<string | null>(null);
   const lastConfrontationIdRef = useRef<string | null>(null);
   const lastAutoEndingKeyRef = useRef<string | null>(null);
+  const activeWorldIdRef = useRef<string | null>(null);
 
   const showNotification = useCallback((title: string, message: string, level = 'info') => {
     setToast({ title, message, level });
@@ -113,6 +171,19 @@ export const App: React.FC = () => {
     }
   }, [world, showConfrontationCard]);
 
+  const resetTrackingRefs = useCallback((nextWorld: WorldState) => {
+    lastDilemmaIdRef.current = nextWorld.activeDilemma?.id || null;
+    const confs = nextWorld.confrontations || [];
+    lastConfrontationIdRef.current = confs[confs.length - 1]?.id || null;
+    lastAutoEndingKeyRef.current =
+      nextWorld.ending
+        ? `${nextWorld.activeBranchId}:${nextWorld.ending.ending.id}:${nextWorld.ending.unlockedAtTick}`
+        : null;
+    setConfrontationSpotlight(null);
+    setDilemmaMinimized(false);
+    setShowEndingCodex(false);
+  }, []);
+
   // Load gallery scenarios, saved worlds & local AI engine status on boot
   const refreshLobby = useCallback(async () => {
     try {
@@ -133,14 +204,53 @@ export const App: React.FC = () => {
     refreshLobby();
   }, [refreshLobby]);
 
+  // Zero-Loss F5 Refresh: automatically restore active world from ?world=... or localStorage
+  useEffect(() => {
+    const savedId = getSavedActiveWorldId();
+    if (!savedId) {
+      setRestoringWorld(false);
+      return;
+    }
+    let active = true;
+    api
+      .getWorld(savedId)
+      .then((res) => {
+        if (!active) return;
+        resetTrackingRefs(res.world);
+        activeWorldIdRef.current = res.world.worldId;
+        persistActiveWorld(res.world.worldId);
+        setWorld(res.world);
+        setSelectedNpcId(null);
+        setInspectorTab('feed');
+        setShowStoryBriefing(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        activeWorldIdRef.current = null;
+        clearActiveWorld();
+      })
+      .finally(() => {
+        if (active) setRestoringWorld(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [resetTrackingRefs]);
+
   // Connect WebSocket whenever a world is open
   useEffect(() => {
-    if (!world?.worldId) return;
-    const disconnect = connectWorldWs(world.worldId, (msg) => {
+    const subWorldId = world?.worldId;
+    if (!subWorldId) return;
+    activeWorldIdRef.current = subWorldId;
+    let disposed = false;
+    const disconnect = connectWorldWs(subWorldId, (msg) => {
+      if (disposed || !activeWorldIdRef.current || activeWorldIdRef.current !== subWorldId) return;
       if (msg.type === 'world_state' || msg.type === 'tick_delta') {
+        if (msg.payload.worldId !== activeWorldIdRef.current) return;
         setWorld(msg.payload);
         if (msg.type === 'tick_delta') soundscape.tick();
       } else if (msg.type === 'thought_stream') {
+        if (msg.payload.worldId !== activeWorldIdRef.current) return;
         setLiveThoughtToast((prev) => ({
           npcName: msg.payload.npcName,
           kind: msg.payload.kind,
@@ -149,6 +259,7 @@ export const App: React.FC = () => {
         if (thoughtTimerRef.current) window.clearTimeout(thoughtTimerRef.current);
         thoughtTimerRef.current = window.setTimeout(() => setLiveThoughtToast(null), 3500);
       } else if (msg.type === 'confrontation_event') {
+        if (msg.payload.worldId !== activeWorldIdRef.current) return;
         lastConfrontationIdRef.current = msg.payload.scene.id;
         showConfrontationCard(msg.payload.scene);
       } else if (msg.type === 'notification') {
@@ -162,27 +273,19 @@ export const App: React.FC = () => {
         }
       }
     });
-    return disconnect;
+    return () => {
+      disposed = true;
+      disconnect();
+    };
   }, [world?.worldId, showNotification, showConfrontationCard]);
-
-  const resetTrackingRefs = (nextWorld: WorldState) => {
-    lastDilemmaIdRef.current = nextWorld.activeDilemma?.id || null;
-    const confs = nextWorld.confrontations || [];
-    lastConfrontationIdRef.current = confs[confs.length - 1]?.id || null;
-    lastAutoEndingKeyRef.current =
-      nextWorld.ending
-        ? `${nextWorld.activeBranchId}:${nextWorld.ending.ending.id}:${nextWorld.ending.unlockedAtTick}`
-        : null;
-    setConfrontationSpotlight(null);
-    setDilemmaMinimized(false);
-    setShowEndingCodex(false);
-  };
 
   const handleStartScenario = async (scenarioId: string) => {
     setLoadingScenarioId(scenarioId);
     try {
       const res = await api.createWorld(scenarioId);
       resetTrackingRefs(res.world);
+      activeWorldIdRef.current = res.world.worldId;
+      persistActiveWorld(res.world.worldId);
       setWorld(res.world);
       setSelectedNpcId(null);
       setInspectorTab('feed');
@@ -198,9 +301,57 @@ export const App: React.FC = () => {
   const handleResumeWorld = async (worldId: string) => {
     const res = await api.getWorld(worldId);
     resetTrackingRefs(res.world);
+    activeWorldIdRef.current = res.world.worldId;
+    persistActiveWorld(res.world.worldId);
     setWorld(res.world);
     setSelectedNpcId(null);
     setInspectorTab('feed');
+    setShowStoryBriefing(false);
+  };
+
+  const handleOpenSaveArchive = async () => {
+    setShowSaveArchive(true);
+    setLoadingSaves(true);
+    try {
+      const wRes = await api.listWorlds();
+      setSavedWorlds(wRes.worlds);
+    } catch {
+      // keep existing list
+    } finally {
+      setLoadingSaves(false);
+    }
+  };
+
+  const handleOpenReviewFromArchive = async (worldId: string) => {
+    if (world?.worldId === worldId) {
+      setShowSaveArchive(false);
+      setShowEndingCodex(true);
+      return;
+    }
+    const res = await api.getWorld(worldId);
+    resetTrackingRefs(res.world);
+    activeWorldIdRef.current = res.world.worldId;
+    persistActiveWorld(res.world.worldId);
+    setWorld(res.world);
+    setSelectedNpcId(null);
+    setInspectorTab('feed');
+    setShowStoryBriefing(false);
+    setShowSaveArchive(false);
+    setShowEndingCodex(true);
+  };
+
+  const handleDeleteSavedWorld = async (worldId: string) => {
+    if (world?.worldId === worldId || activeWorldIdRef.current === worldId) {
+      activeWorldIdRef.current = null;
+      clearActiveWorld();
+      setWorld(null);
+      setShowEndingCodex(false);
+      setShowPoster(false);
+      setShowStoryBriefing(false);
+    }
+    await api.deleteWorld(worldId);
+    setSavedWorlds((prev) => prev.filter((w) => w.worldId !== worldId));
+    showNotification('存档已删除', '该局推演存档已从历史列表中移除。', 'info');
   };
 
   const handleForgeWorld = async (payload: {
@@ -212,6 +363,8 @@ export const App: React.FC = () => {
     const res = await api.forgeWorld(payload);
     setShowWorldForge(false);
     resetTrackingRefs(res.world);
+    activeWorldIdRef.current = res.world.worldId;
+    persistActiveWorld(res.world.worldId);
     setWorld(res.world);
     setSelectedNpcId(null);
     setInspectorTab('feed');
@@ -219,27 +372,43 @@ export const App: React.FC = () => {
     showNotification('世界锻造完成', `已从你的种子材料生成《${res.world.title}》！`, 'success');
   };
 
+  const handleBackHome = async () => {
+    const prevId = world?.worldId || activeWorldIdRef.current;
+    activeWorldIdRef.current = null;
+    clearActiveWorld();
+    setWorld(null);
+    setShowEndingCodex(false);
+    setShowPoster(false);
+    setShowStoryBriefing(false);
+    if (prevId) {
+      void api.pauseWorld(prevId).catch(() => {});
+    }
+    void refreshLobby();
+  };
+
   const handleToggleRun = async () => {
     if (!world) return;
+    const targetId = world.worldId;
     if (world.activeDilemma) {
       setDilemmaMinimized(false);
       return;
     }
     if (world.status === 'running') {
-      const res = await api.pauseWorld(world.worldId);
-      setWorld(res.world);
+      const res = await api.pauseWorld(targetId);
+      if (activeWorldIdRef.current === targetId) setWorld(res.world);
     } else {
-      const res = await api.startWorld(world.worldId);
-      setWorld(res.world);
+      const res = await api.startWorld(targetId);
+      if (activeWorldIdRef.current === targetId) setWorld(res.world);
     }
   };
 
   const handleStepOnce = async () => {
     if (!world || stepping) return;
+    const targetId = world.worldId;
     setStepping(true);
     try {
-      const res = await api.stepWorld(world.worldId);
-      setWorld(res.world);
+      const res = await api.stepWorld(targetId);
+      if (activeWorldIdRef.current === targetId) setWorld(res.world);
     } finally {
       setStepping(false);
     }
@@ -412,11 +581,48 @@ export const App: React.FC = () => {
     };
   };
 
+  const handleGroupSpeak = async (
+    targetNpcIds: string[],
+    message: string
+  ): Promise<GroupDialogueEntry | null> => {
+    if (!world) return null;
+    const targetId = world.worldId;
+    const res = await api.groupSpeak(targetId, { targetNpcIds, message });
+    if (activeWorldIdRef.current === targetId) setWorld(res.world);
+    soundscape.cardPlay();
+    return res.entry;
+  };
+
   const handleRefreshWorld = useCallback(async () => {
     if (!world) return;
-    const res = await api.getWorld(world.worldId);
-    setWorld(res.world);
+    const targetId = world.worldId;
+    const res = await api.getWorld(targetId);
+    if (activeWorldIdRef.current === targetId) setWorld(res.world);
   }, [world]);
+
+  // ---- SEAMLESS RESTORE LOADING SHELL (Zero-flash F5 reload) ----------------
+  if (!world && restoringWorld) {
+    return (
+      <div
+        className="gallery-page"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexDirection: 'column',
+          gap: 12,
+        }}
+        data-testid="world-restoring-shell"
+      >
+        <div className="gallery-grid-bg" />
+        <Sparkles size={24} color="#E8BE76" />
+        <div className="serif" style={{ fontSize: 17, fontWeight: 800, color: '#FAF3E3' }}>
+          正在恢复你的剧场进度…
+        </div>
+        <div style={{ fontSize: 12, color: '#8F9BB0' }}>所有幕次、单人私聊与多人对质记录完整保留中</div>
+      </div>
+    );
+  }
 
   // ---- LOBBY / SCENARIO GALLERY VIEW ---------------------------------------
   if (!world) {
@@ -429,9 +635,21 @@ export const App: React.FC = () => {
           loadingScenarioId={loadingScenarioId}
           onStartScenario={handleStartScenario}
           onResumeWorld={handleResumeWorld}
+          onOpenSaveArchive={() => void handleOpenSaveArchive()}
           onOpenWorldForge={() => setShowWorldForge(true)}
           onOpenProviderSettings={() => setShowProviderSettings(true)}
         />
+        {showSaveArchive && (
+          <SaveArchiveModal
+            savedWorlds={savedWorlds}
+            activeWorldId={null}
+            loading={loadingSaves}
+            onClose={() => setShowSaveArchive(false)}
+            onResumeWorld={handleResumeWorld}
+            onOpenReview={handleOpenReviewFromArchive}
+            onDeleteWorld={handleDeleteSavedWorld}
+          />
+        )}
         {showWorldForge && (
           <WorldForgeModal onClose={() => setShowWorldForge(false)} onForge={handleForgeWorld} />
         )}
@@ -456,11 +674,7 @@ export const App: React.FC = () => {
         stepping={stepping}
         uiMode={uiMode}
         onToggleUiMode={() => setUiMode((m) => (m === 'story' ? 'director' : 'story'))}
-        onBackHome={async () => {
-          await api.pauseWorld(world.worldId).catch(() => {});
-          setWorld(null);
-          refreshLobby();
-        }}
+        onBackHome={handleBackHome}
         onToggleRun={handleToggleRun}
         onStepOnce={handleStepOnce}
         onChangeSpeed={async (speedMs) => {
@@ -474,6 +688,7 @@ export const App: React.FC = () => {
         onSwitchBranch={handleSwitchBranch}
         onOpenPoster={() => setShowPoster(true)}
         onOpenEndingCodex={() => setShowEndingCodex(true)}
+        onOpenSaveArchive={() => void handleOpenSaveArchive()}
         onOpenStoryBriefing={() => {
           setBriefingFirstEntry(false);
           setShowStoryBriefing(true);
@@ -502,10 +717,12 @@ export const App: React.FC = () => {
             onStepOnce={handleStepOnce}
             onIntervene={handleIntervene}
             onSpeakToNpc={handleSpeakToNpc}
+            onGroupSpeak={handleGroupSpeak}
             onInvestigateClue={handleInvestigateClue}
             onForkBranch={handleForkBranch}
             onSwitchBranch={handleSwitchBranch}
             onOpenEndingCodex={() => setShowEndingCodex(true)}
+            onOpenPoster={() => setShowPoster(true)}
             onOpenStoryBriefing={() => {
               setBriefingFirstEntry(false);
               setShowStoryBriefing(true);
@@ -841,6 +1058,17 @@ export const App: React.FC = () => {
       )}
 
       {/* Modals */}
+      {showSaveArchive && (
+        <SaveArchiveModal
+          savedWorlds={savedWorlds}
+          activeWorldId={world.worldId}
+          loading={loadingSaves}
+          onClose={() => setShowSaveArchive(false)}
+          onResumeWorld={handleResumeWorld}
+          onOpenReview={handleOpenReviewFromArchive}
+          onDeleteWorld={handleDeleteSavedWorld}
+        />
+      )}
       {showPoster && (
         <ChroniclePosterModal
           world={world}

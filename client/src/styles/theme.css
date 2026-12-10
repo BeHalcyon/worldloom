@@ -657,7 +657,7 @@ input[type='range'].brass-slider::-webkit-slider-thumb {
 .story-canvas-frame {
   position: relative;
   flex: 1;
-  min-height: 340px;
+  min-height: 260px;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(212, 163, 89, 0.22);
@@ -686,7 +686,7 @@ input[type='range'].brass-slider::-webkit-slider-thumb {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   overflow-x: auto;
   padding-bottom: 2px;
   scrollbar-width: thin;
@@ -696,8 +696,8 @@ input[type='range'].brass-slider::-webkit-slider-thumb {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 10px 4px 5px;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
   border-radius: 99px;
   background: rgba(12, 16, 24, 0.78);
   border: 1px solid rgba(232, 223, 200, 0.11);
@@ -820,9 +820,9 @@ input[type='range'].brass-slider::-webkit-slider-thumb {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 99px;
   background: rgba(75, 163, 155, 0.2);
   border: 1px solid rgba(75, 163, 155, 0.48);
@@ -1250,4 +1250,433 @@ input[type='range'].brass-slider::-webkit-slider-thumb {
   border-color: rgba(75, 163, 155, 0.52);
   background: rgba(75, 163, 155, 0.15);
   color: #93e5dd;
+}
+
+/* ============================================================================
+   V3 Player UX Upgrades: Quick-Resume, Save Archive, Worldview Strip,
+   Causal Bridge, Contextual Director Hint, Group Confrontation & Trend Review
+   ============================================================================ */
+
+/* 1. Lobby Top Quick-Resume Banner */
+.quick-resume-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 11px 16px;
+  margin-bottom: 20px;
+  border-radius: 12px;
+  background: linear-gradient(
+    120deg,
+    rgba(212, 163, 89, 0.15) 0%,
+    rgba(19, 27, 40, 0.94) 55%,
+    rgba(75, 163, 155, 0.14) 100%
+  );
+  border: 1px solid rgba(232, 190, 118, 0.42);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+}
+
+/* 2. Save Archive Modal */
+.save-archive-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.save-archive-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(22, 29, 43, 0.92), rgba(14, 19, 28, 0.96));
+  border: 1px solid rgba(232, 223, 200, 0.12);
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.save-archive-card:hover {
+  border-color: rgba(212, 163, 89, 0.42);
+  background: linear-gradient(160deg, rgba(26, 34, 49, 0.95), rgba(16, 22, 33, 0.98));
+}
+
+.save-archive-card--active {
+  border-color: rgba(75, 163, 155, 0.55);
+  box-shadow: 0 0 0 1px rgba(75, 163, 155, 0.25), 0 10px 26px rgba(0, 0, 0, 0.32);
+}
+
+/* 3. Story Briefing 3-Column Worldview Pillars Strip */
+.worldview-pillars-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .worldview-pillars-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.worldview-pillar-card {
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(11, 16, 25, 0.78);
+  border: 1px solid rgba(232, 223, 200, 0.1);
+  border-top-width: 2.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.worldview-pillar-card--setting {
+  border-top-color: #e8be76;
+}
+
+.worldview-pillar-card--spark {
+  border-top-color: #e05a47;
+}
+
+.worldview-pillar-card--stakes {
+  border-top-color: #4ba39b;
+}
+
+.worldview-pillar-title {
+  font-size: 11.4px;
+  font-weight: 800;
+  color: #f6ebd6;
+  letter-spacing: 0.02em;
+}
+
+.worldview-pillar-text {
+  font-size: 11.7px;
+  color: #bcc8db;
+  line-height: 1.48;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 4. Causal Bridge & Contextual 1-Line Director Hint Bar */
+.turn-beat-bridge {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(75, 163, 155, 0.14), rgba(212, 163, 89, 0.1));
+  border: 1px solid rgba(75, 163, 155, 0.34);
+  font-size: 11.6px;
+  color: #dff4f1;
+  line-height: 1.45;
+}
+
+.act-director-hint {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 9px;
+  background: linear-gradient(90deg, rgba(20, 28, 41, 0.9), rgba(15, 22, 32, 0.85));
+  border: 1px solid rgba(212, 163, 89, 0.24);
+  font-size: 11.5px;
+  color: #d6dfee;
+  min-width: 0;
+}
+
+.act-director-hint-badge {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #f3d28b;
+  padding: 1.5px 7px;
+  border-radius: 99px;
+  background: rgba(212, 163, 89, 0.16);
+  border: 1px solid rgba(212, 163, 89, 0.36);
+  white-space: nowrap;
+}
+
+.act-director-hint-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #c8d3e4;
+}
+
+.act-director-hint-cta {
+  flex-shrink: 0;
+  background: rgba(75, 163, 155, 0.18);
+  border: 1px solid rgba(75, 163, 155, 0.48);
+  color: #93e8df;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 10.8px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.act-director-hint-cta:hover {
+  background: rgba(75, 163, 155, 0.3);
+}
+
+/* 5. Multi-Person Group Chat / Roundtable Confrontation */
+.story-chat-mode-bar {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 12px;
+  background: rgba(12, 17, 26, 0.9);
+  border-bottom: 1px solid rgba(232, 223, 200, 0.09);
+}
+
+.story-chat-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 223, 200, 0.12);
+  background: rgba(19, 26, 38, 0.72);
+  color: #9ba8bd;
+  font-size: 11.8px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.story-chat-mode-pill:hover {
+  color: #f4ecdb;
+  border-color: rgba(212, 163, 89, 0.35);
+}
+
+.story-chat-mode-pill.active {
+  background: rgba(212, 163, 89, 0.18);
+  border-color: rgba(232, 190, 118, 0.58);
+  color: #f8de9d;
+  box-shadow: 0 4px 14px rgba(212, 163, 89, 0.16);
+}
+
+.story-chat-mode-pill--group.active {
+  background: linear-gradient(135deg, rgba(224, 90, 71, 0.24), rgba(212, 163, 89, 0.2));
+  border-color: rgba(238, 126, 98, 0.65);
+  color: #ffd0c4;
+  box-shadow: 0 4px 16px rgba(224, 90, 71, 0.2);
+}
+
+.story-chat-mode-count {
+  font-size: 10px;
+  padding: 0.5px 6px;
+  border-radius: 99px;
+  background: rgba(255, 164, 148, 0.22);
+  color: #ffdcd5;
+}
+
+.group-participant-bar {
+  flex-shrink: 0;
+  padding: 9px 13px 10px;
+  background: linear-gradient(180deg, rgba(24, 29, 42, 0.94), rgba(16, 22, 33, 0.92));
+  border-bottom: 1px solid rgba(224, 90, 71, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group-participant-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.group-participant-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 4px;
+  border-radius: 99px;
+  background: rgba(11, 15, 23, 0.8);
+  border: 1px solid rgba(232, 223, 200, 0.14);
+  color: #b7c3d6;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.group-participant-chip:hover {
+  border-color: rgba(232, 190, 118, 0.45);
+  color: #f4ecdb;
+}
+
+.group-participant-chip.selected {
+  background: linear-gradient(135deg, rgba(212, 163, 89, 0.24), rgba(224, 90, 71, 0.16));
+  border-color: rgba(232, 190, 118, 0.72);
+  color: #faf3e3;
+  box-shadow: 0 0 12px rgba(212, 163, 89, 0.18);
+}
+
+.group-all-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 9px;
+  border-radius: 99px;
+  font-size: 10.8px;
+  font-weight: 700;
+  cursor: pointer;
+  background: rgba(75, 163, 155, 0.14);
+  border: 1px solid rgba(75, 163, 155, 0.45);
+  color: #93e8df;
+  transition: all 0.15s ease;
+}
+
+.group-all-chip:hover,
+.group-all-chip.active {
+  background: rgba(75, 163, 155, 0.28);
+  border-color: #63cfc5;
+  color: #d7fbf7;
+}
+
+.group-recipients-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e8be76;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(232, 190, 118, 0.28);
+}
+
+.group-reactions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 6px;
+  border-left: 2px solid rgba(224, 90, 71, 0.35);
+}
+
+.group-reaction-card {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, rgba(24, 31, 45, 0.92), rgba(15, 21, 31, 0.96));
+  border: 1px solid rgba(232, 223, 200, 0.12);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  min-width: 0;
+}
+
+.group-reaction-card--thinking {
+  border-color: rgba(232, 190, 118, 0.42);
+  background: linear-gradient(155deg, rgba(30, 35, 48, 0.94), rgba(18, 22, 33, 0.96));
+}
+
+.group-clash-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: linear-gradient(120deg, rgba(224, 90, 71, 0.16), rgba(212, 163, 89, 0.14));
+  border: 1px solid rgba(232, 190, 118, 0.44);
+  font-size: 11.8px;
+  color: #f4e6cc;
+  line-height: 1.5;
+}
+
+/* 6. Interactive SVG Trend Chart & Run Review Cards */
+.trend-chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: linear-gradient(165deg, rgba(20, 27, 40, 0.92), rgba(12, 17, 26, 0.96));
+  border: 1px solid rgba(212, 163, 89, 0.26);
+  min-width: 0;
+}
+
+.trend-chart-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.trend-point-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(9, 13, 20, 0.72);
+  border: 1px solid rgba(232, 223, 200, 0.1);
+}
+
+.review-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(23, 30, 44, 0.9), rgba(14, 19, 29, 0.95));
+  border: 1px solid rgba(75, 163, 155, 0.3);
+  min-width: 0;
+}
+
+.review-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 7px;
+}
+
+.review-stat-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: rgba(10, 14, 22, 0.72);
+  border: 1px solid rgba(232, 223, 200, 0.09);
+  font-size: 11.4px;
+  white-space: nowrap;
+}
+
+.review-turning-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(11, 16, 24, 0.66);
+  border: 1px solid rgba(232, 223, 200, 0.08);
+  border-left: 2.5px solid rgba(232, 190, 118, 0.55);
+}
+
+.review-fate-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+}
+
+.review-fate-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(12, 17, 26, 0.78);
+  border: 1px solid rgba(232, 223, 200, 0.1);
+  min-width: 0;
+  transition: border-color 0.15s ease;
+}
+
+.review-fate-card:hover {
+  border-color: rgba(212, 163, 89, 0.35);
 }

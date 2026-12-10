@@ -624,31 +624,45 @@ function getMetricValue(world: WorldState, metric: MissionCondition['metric']): 
 
 export function evaluateMissionProgress(world: WorldState, mission: MissionObjective): MissionObjective {
   let totalRatio = 0;
+  let satisfiedCount = 0;
   let allSatisfied = true;
 
   const conditions = mission.conditions.map((c) => {
     const currentValue = getMetricValue(world, c.metric);
     const satisfied = c.comparator === '>=' ? currentValue >= c.targetValue : currentValue <= c.targetValue;
-    if (!satisfied) allSatisfied = false;
+    if (satisfied) {
+      satisfiedCount += 1;
+    } else {
+      allSatisfied = false;
+    }
 
     let ratio = 0;
     if (satisfied) {
       ratio = 1;
     } else if (c.comparator === '>=') {
-      ratio = Math.max(0, Math.min(0.99, currentValue / Math.max(1, c.targetValue)));
+      // Partial credit capped strictly at 0.45 so failing conditions NEVER inflate progress to 75%+!
+      const raw = Math.max(0, Math.min(1, currentValue / Math.max(1, c.targetValue)));
+      ratio = raw * 0.45;
     } else {
-      // Lower-is-better metric (e.g. panic <= 38 from 100)
+      // Lower-is-better metric (e.g. panic <= 44 from 100)
       const dist = Math.max(0, currentValue - c.targetValue);
-      ratio = Math.max(0, Math.min(0.99, 1 - dist / Math.max(25, 100 - c.targetValue)));
+      const raw = Math.max(0, Math.min(1, 1 - dist / Math.max(25, 100 - c.targetValue)));
+      ratio = raw * 0.45;
     }
     totalRatio += ratio;
     return { ...c, currentValue, satisfied };
   });
 
-  const progressPercent = Math.round((totalRatio / Math.max(1, conditions.length)) * 100);
   const completedNow = allSatisfied && (world.environment.tick >= 2 || mission.isSandbox);
   const failedAtEnd =
     !allSatisfied && !mission.isSandbox && world.environment.tick >= world.environment.maxTicks;
+
+  // When mission has ended & failed, show exact satisfied condition ratio (e.g. 1/3 -> 33%, NEVER misleading 75%!)
+  const progressPercent = completedNow
+    ? 100
+    : failedAtEnd
+      ? Math.round((satisfiedCount / Math.max(1, conditions.length)) * 100)
+      : Math.min(99, Math.round((totalRatio / Math.max(1, conditions.length)) * 100));
 
   return {
     ...mission,
@@ -666,6 +680,8 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
   const v = world.environment.vitals;
   const clues = world.clues || [];
   const dilemmas = world.resolvedDilemmas || [];
+  const flags = new Set(world.narrativeFlags || []);
+  const resolvedChoiceIds = new Set(dilemmas.map((d) => d.choiceId));
   const mission = world.activeMission ? evaluateMissionProgress(world, world.activeMission) : undefined;
   const missionCompleted = Boolean(mission && !mission.isSandbox && mission.status === 'completed');
   const exposedAny = clues.some((c) => c.usedInConfrontation);
@@ -675,9 +691,23 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
 
   let chosen: EndingDefinition;
 
-  // Scenario-specific custom endings for quick-starter dramas
+  // Scenario-specific custom endings for quick-starter dramas (respecting decisive narrativeFlags!)
   if (world.scenarioId === 'palace_tea') {
-    if (v.panic >= 64 || v.trust <= 34 || v.order <= 32) {
+    const palaceMasterstroke =
+      flags.has('palace_truth_resolved') ||
+      flags.has('palace_empress_cleared') ||
+      resolvedChoiceIds.has('ch_palace2_full_truth');
+    const palaceBurned = flags.has('palace_burned') || resolvedChoiceIds.has('ch_palace2_burn_court');
+    const palaceFramedConcubine =
+      flags.has('palace_concubine_down') || resolvedChoiceIds.has('ch_palace2_frame_concubine');
+
+    if (palaceBurned && !(v.trust >= 68 && v.panic <= 36)) {
+      chosen = pickById('ending_palace_blood_banquet');
+    } else if (palaceMasterstroke && v.panic < 76 && v.trust >= 38) {
+      chosen = pickById('ending_palace_phoenix_dawn');
+    } else if (palaceFramedConcubine && v.panic < 74 && v.order >= 40) {
+      chosen = pickById('ending_palace_iron_crown');
+    } else if (v.panic >= 64 || v.trust <= 34 || v.order <= 32) {
       chosen = pickById('ending_palace_blood_banquet');
     } else if (v.trust >= 58 && v.panic <= 46) {
       chosen = pickById('ending_palace_phoenix_dawn');
@@ -685,9 +715,25 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
       chosen = pickById('ending_palace_iron_crown');
     }
   } else if (world.scenarioId === 'celebrity_scandal') {
-    if (v.panic >= 64 || v.trust <= 34 || v.resources <= 30) {
+    const scandalReconciled =
+      flags.has('scandal_reconciled') || resolvedChoiceIds.has('ch_scandal2_live_reconcile');
+    const scandalFullExposed =
+      flags.has('scandal_full_exposed') || resolvedChoiceIds.has('ch_scandal2_full_expose');
+    const scandalCapitalWash =
+      flags.has('scandal_capital_wash') || resolvedChoiceIds.has('ch_scandal2_cold_cut');
+
+    if (scandalFullExposed && !(v.trust >= 68 && v.panic <= 36)) {
       chosen = pickById('ending_scandal_total_cancel');
-    } else if (v.trust >= 58 && v.panic <= 46) {
+    } else if (scandalReconciled && v.panic < 76 && v.trust >= 36) {
+      chosen = pickById('ending_scandal_pr_miracle');
+    } else if (scandalCapitalWash && v.panic < 74 && v.trust >= 28) {
+      chosen = pickById('ending_scandal_capital_wash');
+    } else if (v.panic >= 64 || v.trust <= 34 || v.resources <= 30) {
+      chosen = pickById('ending_scandal_total_cancel');
+    } else if (
+      (v.trust >= 58 && v.panic <= 46) ||
+      (flags.has('tax_cleared') && flags.has('scandal_apologized') && v.trust >= 52 && v.panic <= 52)
+    ) {
       chosen = pickById('ending_scandal_pr_miracle');
     } else {
       chosen = pickById('ending_scandal_capital_wash');
@@ -702,6 +748,12 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
     v.panic <= 45
   ) {
     chosen = pickById('ending_puppet_master');
+  } else if (
+    (flags.has('layoff_reconciled') || flags.has('chibi_fire_victory')) &&
+    v.panic < 64 &&
+    v.trust >= 48
+  ) {
+    chosen = pickById('ending_golden_accord');
   } else if (v.order <= 30 && v.panic >= 68) {
     chosen = pickById('ending_total_anarchy');
   } else if (v.panic >= 74) {
@@ -727,6 +779,13 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
   }
 
   // Compute transparent 0..1000 gameplay score
+  const masterstrokeBonus =
+    flags.has('scandal_reconciled') ||
+    flags.has('palace_truth_resolved') ||
+    flags.has('layoff_reconciled') ||
+    flags.has('chibi_fire_victory')
+      ? 60
+      : 0;
   const vitalScore =
     v.order * 1.4 +
     v.trust * 1.8 +
@@ -737,7 +796,8 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
     Math.min(120, clues.length * 30) +
     Math.min(100, dilemmas.length * 25) +
     (missionCompleted ? 100 : 0) +
-    (exposedAny ? 40 : 0);
+    (exposedAny ? 40 : 0) +
+    masterstrokeBonus;
   const score = Math.max(50, Math.min(1000, Math.round(vitalScore * 0.88 + agencyBonus)));
 
   const activeBranch = world.branches.find((b) => b.id === world.activeBranchId);

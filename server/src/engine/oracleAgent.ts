@@ -9,7 +9,25 @@ function classifyEndingArchetype(world: WorldState): {
   headline: string;
   subHeadline: string;
 } {
+  if (world.ending) {
+    const end = world.ending.ending;
+    return {
+      title: end.title,
+      badge: `${end.rank}级结局`,
+      headline: `${end.title}：《${world.title}》第 ${world.environment.tick} 幕实录`,
+      subHeadline: end.verdict,
+    };
+  }
+  const flags = new Set(world.narrativeFlags || []);
   const v = world.environment.vitals;
+  if (flags.has('scandal_reconciled') || flags.has('palace_truth_resolved') || flags.has('layoff_reconciled')) {
+    return {
+      title: '逆风翻盘 · 共识破局',
+      badge: '反转胜局',
+      headline: `绝境反杀：《${world.title}》关键和解定鼎局势`,
+      subHeadline: `信任 ${Math.round(v.trust)} · 秩序 ${Math.round(v.order)} · 恐慌压至 ${Math.round(v.panic)}`,
+    };
+  }
   if (v.panic >= 72 && v.order <= 42) {
     return {
       title: '谣言雪崩 · 失控狂潮',
@@ -53,35 +71,103 @@ function classifyEndingArchetype(world: WorldState): {
 /**
  * OracleAgent (MiroFish ReportAgent 2.0)
  *
- * Synthesizes multi-dimensional predictive intelligence reports, answers
- * GraphRAG-grounded analytical questions, and conducts in-character NPC interviews
- * at ANY tick of the simulation (not blocked on end-of-run deadlock!).
+ * Synthesizes instant (<10ms) playthrough-grounded intelligence reports (with optional
+ * on-demand AI zinger polish via `{ enhanceWithAi: true }`), answers GraphRAG-grounded
+ * analytical questions, and conducts in-character NPC interviews at ANY tick!
  */
 export class OracleAgent {
   constructor(private readonly providerManager: ProviderManager) {}
 
-  public async generateReport(world: WorldState): Promise<SimulationReport> {
+  public async generateReport(
+    world: WorldState,
+    options?: { enhanceWithAi?: boolean }
+  ): Promise<SimulationReport> {
+    const enhanceWithAi = options?.enhanceWithAi === true;
     const branchLabel =
       world.branches.find((b) => b.id === world.activeBranchId)?.label || '世界线 α';
     const archetype = classifyEndingArchetype(world);
     const v = world.environment.vitals;
+    const rules = world.environment.rules;
+    const resolvedDilemmas = world.resolvedDilemmas || [];
+    const groupDialogues = world.groupDialogues || [];
+    const clues = world.clues || [];
+    const soloChatCount = world.npcs.reduce((sum, n) => sum + (n.playerConversationHistory?.length || 0), 0);
+    const roleLabel = world.playerPersona?.roleName || world.player.name;
 
-    const topTurning = world.events
-      .filter((e) => e.severity === 'critical' || e.severity === 'high' || e.kind === 'intervention')
-      .slice(-5);
+    // 1. Key Turning Points: prioritize ACTUAL resolved dilemmas, group roundtables, confrontations & breaking points!
+    const keyTurningPoints: SimulationReport['keyTurningPoints'] = [];
+    const seenPointKeys = new Set<string>();
+    const pushPoint = (tick: number, clockLabel: string, title: string, analysis: string) => {
+      const k = `${tick}:${title.slice(0, 14)}`;
+      if (seenPointKeys.has(k)) return;
+      seenPointKeys.add(k);
+      keyTurningPoints.push({ tick, clockLabel, title, analysis });
+    };
 
-    const factionVerdicts = world.factions.map((f) => {
+    for (const d of resolvedDilemmas) {
+      const beatClock =
+        world.turnBeats?.find((b) => b.tick === d.tick)?.clockLabel || `第 ${d.tick} 幕`;
+      pushPoint(
+        d.tick,
+        beatClock,
+        `关键拍板：${d.choiceLabel.slice(0, 26)}`,
+        d.outcomeSummary
+      );
+    }
+    for (const g of groupDialogues.slice(-2)) {
+      pushPoint(
+        g.tick,
+        g.clockLabel,
+        `多人对质：${g.targetNpcNames.slice(0, 3).join(' × ')}`,
+        g.clashSummary || `${g.senderName}当面质询「${g.playerText.slice(0, 32)}」`
+      );
+    }
+    const salientEvents = world.events
+      .filter(
+        (e) =>
+          e.kind === 'breaking_point' ||
+          e.kind === 'confrontation' ||
+          e.kind === 'turning_point' ||
+          e.kind === 'ending' ||
+          e.severity === 'critical' ||
+          e.kind === 'intervention'
+      )
+      .slice(-6);
+    for (const e of salientEvents) {
+      pushPoint(e.tick, e.clockLabel, e.title, e.description);
+    }
+    keyTurningPoints.sort((a, b) => a.tick - b.tick);
+    const topTurningPoints = keyTurningPoints.slice(-5);
+
+    // 2. Distinct, member-grounded Faction Verdicts
+    const factionVerdicts = world.factions.map((f, idx) => {
       const members = world.npcs.filter((n) => n.factionId === f.id);
+      const lead = [...members].sort((a, b) => b.influence - a.influence)[0];
       const avgHope = members.reduce((s, m) => s + m.emotions.hope, 0) / Math.max(1, members.length);
       const avgAnger = members.reduce((s, m) => s + m.emotions.anger, 0) / Math.max(1, members.length);
-      const outcome =
-        f.influence >= 65
-          ? `占据话语权高地（影响力 ${f.influence}），成功将核心议程推向全场焦点。`
-          : avgAnger > 60
-            ? `情绪激烈反弹（凝聚力 ${f.cohesion}），正在酝酿更具对抗性的下一步行动。`
-            : avgHope > 58
-              ? `保持审慎乐观，成为跨阵营沟通与温和妥协的潜在桥梁。`
-              : `陷入防御性观望，内部意见出现分化迹象。`;
+      const avgFear = members.reduce((s, m) => s + m.emotions.fear, 0) / Math.max(1, members.length);
+      const brokenMember = members.find((m) => m.breakingPointTriggered);
+      const talkedMember = members.find((m) => (m.playerConversationHistory?.length || 0) > 0);
+
+      let outcome: string;
+      if (brokenMember) {
+        outcome = `${brokenMember.name}率先突破心理防线触发「${brokenMember.breakingPointLabel}」，直接改写了${f.name}的走向（影响力 ${f.influence}）。`;
+      } else if (f.influence >= 65 && avgHope >= 54) {
+        outcome = `${lead ? `在${lead.name}带动下` : ''}稳居全场话语权高地（影响力 ${f.influence}），核心诉求已基本落地。`;
+      } else if (avgAnger >= 60) {
+        outcome = `${lead ? `${lead.name}等成员` : '阵营内部'}火气高涨（凝聚力 ${f.cohesion}），对立情绪随时可能再次引爆。`;
+      } else if (avgFear >= 62) {
+        outcome = `高压与流言令${lead ? `${lead.name}一派` : '该阵营'}陷入高度紧绷（恐惧均值 ${Math.round(avgFear)}），被迫转入全面自保。`;
+      } else if (talkedMember) {
+        outcome = `经由你与${talkedMember.name}的直接交锋，${f.name}正重新评估站队策略（影响力 ${f.influence} · 凝聚力 ${f.cohesion}）。`;
+      } else {
+        const neutralVariants = [
+          `${lead ? `${lead.name}暂且按兵不动` : '整体保持克制'}，静观各方亮出最后底牌（影响力 ${f.influence}）。`,
+          `内部仍在权衡利弊得失（凝聚力 ${f.cohesion}），成为决定下一阶段风向的摇摆砝码。`,
+          `在风波中守住了基本盘（影响力 ${f.influence}），等待更清晰的实证或妥协信号。`,
+        ];
+        outcome = neutralVariants[idx % neutralVariants.length];
+      }
       return {
         factionName: f.name,
         color: f.color,
@@ -90,6 +176,7 @@ export class OracleAgent {
       };
     });
 
+    // 3. Rumor Autopsy
     const rumorAutopsy = world.rumors.slice(0, 4).map((r) => {
       const reachPercent = Math.round((r.carrierIds.length / Math.max(1, world.npcs.length)) * 100);
       return {
@@ -105,65 +192,151 @@ export class OracleAgent {
       };
     });
 
-    // Pick 3 vivid iconic quotes paired with the speaker's hidden inner monologue!
-    const quotedNpcs = [...world.npcs]
-      .filter((n) => n.thoughtHistory.length > 0)
-      .sort((a, b) => b.thoughtHistory.length * b.influence - a.thoughtHistory.length * a.influence)
-      .slice(0, 3);
+    // 4. Iconic Quotes: prioritize ACTUAL player dialogue & group confrontation highlights!
+    const iconicQuotes: SimulationReport['iconicQuotes'] = [];
+    const seenQuoteSpeakers = new Set<string>();
 
-    const iconicQuotes = quotedNpcs.map((n) => {
-      const best =
-        [...n.thoughtHistory].reverse().find((t) => t.isDeceptive && t.publicSpeech) ||
-        n.thoughtHistory[n.thoughtHistory.length - 1];
-      return {
-        npcName: n.name,
-        role: n.role,
-        quote: best?.publicSpeech || n.currentBubble?.text || '局势走到这一步，没人能置身事外。',
-        innerTruth: best?.innerMonologue || n.secretAgenda,
-      };
-    });
+    // First pull from player's real 1-on-1 dialogues (most intense/recent first)
+    const chattedNpcs = [...world.npcs]
+      .filter((n) => (n.playerConversationHistory?.length || 0) > 0)
+      .sort((a, b) => (b.playerConversationHistory?.length || 0) - (a.playerConversationHistory?.length || 0));
+    for (const n of chattedNpcs) {
+      if (iconicQuotes.length >= 2) break;
+      const hist = n.playerConversationHistory || [];
+      const bestTurn =
+        [...hist].reverse().find((t) => t.moodShiftNote && /慌了|真怒|拆穿|松口/.test(t.moodShiftNote)) ||
+        hist[hist.length - 1];
+      if (bestTurn) {
+        seenQuoteSpeakers.add(n.id);
+        iconicQuotes.push({
+          npcName: n.name,
+          role: n.role,
+          quote: bestTurn.npcReply,
+          innerTruth: bestTurn.innerMonologue || n.secretAgenda,
+        });
+      }
+    }
 
-    let executiveSummary = `经过 ${world.environment.tick} 刻群体自主演化与空间博弈，【${branchLabel}】呈现出「${archetype.title}」的宏观形态。当前秩序 ${Math.round(
-      v.order
-    )}、信任 ${Math.round(v.trust)}、资源 ${Math.round(v.resources)}、恐慌 ${Math.round(
-      v.panic
-    )}。本地时序知识图谱共记录 ${world.graph.nodes.length} 个核心实体与 ${
-      world.graph.edges.length
-    } 条动态关系演化轨迹。`;
+    // Pull standout reaction from group dialogues if available
+    if (iconicQuotes.length < 3 && groupDialogues.length > 0) {
+      const latestGroup = groupDialogues[groupDialogues.length - 1];
+      const standout =
+        latestGroup.reactions.find((r) => !seenQuoteSpeakers.has(r.npcId)) || latestGroup.reactions[0];
+      if (standout) {
+        seenQuoteSpeakers.add(standout.npcId);
+        iconicQuotes.push({
+          npcName: standout.npcName,
+          role: standout.npcRole,
+          quote: standout.speech,
+          innerTruth: standout.innerThought || latestGroup.clashSummary || '多人对质中暗自盘算后手',
+        });
+      }
+    }
+
+    // Fill remaining slots from NPC thoughtHistory
+    if (iconicQuotes.length < 3) {
+      const quotedNpcs = [...world.npcs]
+        .filter((n) => !seenQuoteSpeakers.has(n.id) && n.thoughtHistory.length > 0)
+        .sort((a, b) => b.thoughtHistory.length * b.influence - a.thoughtHistory.length * a.influence);
+      for (const n of quotedNpcs) {
+        if (iconicQuotes.length >= 3) break;
+        const best =
+          [...n.thoughtHistory].reverse().find((t) => t.isDeceptive && t.publicSpeech) ||
+          n.thoughtHistory[n.thoughtHistory.length - 1];
+        iconicQuotes.push({
+          npcName: n.name,
+          role: n.role,
+          quote: best?.publicSpeech || n.currentBubble?.text || '局势走到这一步，没人能置身事外。',
+          innerTruth: best?.innerMonologue || n.secretAgenda,
+        });
+      }
+    }
+
+    // 5. Playthrough-grounded Executive Summary
+    const actionBits: string[] = [];
+    if (soloChatCount > 0) actionBits.push(`私下交锋 ${soloChatCount} 轮`);
+    if (groupDialogues.length > 0) actionBits.push(`召集多人对质 ${groupDialogues.length} 场`);
+    if (resolvedDilemmas.length > 0) {
+      actionBits.push(
+        `关键拍板 ${resolvedDilemmas.length} 次（${resolvedDilemmas
+          .map((d) => `「${d.choiceLabel.slice(0, 14)}」`)
+          .join(' → ')}）`
+      );
+    }
+    if (clues.length > 0) actionBits.push(`查获实证 ${clues.length} 条`);
+
+    let executiveSummary = `你以【${roleLabel}】身份在《${world.title}》（${branchLabel}）推进至第 ${world.environment.tick} 幕，${
+      actionBits.length > 0 ? `先后完成${actionBits.join('、')}，` : ''
+    }最终铸就「${archetype.title}」格局。终盘态势：秩序 ${Math.round(v.order)}、信任 ${Math.round(
+      v.trust
+    )}、资源 ${Math.round(v.resources)}、恐慌 ${Math.round(v.panic)}。`;
 
     let futureForecast =
-      v.panic > 65
-        ? `若不立即注入高透明度的破冰措施或实质资源兜底，未来 12 小时内极可能发生核心人物公开决裂与不可逆的秩序崩塌。`
-        : v.trust > 60
-          ? `当前理性与对话力量已占上风，只要防范极端流言二次反扑，各方有望在下一阶段达成脆弱但可执行的妥协方案。`
-          : `各方仍在暗中试探底线，一位高影响力枢纽人物的倒戈，就足以让局势瞬间向失控或和解任一方向倾覆。`;
+      world.ending
+        ? world.ending.ending.epilogue
+        : v.panic > 65
+          ? `若不立即注入高透明度的破冰措施或召集核心人物当面摊牌，未来几幕内极可能触发不可逆的信任崩盘。`
+          : v.trust > 60
+            ? `当前理性与对话力量已占上风，只要防范极端流言二次反扑，各方有望顺利锁定体面收官。`
+            : `各方仍在暗中试探底线，一场多人对质或关键抉择，就足以让局势瞬间向和解或崩盘任一方向倾覆。`;
 
-    let counterfactualSuggestion = `建议立即点击「分裂世界线」，回到当前节点对最具影响力的角色执行“悄悄托梦”，或将“信息透明度”拉升至 80 以上再推进 8 刻，直观验证蝴蝶效应分叉！`;
-    let engineUsed = 'Local Oracle Synthesizer';
+    // 6. Dynamically Accurate Counterfactual Suggestion (NEVER asks to raise transparency > 80 if already >= 75!)
+    let counterfactualSuggestion: string;
+    const mostInfluential = [...world.npcs]
+      .filter((n) => n.id !== world.playerPersona?.npcId)
+      .sort((a, b) => b.influence - a.influence)[0];
+    if (resolvedDilemmas.length > 0) {
+      const lastDil = resolvedDilemmas[resolvedDilemmas.length - 1];
+      counterfactualSuggestion = `本局你在「${lastDil.title.slice(0, 18)}」选择了「${lastDil.choiceLabel.slice(0, 16)}」——建议分裂新世界线或重开一局改走截然相反的拍板路线${
+        groupDialogues.length === 0 ? '，并尝试把对立双方拉进「多人对质」现场施压' : ''
+      }，解锁另一条平行结局！`;
+    } else if (rules.informationTransparency < 75) {
+      counterfactualSuggestion = `当前信息透明度仅 ${Math.round(rules.informationTransparency)}，建议分裂世界线将其拉升至 80 以上并结合线索当面质询${
+        mostInfluential ? ` ${mostInfluential.name}` : ''
+      }，直观验证谣言链截断后的蝴蝶效应！`;
+    } else if (rules.rumorVirality > 45) {
+      counterfactualSuggestion = `当前信息透明度已达 ${Math.round(rules.informationTransparency)}，真正搅动局面的是高达 ${Math.round(
+        rules.rumorVirality
+      )} 的流言扩散势头——建议分裂世界线压低流言传染度或召集多人圆桌当场拆穿造谣源头！`;
+    } else if (v.panic > 55) {
+      counterfactualSuggestion = `透明度已高达 ${Math.round(rules.informationTransparency)} 但恐慌仍居 ${Math.round(
+        v.panic
+      )}——建议分裂世界线把敌对核心拉入「多人对质」现场化解僵局，或改演另一位主角体验镜像视角！`;
+    } else {
+      counterfactualSuggestion = `当前信息高度透明（${Math.round(rules.informationTransparency)}）且局面已稳——不妨分裂一条“混沌实验线”，反向关闭信息透明或对 ${
+        mostInfluential?.name || '高影响力人物'
+      } 施加高压试探，看看蝴蝶效应如何彻底反转结局！`;
+    }
 
-    // Enhance Executive Summary & Forecast via Antigravity ACP / LLM if live!
-    if (this.providerManager.canUseExternalAi()) {
+    let engineUsed = 'Instant Local Chronicle Synthesizer';
+
+    // Optional on-demand AI zinger polish ONLY when explicitly requested (`enhanceWithAi: true`)!
+    if (enhanceWithAi && this.providerManager.canUseExternalAi()) {
       const prompt = [
-        `你是升级版 MiroFish 的首席推演先知（ReportAgent 2.0）。请根据以下群体模拟数据，输出一段凝练、犀利、有电影感与社会心理学洞察的中文推演综述（JSON 格式：{ "executiveSummary": "...", "futureForecast": "...", "counterfactualSuggestion": "..." }）：`,
-        `场景：${world.title} (${branchLabel}, Tick ${world.environment.tick})`,
+        `你是升级版 MiroFish 的首席推演先知（ReportAgent 2.0）。请根据以下真实通关数据，写一段极具锐度、电影感与人物洞察的中文复盘评语（JSON 格式：{ "executiveSummary": "65-110字犀利总评，必须点名玩家实际对话或抉择", "futureForecast": "45-85字余韵展望", "counterfactualSuggestion": "45-80字结合当前真实参数的反事实建议（严禁在透明度已>=75时建议提高透明度！）" }）：`,
+        `场景：${world.title} (${branchLabel}, 第 ${world.environment.tick} 幕) | 玩家扮演：${roleLabel}`,
         `结局原型：${archetype.title}`,
         `核心指标：秩序=${Math.round(v.order)}, 信任=${Math.round(v.trust)}, 资源=${Math.round(v.resources)}, 恐慌=${Math.round(v.panic)}`,
-        `关键事件：${topTurning.map((e) => `${e.clockLabel} ${e.title}`).join('；')}`,
-        `主流谣言：${rumorAutopsy.map((r) => `${r.rumorTitle}(渗透${r.reachPercent}%)`).join('；')}`,
-        `人物名言：${iconicQuotes.map((q) => `${q.npcName}: ${q.quote}`).join(' | ')}`,
+        `世界规则：透明度=${Math.round(rules.informationTransparency)}, 流言传染=${Math.round(rules.rumorVirality)}, 稀缺度=${Math.round(rules.resourceScarcity)}`,
+        `关键转折：${topTurningPoints.map((e) => `${e.clockLabel} ${e.title}`).join('；')}`,
+        `真实对话名场面：${iconicQuotes.map((q) => `${q.npcName}: ${q.quote.slice(0, 48)}`).join(' | ')}`,
       ].join('\n');
 
       const aiRes = await this.providerManager.tryExternalGenerate({
-        systemPrompt: '你是顶级社会情景推演分析官，善于提炼涌现规律与因果链。请只输出合法 JSON。',
+        systemPrompt: '你是顶级社会情景推演影评人与分析官，毒舌、精准、有电影感。请只输出合法 JSON。',
         userPrompt: prompt,
         jsonMode: true,
         maxTokens: 600,
-        timeoutMs: 22000,
+        timeoutMs: 60000,
         priority: 'interactive',
       });
       if (aiRes) {
         try {
-          const cleaned = aiRes.text.replace(/```(?:json)?/gi, '').replace(/```/g, '').trim();
+          const cleaned = aiRes.text
+            .replace(/<think>[\s\S]*?<\/think>/gi, '')
+            .replace(/```(?:json)?/gi, '')
+            .replace(/```/g, '')
+            .trim();
           const start = cleaned.indexOf('{');
           const end = cleaned.lastIndexOf('}');
           if (start !== -1 && end > start) {
@@ -174,7 +347,7 @@ export class OracleAgent {
             engineUsed = aiRes.model || aiRes.engineUsed;
           }
         } catch {
-          // Keep clean local synthesis
+          // Keep clean instant local synthesis
         }
       }
     }
@@ -189,12 +362,7 @@ export class OracleAgent {
       dramaticHeadline: archetype.headline,
       subHeadline: archetype.subHeadline,
       executiveSummary,
-      keyTurningPoints: topTurning.map((e) => ({
-        tick: e.tick,
-        clockLabel: e.clockLabel,
-        title: e.title,
-        analysis: e.description,
-      })),
+      keyTurningPoints: topTurningPoints,
       factionVerdicts,
       rumorAutopsy,
       iconicQuotes,
@@ -248,7 +416,7 @@ export class OracleAgent {
           .join('\n'),
         jsonMode: true,
         maxTokens: 600,
-        timeoutMs: 45000,
+        timeoutMs: 60000,
         priority: 'interactive',
         sessionKey: `interview:${npc.id}`,
       });
@@ -328,7 +496,7 @@ export class OracleAgent {
           `用户提问：${question}`,
         ].join('\n'),
         maxTokens: 700,
-        timeoutMs: 22000,
+        timeoutMs: 60000,
         priority: 'interactive',
       });
 

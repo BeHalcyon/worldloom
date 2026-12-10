@@ -2,9 +2,13 @@
 import React from 'react';
 import {
   ArrowRight,
+  Award,
   Cpu,
   Flame,
+  FolderOpen,
   History,
+  MessageSquare,
+  Play,
   ScrollText,
   Sparkles,
   User,
@@ -42,6 +46,7 @@ interface Props {
   loadingScenarioId: string | null;
   onStartScenario: (scenarioId: string) => void;
   onResumeWorld: (worldId: string) => void;
+  onOpenSaveArchive: () => void;
   onOpenWorldForge: () => void;
   onOpenProviderSettings: () => void;
 }
@@ -74,9 +79,16 @@ export const ScenarioGallery: React.FC<Props> = ({
   loadingScenarioId,
   onStartScenario,
   onResumeWorld,
+  onOpenSaveArchive,
   onOpenWorldForge,
   onOpenProviderSettings,
 }) => {
+  const sortedSavedWorlds = [...savedWorlds].sort((a, b) => {
+    const ta = Date.parse(a.updatedAt) || 0;
+    const tb = Date.parse(b.updatedAt) || 0;
+    return tb - ta;
+  });
+  const latestSaved = sortedSavedWorlds[0] || null;
   const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
   const liveLocalServer = providerStatus?.discovery?.servers.find((s) => s.reachable && s.models.length > 0);
   const foundCliCount = providerStatus?.discovery?.clis.filter((c) => c.found).length || 0;
@@ -140,32 +152,66 @@ export const ScenarioGallery: React.FC<Props> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onOpenProviderSettings}
-            data-testid="gallery-engine-btn"
-            title={isStaticDemo ? '查看浏览器运行模式或配置自定义大模型 API' : '本地大模型自动探测与引擎配置'}
-            style={{ padding: '6px 13px', borderColor: 'rgba(75,163,155,0.45)', background: 'rgba(15, 22, 32, 0.85)' }}
-          >
-            <span className="live-dot" style={{ background: '#4BA39B' }} />
-            <Cpu size={13} color="#4BA39B" />
-            <span>
-              {isStaticDemo
-                ? activeByokModel
-                  ? `自定义大模型 · ${activeByokModel}`
-                  : '浏览器纯前端运行 · 点此配置大模型 API'
-                : liveLocalServer
-                  ? `本机大模型已就绪 (${liveLocalServer.models[0]})`
-                  : providerStatus?.effectiveEngine
-                    ? `${providerStatus.effectiveEngine}${foundCliCount > 0 ? ` · 已探测 ${foundCliCount} CLI` : ''}`
-                    : '⚡ 本地认知引擎运行中 · 探测本机模型'}
-            </span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onOpenSaveArchive}
+              data-testid="gallery-archive-btn"
+              title="查看全部历史推演存档、复盘或删除"
+              style={{
+                padding: '6px 12px',
+                borderColor: savedWorlds.length > 0 ? 'rgba(212, 163, 89, 0.45)' : 'rgba(232, 223, 200, 0.2)',
+                background: 'rgba(15, 22, 32, 0.85)',
+                color: '#F5ECDA',
+              }}
+            >
+              <FolderOpen size={13} color="#E8BE76" />
+              <span>历史存档</span>
+              {savedWorlds.length > 0 && (
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    padding: '0.5px 6px',
+                    borderRadius: 99,
+                    background: 'rgba(212, 163, 89, 0.2)',
+                    color: '#F3D28B',
+                  }}
+                >
+                  {savedWorlds.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onOpenProviderSettings}
+              data-testid="gallery-engine-btn"
+              title={isStaticDemo ? '查看浏览器运行模式或配置自定义大模型 API' : '本地大模型自动探测与引擎配置'}
+              style={{ padding: '6px 13px', borderColor: 'rgba(75,163,155,0.45)', background: 'rgba(15, 22, 32, 0.85)' }}
+            >
+              <span className="live-dot" style={{ background: '#4BA39B' }} />
+              <Cpu size={13} color="#4BA39B" />
+              <span>
+                {isStaticDemo
+                  ? activeByokModel
+                    ? `自定义大模型 · ${activeByokModel}`
+                    : '浏览器纯前端运行 · 点此配置大模型 API'
+                  : liveLocalServer
+                    ? `本机大模型已就绪 (${liveLocalServer.models[0]})`
+                    : providerStatus?.effectiveEngine
+                      ? `${providerStatus.effectiveEngine}${foundCliCount > 0 ? ` · 已探测 ${foundCliCount} CLI` : ''}`
+                      : '⚡ 本地认知引擎运行中 · 探测本机模型'}
+              </span>
+            </button>
+          </div>
         </header>
 
         {/* Clean Atmospheric Editorial Header */}
-        <section style={{ textAlign: 'center', maxWidth: 780, margin: '0 auto 24px' }}>
+        <section style={{ textAlign: 'center', maxWidth: 780, margin: '0 auto 20px' }}>
           <h1
             className="serif"
             style={{
@@ -193,6 +239,135 @@ export const ScenarioGallery: React.FC<Props> = ({
             不用背规则，每一幕看清变故、找人说话或出招，亲手把故事推向截然不同的结局
           </p>
         </section>
+
+        {/* Top Quick-Resume Banner (Zero-Scroll Resume of Most Recent Run) */}
+        {latestSaved && (
+          <section className="quick-resume-banner" data-testid="quick-resume-banner">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 10,
+                  background: 'linear-gradient(135deg, rgba(232, 190, 118, 0.24), rgba(75, 163, 155, 0.16))',
+                  border: '1px solid rgba(232, 190, 118, 0.48)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#F4D48A',
+                  flexShrink: 0,
+                }}
+              >
+                <Play size={16} fill="currentColor" />
+              </div>
+
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', marginBottom: 3 }}>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 800,
+                      color: '#E8BE76',
+                      letterSpacing: '0.03em',
+                    }}
+                  >
+                    ▶ 继续上次那局
+                  </span>
+                  <strong className="serif" style={{ fontSize: 14.5, color: '#FAF3E3' }}>
+                    《{latestSaved.title}》
+                  </strong>
+                  {latestSaved.roleName && (
+                    <span
+                      className="pill"
+                      style={{
+                        fontSize: 10.5,
+                        padding: '1.5px 8px',
+                        borderColor: 'rgba(212, 163, 89, 0.42)',
+                        color: '#F3D28B',
+                        background: 'rgba(212, 163, 89, 0.1)',
+                      }}
+                    >
+                      {/导演|上帝/.test(latestSaved.roleName)
+                        ? latestSaved.roleName
+                        : `扮演 ${latestSaved.roleName}`}
+                    </span>
+                  )}
+                  <span
+                    className="pill mono"
+                    style={{
+                      fontSize: 10.5,
+                      padding: '1.5px 8px',
+                      borderColor:
+                        latestSaved.status === 'completed' || latestSaved.endingTitle
+                          ? 'rgba(75, 163, 155, 0.48)'
+                          : 'rgba(232, 223, 200, 0.2)',
+                      color:
+                        latestSaved.status === 'completed' || latestSaved.endingTitle
+                          ? '#8EE6DC'
+                          : '#D6DFEE',
+                    }}
+                  >
+                    {latestSaved.status === 'completed' || latestSaved.endingTitle ? (
+                      <>
+                        <Award size={10} />
+                        已完结{latestSaved.endingRank ? ` · ${latestSaved.endingRank}级` : ''}
+                      </>
+                    ) : (
+                      `第 ${latestSaved.tick}/${latestSaved.maxTicks || 8} 幕`
+                    )}
+                  </span>
+                  {typeof latestSaved.chatCount === 'number' && latestSaved.chatCount > 0 && (
+                    <span className="pill mono" style={{ fontSize: 10.5, padding: '1.5px 7px', color: '#9BE3DC' }}>
+                      <MessageSquare size={10} />
+                      {latestSaved.chatCount} 轮
+                    </span>
+                  )}
+                </div>
+                <div
+                  style={{
+                    fontSize: 11.8,
+                    color: '#A5B2C6',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {latestSaved.endingTitle
+                    ? `结局《${latestSaved.endingTitle}》 · ${latestSaved.headline}`
+                    : latestSaved.headline}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onResumeWorld(latestSaved.worldId)}
+                data-testid="quick-resume-btn"
+                style={{ padding: '7px 14px', fontSize: 12.2 }}
+              >
+                <Play size={12} fill="currentColor" />
+                一键继续
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onOpenSaveArchive}
+                data-testid="open-all-saves-btn"
+                style={{
+                  padding: '7px 12px',
+                  fontSize: 12,
+                  borderColor: 'rgba(212, 163, 89, 0.36)',
+                  color: '#EFE6D2',
+                }}
+              >
+                <FolderOpen size={12} color="#E8BE76" />
+                全部历史存档 ({savedWorlds.length})
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* Section 1: Hero Quick-Starter 6-Character Showcase */}
         {quickStarters.length > 0 && (
@@ -781,17 +956,27 @@ export const ScenarioGallery: React.FC<Props> = ({
         )}
 
         {/* Saved Worlds / Continue Previous Story */}
-        {savedWorlds.length > 0 && (
+        {sortedSavedWorlds.length > 0 && (
           <section>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <History size={15} color="#D4A359" />
-              <h3 className="serif" style={{ margin: 0, fontSize: 15.5, color: '#EFE5D1' }}>
-                继续上次的戏
-              </h3>
-              {isStaticDemo && <span style={{ fontSize: 11, color: '#8F9BB0' }}>（保存在当前浏览器）</span>}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <History size={15} color="#D4A359" />
+                <h3 className="serif" style={{ margin: 0, fontSize: 15.5, color: '#EFE5D1' }}>
+                  近期推演记录
+                </h3>
+                {isStaticDemo && <span style={{ fontSize: 11, color: '#8F9BB0' }}>（保存在当前浏览器）</span>}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={onOpenSaveArchive}
+                style={{ fontSize: 11.5, color: '#E8BE76' }}
+              >
+                管理全部 {sortedSavedWorlds.length} 份存档 →
+              </button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(275px, 1fr))', gap: 10 }}>
-              {savedWorlds.slice(0, 6).map((w) => (
+              {sortedSavedWorlds.slice(0, 6).map((w) => (
                 <div
                   key={w.worldId}
                   className="section-card"
@@ -807,7 +992,9 @@ export const ScenarioGallery: React.FC<Props> = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <span style={{ fontWeight: 700, fontSize: 13, color: '#F5ECDA' }}>{w.title}</span>
                     <span className="mono pill" style={{ fontSize: 10.5 }}>
-                      第 {w.tick} 幕 · {w.branchCount} 线
+                      {w.status === 'completed' || w.endingTitle
+                        ? `已完结${w.endingRank ? ` · ${w.endingRank}` : ''}`
+                        : `第 ${w.tick}/${w.maxTicks || 8} 幕`}
                     </span>
                   </div>
                   <div
@@ -819,7 +1006,8 @@ export const ScenarioGallery: React.FC<Props> = ({
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    {w.headline}
+                    {w.roleName ? `[${w.roleName}] ` : ''}
+                    {w.endingTitle ? `结局《${w.endingTitle}》` : w.headline}
                   </div>
                 </div>
               ))}

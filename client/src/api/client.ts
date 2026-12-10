@@ -4,6 +4,7 @@ import type {
   DominantMood,
   EndingDefinition,
   EvidenceConfrontationResponse,
+  GroupDialogueEntry,
   InterventionPayload,
   PlayMode,
   PlayableRoleOption,
@@ -12,6 +13,7 @@ import type {
   ProviderStatusResponse,
   ServerWsMessage,
   SimulationReport,
+  SimulationStatus,
   ThemeStyle,
   UnlockedEndingRecord,
   Vec2,
@@ -52,7 +54,14 @@ export interface SavedWorldItem {
   worldId: string;
   scenarioId: string;
   title: string;
+  scenarioTitle?: string;
   tick: number;
+  maxTicks?: number;
+  status?: SimulationStatus;
+  roleName?: string;
+  endingTitle?: string;
+  endingRank?: string;
+  chatCount?: number;
   branchCount: number;
   headline: string;
   updatedAt: string;
@@ -122,6 +131,11 @@ export const api = {
       (b) => b.getWorld(worldId),
       () => request<{ world: WorldState }>(`/api/worlds/${worldId}`)
     ),
+  deleteWorld: (worldId: string) =>
+    callApi(
+      (b) => b.deleteWorld(worldId),
+      () => request<{ ok: boolean }>(`/api/worlds/${worldId}`, { method: 'DELETE' })
+    ),
   startWorld: (worldId: string) =>
     callApi(
       (b) => b.startWorld(worldId),
@@ -178,6 +192,15 @@ export const api = {
           latencyMs?: number;
           moodShiftNote?: string;
         }>(`/api/worlds/${worldId}/intervene`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+    ),
+  groupSpeak: (worldId: string, payload: { targetNpcIds: string[]; message: string }) =>
+    callApi(
+      (b) => b.groupSpeak(worldId, payload),
+      () =>
+        request<{ world: WorldState; entry: GroupDialogueEntry }>(`/api/worlds/${worldId}/group-speak`, {
           method: 'POST',
           body: JSON.stringify(payload),
         })
@@ -303,10 +326,17 @@ export const api = {
           `/api/worlds/${worldId}/graph/query?q=${encodeURIComponent(q)}${focus ? `&focus=${encodeURIComponent(focus)}` : ''}`
         )
     ),
-  generateReport: (worldId: string) =>
+  generateReport: (worldId: string, enhanceWithAi?: boolean) =>
     callApi(
-      (b) => b.generateReport(worldId),
-      () => request<{ report: SimulationReport }>(`/api/worlds/${worldId}/oracle/report`, { method: 'POST' })
+      (b) => b.generateReport(worldId, enhanceWithAi),
+      () =>
+        request<{ report: SimulationReport }>(
+          `/api/worlds/${worldId}/oracle/report${enhanceWithAi ? '?ai=1' : ''}`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ enhanceWithAi: Boolean(enhanceWithAi) }),
+          }
+        )
     ),
   askOracle: (worldId: string, question: string) =>
     callApi(

@@ -191,6 +191,11 @@ export function createApiRouter(deps: {
     res.json({ world });
   });
 
+  router.delete('/worlds/:worldId', (req, res) => {
+    const ok = engine.deleteWorld(req.params.worldId);
+    res.json({ ok });
+  });
+
   router.post('/worlds/:worldId/start', (req, res) => {
     const world = engine.start(req.params.worldId);
     if (!world) {
@@ -253,6 +258,19 @@ export function createApiRouter(deps: {
     try {
       const payload = req.body as InterventionPayload;
       const result = await engine.applyIntervention(req.params.worldId, payload);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/group-speak', async (req, res) => {
+    try {
+      const targetNpcIds = Array.isArray(req.body?.targetNpcIds)
+        ? req.body.targetNpcIds.map((x: unknown) => String(x))
+        : [];
+      const message = String(req.body?.message || '').trim();
+      const result = await engine.processGroupSpeak(req.params.worldId, targetNpcIds, message);
       res.json(result);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
@@ -416,7 +434,11 @@ export function createApiRouter(deps: {
         res.status(404).json({ error: 'World not found' });
         return;
       }
-      const report = await oracle.generateReport(world);
+      const enhanceWithAi =
+        req.query.ai === '1' ||
+        req.query.ai === 'true' ||
+        Boolean(req.body?.enhanceWithAi);
+      const report = await oracle.generateReport(world, { enhanceWithAi });
       const syncedReport = engine.attachReport(world.worldId, report);
       res.json({ report: syncedReport });
     } catch (err) {

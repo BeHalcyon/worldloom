@@ -1,6 +1,8 @@
 import type {
   ConfrontationScene,
   DominantMood,
+  GroupDialogueEntry,
+  GroupDialogueReaction,
   InteractionPulse,
   NpcAgent,
   RumorEntity,
@@ -762,6 +764,375 @@ export class CognitiveCore {
   }
 
   /**
+   * Multi-Person Group Dialogue / Roundtable Confrontation:
+   * Summons 2..6 NPCs into one cohesive scene where each character reacts to BOTH the player
+   * AND what the other characters in the room just said!
+   */
+  public async processGroupDialogue(
+    world: WorldState,
+    targets: NpcAgent[],
+    message: string,
+    onThoughtStream?: ThoughtStreamCallback
+  ): Promise<GroupDialogueEntry> {
+    CausalPlotEngine.ensureInitialized(world);
+    MemoryEngine.ensureInitialized(world);
+
+    const started = Date.now();
+    const tick = world.environment.tick;
+    const cleanMsg = message.trim();
+    const senderName =
+      world.playerPersona?.mode === 'role'
+        ? world.playerPersona.roleName
+        : world.player.name;
+
+    const isMediation = /和解|道歉|认错|谈妥|休战|停手|双赢|联手|合作|各退一步|坐下来|一起|齐心/.test(cleanMsg);
+
+    interface RawGroupReaction {
+      npcId: string;
+      speech: string;
+      innerThought?: string;
+      moodDelta?: { fear?: number; anger?: number; hope?: number; trust?: number; stress?: number };
+      attitudeDelta?: number;
+    }
+
+    let rawReactions: RawGroupReaction[] | null = null;
+    let clashSummary: string | undefined;
+    let engineUsed = 'system2_local';
+    let fallbackReason: string | undefined;
+    let latencyMs: number | undefined;
+
+    if (this.providerManager.canUseExternalAi()) {
+      const castBlock = targets
+        .map((npc, idx) => {
+          const addr = resolvePlayerAddressal(world, npc);
+          const peerRels = targets
+            .filter((o) => o.id !== npc.id)
+            .map((o) => {
+              const bond = (npc.bonds || []).find((b) => b.targetId === o.id);
+              const score = Math.round(npc.relationships[o.id] ?? 0);
+              const stanceLabel = score >= 18 ? '盟友' : score <= -15 ? '宿敌' : '观望';
+              return `${o.name}(${bond ? bond.relationTag : stanceLabel})`;
+            })
+            .join('、');
+          const recentMem = npc.memories.slice(-2).map((m) => m.summary).join('；');
+          return [
+            `${idx + 1}. npcId="${npc.id}" | ${npc.name}（${npc.role}）`,
+            `   - 对玩家称呼：${addr.isRoleMode ? `称呼「${addr.addressal}」` : `称呼「${senderName}」`}`,
+            `   - 说话风格：${npc.speakingStyle}`,
+            `   - 隐藏私心：${npc.secretAgenda}`,
+            `   - 同场人物关系：${peerRels || '暂无'}`,
+            recentMem ? `   - 近期记忆：${recentMem}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+        })
+        .join('\n');
+
+      const systemPrompt = [
+        `你是电影级社会推演剧《${world.title}》的群戏导演，请一次性演绎一场紧张逼真的【多人当面对质 / 圆桌摊牌】场景！`,
+        `【绝对规则】：`,
+        `1. 必须严格按出场顺序为在场的全部 ${targets.length} 位角色各写一条回应，后开口的角色不仅要回应玩家，还必须明确接茬/反呛/帮腔前面刚开口的同场角色！`,
+        `2. 台词必须极富人味、口语化、针锋相对或暗藏机锋；严禁出现游戏系统词、数值指标或 AI 书面腔（如“观察者/公信力/互信/紧张度/最优解/底层逻辑/第X刻”）。`,
+        `3. 严格输出单个合法 JSON 对象：`,
+        `{ "reactions": [ { "npcId": "角色npcId", "speech": "35-95字鲜活口语台词（需回应玩家及同场其他人）", "innerThought": "25-60字此刻藏在心底没说出口的真想法", "moodDelta": { "fear": -10..15, "anger": -10..15, "hope": -10..15, "trust": -10..15, "stress": -10..15 }, "attitudeDelta": -15..15 } ], "clashSummary": "25-55字现场化学反应总结（谁站了哪边、谁被当场戳中或孤立）" }`,
+      ].join('\n');
+
+      const userPrompt = [
+        `当前时辰：${world.environment.clockLabel} | 眼下风声：${world.environment.headline}`,
+        world.narrativeFlags && world.narrativeFlags.length > 0
+          ? `已落定剧情脉络：${world.narrativeFlags.join('、')}`
+          : '',
+        `【在场人物档案】\n${castBlock}`,
+        `【${senderName}当着以上 ${targets.length} 人的面开口说道】：“${cleanMsg}”`,
+        `请立刻输出这场多人圆桌交锋的完整 JSON。`,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+
+      const { response: external, fallbackReason: extReason } =
+        await this.providerManager.tryExternalGenerateWithMeta({
+          systemPrompt,
+          userPrompt,
+          jsonMode: true,
+          maxTokens: 900,
+          timeoutMs: 60000,
+          priority: 'interactive',
+          sessionKey: `group:${world.worldId}`,
+          onDelta: onThoughtStream
+            ? (delta, kind) =>
+                onThoughtStream({
+                  worldId: world.worldId,
+                  npcId: targets[0].id,
+                  npcName: targets.map((t) => t.name).slice(0, 3).join('·'),
+                  delta,
+                  kind,
+                })
+            : undefined,
+        });
+
+      if (external) {
+        const parsed = extractJsonObject(external.text);
+        if (parsed && Array.isArray(parsed.reactions) && parsed.reactions.length > 0) {
+          const matched: RawGroupReaction[] = [];
+          for (const raw of parsed.reactions) {
+            if (!raw || typeof raw !== 'object') continue;
+            const rec = raw as Record<string, unknown>;
+            const rawId = String(rec.npcId || rec.id || '').trim();
+            const rawName = String(rec.npcName || rec.name || '').trim();
+            const speech = String(rec.speech || rec.reply || rec.publicSpeech || '').trim();
+            if (speech.length < 6) continue;
+            const targetNpc =
+              targets.find((t) => t.id === rawId) ||
+              targets.find((t) => rawName && (t.name === rawName || t.name.includes(rawName)));
+            if (!targetNpc) continue;
+            if (matched.some((m) => m.npcId === targetNpc.id)) continue;
+            const md = (rec.moodDelta as Record<string, unknown>) || {};
+            matched.push({
+              npcId: targetNpc.id,
+              speech,
+              innerThought:
+                typeof rec.innerThought === 'string' && rec.innerThought.trim()
+                  ? rec.innerThought.trim()
+                  : typeof rec.innerMonologue === 'string' && rec.innerMonologue.trim()
+                    ? rec.innerMonologue.trim()
+                    : undefined,
+              moodDelta: {
+                fear: safeClamp(Number(md.fear) || 0, -15, 18, 0),
+                anger: safeClamp(Number(md.anger) || 0, -15, 18, 0),
+                hope: safeClamp(Number(md.hope) || 0, -15, 18, 0),
+                trust: safeClamp(Number(md.trust) || 0, -15, 18, 0),
+                stress: safeClamp(Number(md.stress) || 0, -15, 18, 0),
+              },
+              attitudeDelta:
+                typeof rec.attitudeDelta === 'number' && Number.isFinite(rec.attitudeDelta)
+                  ? safeClamp(Math.round(rec.attitudeDelta), -20, 20, 0)
+                  : undefined,
+            });
+          }
+
+          if (matched.length > 0) {
+            rawReactions = matched;
+            clashSummary =
+              typeof parsed.clashSummary === 'string' && parsed.clashSummary.trim().length >= 6
+                ? parsed.clashSummary.trim()
+                : undefined;
+            engineUsed = external.engineUsed;
+            latencyMs = external.latencyMs;
+          } else {
+            fallbackReason = '外部大模型多人对质格式解析失败，已由本地引擎兜底';
+          }
+        } else {
+          fallbackReason = '外部大模型多人对质格式解析失败，已由本地引擎兜底';
+        }
+      } else {
+        fallbackReason =
+          extReason ||
+          this.providerManager.getLastFallbackReason() ||
+          '外部大模型暂未响应，已切换本地推演';
+      }
+    } else {
+      fallbackReason = this.providerManager.getLastFallbackReason() || '未配置外部大模型，当前为本地离线推演';
+    }
+
+    // Always compute local group synthesis as fallback (or to fill any target omitted by external LLM)
+    const localGroup = this.providerManager.localEngine.deliberateGroupDialogue(world, targets, cleanMsg);
+    if (!rawReactions) {
+      rawReactions = localGroup.reactions.map((r) => ({
+        npcId: r.npcId,
+        speech: r.speech,
+        innerThought: r.innerThought,
+        moodDelta: r.moodDelta,
+        attitudeDelta: r.attitudeDelta,
+      }));
+      clashSummary = localGroup.clashSummary;
+      engineUsed = 'system2_local';
+      latencyMs = Math.max(1, Date.now() - started);
+      this.localSystem2Calls += 1;
+      this.localTotalLatencyMs += latencyMs;
+    } else {
+      // Fill any missing target NPC cleanly so EVERY summoned participant speaks
+      for (const lr of localGroup.reactions) {
+        if (!rawReactions.some((r) => r.npcId === lr.npcId)) {
+          rawReactions.push({
+            npcId: lr.npcId,
+            speech: lr.speech,
+            innerThought: lr.innerThought,
+            moodDelta: lr.moodDelta,
+            attitudeDelta: lr.attitudeDelta,
+          });
+        }
+      }
+      if (!clashSummary) clashSummary = localGroup.clashSummary;
+    }
+
+    // Preserve requested target order & apply emotions, bubbles, thoughts, memories
+    const orderedReactions: GroupDialogueReaction[] = [];
+    const targetNames = targets.map((t) => t.name);
+
+    for (const npc of targets) {
+      const picked = rawReactions.find((r) => r.npcId === npc.id)!;
+      const md = picked.moodDelta || {};
+      const fearBefore = npc.emotions.fear;
+      const angerBefore = npc.emotions.anger;
+      const hopeBefore = npc.emotions.hope;
+      const trustBefore = npc.emotions.trust;
+      const stressBefore = npc.emotions.stress;
+
+      npc.emotions.fear = safeClamp(npc.emotions.fear + (md.fear ?? 0), 0, 100, npc.emotions.fear);
+      npc.emotions.anger = safeClamp(npc.emotions.anger + (md.anger ?? 0), 0, 100, npc.emotions.anger);
+      npc.emotions.hope = safeClamp(npc.emotions.hope + (md.hope ?? 0), 0, 100, npc.emotions.hope);
+      npc.emotions.trust = safeClamp(npc.emotions.trust + (md.trust ?? 0), 0, 100, npc.emotions.trust);
+      npc.emotions.stress = safeClamp(npc.emotions.stress + (md.stress ?? 0), 0, 100, npc.emotions.stress);
+
+      const dFear = Math.round(npc.emotions.fear - fearBefore);
+      const dAnger = Math.round(npc.emotions.anger - angerBefore);
+      const dHope = Math.round(npc.emotions.hope - hopeBefore);
+      const dTrust = Math.round(npc.emotions.trust - trustBefore);
+      const dStress = Math.round(npc.emotions.stress - stressBefore);
+
+      npc.dominantMood = this.computeMood(npc, npc.traits.agreeableness < 0.42 && dTrust < 0);
+      npc.currentBubble = {
+        text: picked.speech.slice(0, 42) + (picked.speech.length > 42 ? '…' : ''),
+        kind: dAnger >= 8 || dStress >= 10 ? 'alert' : 'speech',
+        tick,
+      };
+      npc.currentActivity = `参与${senderName}召集的多人对质`;
+
+      const moodShiftNote = formatDialogueMoodShiftNote({
+        npcName: npc.name,
+        dFear,
+        dAnger,
+        dHope,
+        dTrust,
+        dStress,
+        isDeceptive: npc.dominantMood === 'scheming',
+        chosenAction: isMediation ? 'mediate' : 'converse',
+        contradictionDetected: false,
+      });
+
+      const attitudeDelta =
+        picked.attitudeDelta !== undefined
+          ? picked.attitudeDelta
+          : safeClamp(Math.round(dTrust + dHope * 0.5 - dAnger * 0.6 - dFear * 0.3), -20, 20, 0);
+
+      const innerThought =
+        picked.innerThought || `当着众人被逼表态，心里盘算着：${npc.secretAgenda.slice(0, 48)}`;
+
+      npc.thoughtHistory.push({
+        id: makeId('th_grp', tick, npc.avatarSeed),
+        tick,
+        observation: `${senderName}召集${targetNames.join('、')}当面对质：“${cleanMsg.slice(0, 40)}”`,
+        innerMonologue: innerThought,
+        chosenAction: isMediation ? 'mediate' : 'converse',
+        publicSpeech: picked.speech,
+        isDeceptive: npc.dominantMood === 'scheming',
+        engineUsed: engineUsed === 'system2_acp' ? 'system2_acp' : engineUsed === 'system2_llm' ? 'system2_llm' : 'system2_local',
+        latencyMs,
+      });
+      if (npc.thoughtHistory.length > 24) npc.thoughtHistory.shift();
+
+      const otherIds = targets.filter((o) => o.id !== npc.id).map((o) => o.id);
+      const otherNamesStr = targets
+        .filter((o) => o.id !== npc.id)
+        .map((o) => o.name)
+        .join('、');
+
+      MemoryEngine.recordEpisode(world, npc, {
+        tick,
+        zoneId: npc.zoneId,
+        category: 'confrontation',
+        actorIds: otherIds,
+        summary: `${senderName}召集我与${otherNamesStr}当面对质：“${cleanMsg.slice(0, 34)}”`,
+        verbatimQuote: picked.speech,
+        salience: 0.96,
+        emotionalImpact: attitudeDelta >= 0 ? 0.3 : -0.45,
+        verified: true,
+        mirrorToNpcMemories: true,
+      });
+
+      orderedReactions.push({
+        npcId: npc.id,
+        npcName: npc.name,
+        npcRole: npc.role,
+        speech: picked.speech,
+        innerThought,
+        moodShiftNote,
+        attitudeDelta,
+      });
+    }
+
+    // Apply between-NPC relationship shifts & emit visual map pulses between participants!
+    for (let i = 0; i < targets.length; i++) {
+      for (let j = i + 1; j < targets.length; j++) {
+        const a = targets[i];
+        const b = targets[j];
+        const curRel = a.relationships[b.id] ?? 0;
+        let relShift = 0;
+        if (isMediation) {
+          relShift = curRel < 0 ? 8 : 5;
+        } else if (curRel <= -15) {
+          relShift = -7;
+        } else if (curRel >= 18) {
+          relShift = 5;
+        } else {
+          relShift = -2;
+        }
+        a.relationships[b.id] = safeClamp((a.relationships[b.id] ?? 0) + relShift, -100, 100, 0);
+        b.relationships[a.id] = safeClamp((b.relationships[a.id] ?? 0) + relShift, -100, 100, 0);
+
+        world.pulses.push({
+          id: makeId('pls_grp', tick, a.avatarSeed + b.avatarSeed),
+          tick,
+          fromNpcId: a.id,
+          toNpcId: b.id,
+          kind: relShift >= 0 ? 'ally' : 'confrontation',
+          label: isMediation ? '圆桌斡旋' : '多人对质',
+        });
+      }
+    }
+
+    // Record epistemic transmission so all summoned participants share memory of this roundtable
+    CausalPlotEngine.recordZoneLocalTransmission(world, {
+      factKey: `group:${tick}:${Date.now().toString(36)}`,
+      title: `${senderName}召集${targetNames.slice(0, 3).join('、')}多人对质`,
+      content: `${cleanMsg} → ${clashSummary || ''}`,
+      speakerNpc: targets[0],
+      recipients: targets.slice(1),
+      tick,
+      visibility: 'zone_local',
+      confidence: 92,
+    });
+
+    // Gentle macro vital ripple reflecting the roundtable outcome
+    const v = world.environment.vitals;
+    if (isMediation) {
+      v.trust = safeClamp(v.trust + 3.5, 0, 100, v.trust);
+      v.panic = safeClamp(v.panic - 3.0, 0, 100, v.panic);
+      v.morale = safeClamp(v.morale + 2.5, 0, 100, v.morale);
+    } else {
+      v.panic = safeClamp(v.panic + 2.0, 0, 100, v.panic);
+      world.player.credibility = safeClamp(world.player.credibility + 1, 0, 100, world.player.credibility);
+    }
+
+    this.enforceNumericInvariants(world);
+
+    return {
+      id: `grp_${tick}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      tick,
+      clockLabel: world.environment.clockLabel,
+      senderName,
+      targetNpcIds: targets.map((t) => t.id),
+      targetNpcNames: targetNames,
+      playerText: cleanMsg,
+      reactions: orderedReactions,
+      clashSummary,
+      engineUsed,
+      fallbackReason: engineUsed === 'system2_local' ? fallbackReason : undefined,
+      latencyMs,
+    };
+  }
+
+  /**
    * Executes System 2 Deliberation:
    * - When External AI (Antigravity ACP / CLI / OpenAI) is active, uses an upgraded explicit
    *   Chain-of-Thought Causal Deduction prompt with strict Epistemic Boundaries & Anti-Repetition Ban List.
@@ -848,7 +1219,7 @@ export class CognitiveCore {
           userPrompt,
           jsonMode: true,
           maxTokens: routing?.priority === 'interactive' ? 600 : 380,
-          timeoutMs: routing?.priority === 'interactive' ? 45000 : 18000,
+          timeoutMs: routing?.priority === 'interactive' ? 60000 : 22000,
           priority: routing?.priority || 'simulation',
           sessionKey: ctx.playerMessage ? `chat:${ctx.npc.id}` : `sim:${ctx.npc.id}`,
           onDelta: onThoughtStream
@@ -1725,7 +2096,7 @@ export class CognitiveCore {
       ].join('\n'),
       jsonMode: true,
       maxTokens: 280,
-      timeoutMs: 18000,
+      timeoutMs: 22000,
       priority: 'simulation',
       sessionKey: `director:${world.worldId}`,
     });

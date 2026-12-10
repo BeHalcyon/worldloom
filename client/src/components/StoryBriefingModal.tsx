@@ -63,6 +63,15 @@ export const StoryBriefingModal: React.FC<Props> = ({
 }) => {
   const guide = getScenarioGuide(world.scenarioId, world.title);
 
+  const worldviewPillars = useMemo(() => {
+    const p = guide.worldviewPillars;
+    return {
+      setting: p?.setting || guide.hookOneLiner || world.environment.headline,
+      spark: p?.spark || guide.conflictParties || '各方暗流已经蓄满，第一波正面冲突一触即发。',
+      stakes: p?.stakes || guide.howItUnfolds || '你的一句试探、一张牌或一次对质，都将改写全员命运。',
+    };
+  }, [guide, world.environment.headline]);
+
   const roles = useMemo<PlayableRoleOption[]>(() => {
     if (world.playableRoles && world.playableRoles.length > 0) {
       return world.playableRoles;
@@ -109,8 +118,8 @@ export const StoryBriefingModal: React.FC<Props> = ({
       <div
         className="modal-card"
         style={{
-          width: 'min(860px, 94vw)',
-          maxHeight: '90vh',
+          width: 'min(900px, 95vw)',
+          maxHeight: '92vh',
           borderColor: 'rgba(212, 163, 89, 0.52)',
           boxShadow: '0 28px 90px rgba(0, 0, 0, 0.72), 0 0 40px rgba(212, 163, 89, 0.08)',
         }}
@@ -120,7 +129,7 @@ export const StoryBriefingModal: React.FC<Props> = ({
         <div
           className="modal-header"
           style={{
-            padding: '18px 24px 16px',
+            padding: '15px 22px 13px',
             alignItems: 'flex-start',
             background: 'linear-gradient(135deg, rgba(212, 163, 89, 0.12), rgba(16, 22, 33, 0.4))',
           }}
@@ -168,10 +177,26 @@ export const StoryBriefingModal: React.FC<Props> = ({
           </button>
         </div>
 
-        {/* Main Body: 3-Second Role Picker */}
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '18px 24px 20px' }}>
+        {/* Main Body: 3-Column Worldview Briefing + 3-Second Role Picker */}
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 13, padding: '14px 22px 16px' }}>
+          {/* 3-Column Scannable Worldview Briefing Strip */}
+          <div className="worldview-pillars-grid" data-testid="worldview-pillars-strip">
+            <div className="worldview-pillar-card worldview-pillar-card--setting">
+              <div className="worldview-pillar-title">🌍 世界观与危机</div>
+              <div className="worldview-pillar-text">{worldviewPillars.setting}</div>
+            </div>
+            <div className="worldview-pillar-card worldview-pillar-card--spark">
+              <div className="worldview-pillar-title">🔥 核心引爆点</div>
+              <div className="worldview-pillar-text">{worldviewPillars.spark}</div>
+            </div>
+            <div className="worldview-pillar-card worldview-pillar-card--stakes">
+              <div className="worldview-pillar-title">🃏 局中暗战与筹码</div>
+              <div className="worldview-pillar-text">{worldviewPillars.stakes}</div>
+            </div>
+          </div>
+
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-            <div className="serif" style={{ fontSize: 15.5, fontWeight: 800, color: '#F6EBD6' }}>
+            <div className="serif" style={{ fontSize: 15, fontWeight: 800, color: '#F6EBD6' }}>
               你想以谁的身份走进这场戏？
             </div>
             <span style={{ fontSize: 11.5, color: '#8F9BB0' }}>点选卡片切换身份，开演后随时可换</span>
@@ -214,7 +239,7 @@ export const StoryBriefingModal: React.FC<Props> = ({
                     position: 'relative',
                     cursor: 'pointer',
                     borderRadius: 14,
-                    padding: '16px 16px 15px',
+                    padding: '13px 14px 12px',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
@@ -303,13 +328,13 @@ export const StoryBriefingModal: React.FC<Props> = ({
                         size="lg"
                         shape="circle"
                         showMoodBadge={false}
-                        style={{ width: 84, height: 84 }}
+                        style={{ width: 72, height: 72 }}
                       />
                     ) : (
                       <div
                         style={{
-                          width: 84,
-                          height: 84,
+                          width: 72,
+                          height: 72,
                           borderRadius: '50%',
                           background:
                             'radial-gradient(circle at 32% 28%, rgba(232, 190, 118, 0.34), rgba(26, 22, 46, 0.96) 72%)',
@@ -410,19 +435,19 @@ export const StoryBriefingModal: React.FC<Props> = ({
           {/* Minimal 1-Line Rhythm Strip */}
           <div
             style={{
-              padding: '9px 14px',
+              padding: '8px 14px',
               borderRadius: 10,
               background: 'rgba(9, 13, 20, 0.72)',
               border: '1px solid rgba(232, 223, 200, 0.08)',
-              fontSize: 12,
+              fontSize: 11.8,
               color: '#A6B2C6',
               textAlign: 'center',
               lineHeight: 1.5,
             }}
           >
-            玩法很简单：<strong style={{ color: '#F3E7CE' }}>① 找人说话或出招</strong> →{' '}
-            <strong style={{ color: '#F3E7CE' }}>② 点「推进下一幕」看变故</strong> →{' '}
-            <strong style={{ color: '#F3E7CE' }}>③ 关键节点亲自拍板</strong>
+            玩法很简单：<strong style={{ color: '#F3E7CE' }}>① 单人私聊或拉多人当面对质</strong> →{' '}
+            <strong style={{ color: '#F3E7CE' }}>② 点「推进下一幕」看因果连锁</strong> →{' '}
+            <strong style={{ color: '#F3E7CE' }}>③ 危机节点亲自拍板改写结局</strong>
           </div>
 
           {/* Single Bold Gold CTA Footer */}

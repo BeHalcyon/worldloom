@@ -69,18 +69,97 @@ export interface AntigravityAcpOptions {
   sandbox?: boolean;
 }
 
-const DEFAULT_FAST_ACP_MODEL = 'gemini-4-hydrogen';
-const DEFAULT_INTERACTIVE_TIMEOUT_MS = 45000;
-const DEFAULT_SIMULATION_TIMEOUT_MS = 20000;
+export const DEFAULT_PREFERRED_ACP_MODEL = 'gemini-4-neon';
+export const DEFAULT_FAST_ACP_MODEL = 'gemini-4-hydrogen';
+export const FAST_SIDEKICK_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.7-flash',
+  'gemini-2.5-flash',
+];
+const DEFAULT_INTERACTIVE_TIMEOUT_MS = 60000;
+const DEFAULT_SIMULATION_TIMEOUT_MS = 22000;
 
 /**
  * Normalize model IDs like "gemini-4-hydrogen-low" -> "gemini-4-hydrogen"
  * for ACP `session/set_config_option(configId: "model")`.
  */
-function normalizeBaseModel(model: string): string {
+export function normalizeBaseModel(model: string): string {
   const m = model.trim();
-  if (!m) return DEFAULT_FAST_ACP_MODEL;
+  if (!m) return DEFAULT_PREFERRED_ACP_MODEL;
   return m.replace(/-(low|medium|high|xhigh)$/i, '');
+}
+
+/**
+ * Selects the default interactive ACP model + thinking effort when probing available models:
+ * - If user already locked another model/effort explicitly, honor their choice.
+ * - Otherwise if `gemini-4-neon` is available, default to `gemini-4-neon` + `medium`!
+ * - If `gemini-4-neon` is not offered on this account, fall back cleanly to the best fast model.
+ */
+export function selectPreferredInteractiveAcpConfig(
+  availableModels: Array<{ modelId: string; name?: string }> | undefined,
+  currentModel: string,
+  currentEffort: 'low' | 'medium' | 'high',
+  userLockedModel: boolean
+): { model: string; effort: 'low' | 'medium' | 'high' } {
+  if (userLockedModel || !availableModels || availableModels.length === 0) {
+    return { model: currentModel || DEFAULT_PREFERRED_ACP_MODEL, effort: currentEffort || 'medium' };
+  }
+
+  const normalizedMap = new Map<string, string>();
+  for (const m of availableModels) {
+    if (!m?.modelId) continue;
+    const base = normalizeBaseModel(m.modelId);
+    if (!normalizedMap.has(base.toLowerCase())) {
+      normalizedMap.set(base.toLowerCase(), base);
+    }
+  }
+
+  const neon = normalizedMap.get(DEFAULT_PREFERRED_ACP_MODEL);
+  if (neon) {
+    return { model: neon, effort: 'medium' };
+  }
+
+  const currentBase = normalizeBaseModel(currentModel || '').toLowerCase();
+  if (currentBase && normalizedMap.has(currentBase)) {
+    return { model: normalizedMap.get(currentBase)!, effort: currentEffort || 'medium' };
+  }
+
+  for (const candidate of FAST_SIDEKICK_MODELS) {
+    const hit = normalizedMap.get(candidate);
+    if (hit) {
+      return { model: hit, effort: 'low' };
+    }
+  }
+
+  const first = availableModels[0]?.modelId ? normalizeBaseModel(availableModels[0].modelId) : DEFAULT_FAST_ACP_MODEL;
+  return { model: first, effort: 'low' };
+}
+
+/**
+ * Smart dual-speed router for background `priority: 'simulation'` ticks:
+ * Routes background ticks to `gemini-4-hydrogen` / `gemini-3.8-flash` (effort: 'low')
+ * whenever available so ticks finish in 3-6s without changing the user's displayed
+ * interactive model (`gemini-4-neon-medium`).
+ */
+export function selectSimulationSidekickModel(
+  availableModels: Array<{ modelId: string; name?: string }> | undefined,
+  configuredModel?: string
+): string | undefined {
+  if (!availableModels || availableModels.length === 0) return undefined;
+  const normalizedMap = new Map<string, string>();
+  for (const m of availableModels) {
+    if (!m?.modelId) continue;
+    const base = normalizeBaseModel(m.modelId);
+    if (!normalizedMap.has(base.toLowerCase())) {
+      normalizedMap.set(base.toLowerCase(), base);
+    }
+  }
+  for (const candidate of FAST_SIDEKICK_MODELS) {
+    const hit = normalizedMap.get(candidate);
+    if (hit) return hit;
+  }
+  return configuredModel ? normalizeBaseModel(configuredModel) : undefined;
 }
 
 function extractEffortSuffix(modelId: string | undefined): string | undefined {
@@ -141,7 +220,7 @@ function findEffortConfigOption(options: AcpConfigOption[]): AcpConfigOption | u
 
 function resolveModelOptionValue(requestedModel: string, modelOpt?: AcpConfigOption): string {
   const trimmed = requestedModel.trim();
-  const baseModel = normalizeBaseModel(trimmed || DEFAULT_FAST_ACP_MODEL);
+  const baseModel = normalizeBaseModel(trimmed || DEFAULT_PREFERRED_ACP_MODEL);
   const choices = modelOpt?.options || [];
   if (choices.length === 0) return baseModel;
 
@@ -158,7 +237,13 @@ function resolveModelOptionValue(requestedModel: string, modelOpt?: AcpConfigOpt
   );
   if (prefixMatch) return prefixMatch.value;
 
-  return baseModel;
+  // Fallback cleanly if requested model is absent on this account
+  for (const fastCandidate of FAST_SIDEKICK_MODELS) {
+    const fastHit = choices.find((c) => normalizeBaseModel(c.value).toLowerCase() === fastCandidate);
+    if (fastHit) return fastHit.value;
+  }
+
+  return choices[0].value;
 }
 
 function resolveClosestEffortValue(desired: 'low' | 'medium' | 'high', allowedValues: string[]): string {
@@ -259,8 +344,8 @@ export class AntigravityAcpClient {
       this.dispose();
     } else if (modelChanged) {
       this.clearFailureState();
-      const baseModel = normalizeBaseModel(this.options.model || DEFAULT_FAST_ACP_MODEL);
-      const effort = this.options.effort || 'low';
+      const baseModel = normalizeBaseModel(this.options.model || DEFAULT_PREFERRED_ACP_MODEL);
+      const effort = this.options.effort || 'medium';
       this.info.currentModelId = `${baseModel}-${effort}`;
       this.info.currentEffort = effort;
     }
@@ -527,8 +612,8 @@ export class AntigravityAcpClient {
     fallbackCurrentModelId?: string,
     overrides?: { model?: string; effort?: 'low' | 'medium' | 'high' }
   ): Promise<{ activeModel: string; activeEffort?: string }> {
-    const requestedModel = overrides?.model || this.options.model || DEFAULT_FAST_ACP_MODEL;
-    const requestedEffort: 'low' | 'medium' | 'high' = overrides?.effort || this.options.effort || 'low';
+    const requestedModel = overrides?.model || this.options.model || DEFAULT_PREFERRED_ACP_MODEL;
+    const requestedEffort: 'low' | 'medium' | 'high' = overrides?.effort || this.options.effort || 'medium';
 
     let latestOptions = initialConfigOptions;
     const initialModelOpt = findModelConfigOption(latestOptions);
@@ -930,10 +1015,25 @@ export class AntigravityAcpClient {
   public async generate(req: CognitiveRequest): Promise<CognitiveResponse> {
     const laneKey: 'interactive' | 'simulation' = req.priority === 'simulation' ? 'simulation' : 'interactive';
     const lane = this.lanes[laneKey];
-    const configuredEffort: 'low' | 'medium' | 'high' = this.options.effort || 'low';
+    const configuredModel = normalizeBaseModel(this.options.model || DEFAULT_PREFERRED_ACP_MODEL);
+    const configuredEffort: 'low' | 'medium' | 'high' = this.options.effort || 'medium';
+
+    // Smart dual-speed routing:
+    // - Interactive turns (1-on-1 chat, group dialogue, on-demand AI polish): user's configured model
+    //   (default gemini-4-neon + medium) with generous 60s timeout.
+    // - Background simulation ticks: route to fast sidekick model (gemini-4-hydrogen / gemini-3.8-flash)
+    //   at low effort (22s timeout) WITHOUT altering the user's displayed interactive model!
+    const simulationSidekick =
+      laneKey === 'simulation'
+        ? selectSimulationSidekickModel(this.info.availableModels, configuredModel)
+        : undefined;
+    const effectiveModel = simulationSidekick || configuredModel;
     const effectiveEffort: 'low' | 'medium' | 'high' =
       req.effortOverride ?? (laneKey === 'simulation' ? 'low' : configuredEffort);
-    const isEphemeralEffort = effectiveEffort !== configuredEffort;
+    const isEphemeral =
+      laneKey === 'simulation' ||
+      effectiveModel !== configuredModel ||
+      effectiveEffort !== configuredEffort;
     const timeoutMs =
       req.timeoutMs || (laneKey === 'interactive' ? DEFAULT_INTERACTIVE_TIMEOUT_MS : DEFAULT_SIMULATION_TIMEOUT_MS);
 
@@ -944,11 +1044,12 @@ export class AntigravityAcpClient {
         await this.ensureProcess();
         // Session creation & config application stay completely OUTSIDE the session/prompt timeout timer!
         configured = await this.openConfiguredSession({
+          model: effectiveModel,
           effort: effectiveEffort,
-          ephemeral: isEphemeralEffort,
+          ephemeral: isEphemeral,
         });
       } catch (err) {
-        const fallbackModel = this.info.currentModelId || this.options.model || DEFAULT_FAST_ACP_MODEL;
+        const fallbackModel = effectiveModel || this.info.currentModelId || this.options.model || DEFAULT_PREFERRED_ACP_MODEL;
         this.recordFailure(err, 15000, fallbackModel);
         throw err;
       }
