@@ -406,8 +406,27 @@ export const NpcMindCard: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Character Bio & Voice Fingerprint */}
-        <p style={{ margin: '9px 0 6px', fontSize: 12, color: '#CBD4E2', lineHeight: 1.56 }}>{npc.bio}</p>
+        {/* Character Bio, Personal Backstory & Emotional Soft Spot */}
+        <p style={{ margin: '9px 0 6px', fontSize: 12, color: '#CBD4E2', lineHeight: 1.56 }}>
+          {npc.personalStory || npc.bio}
+        </p>
+        {npc.vulnerability && (
+          <div
+            style={{
+              fontSize: 11.4,
+              color: '#F2C7A6',
+              background: 'rgba(208, 125, 85, 0.1)',
+              borderLeft: '2px solid rgba(212, 163, 89, 0.65)',
+              padding: '5px 8px',
+              borderRadius: '0 6px 6px 0',
+              marginBottom: 7,
+              lineHeight: 1.5,
+            }}
+          >
+            <strong style={{ color: '#E8BE76' }}>心底软肋：</strong>
+            {npc.vulnerability}
+          </div>
+        )}
         <div style={{ fontSize: 11, color: '#8F9BB0', marginBottom: 8 }}>
           <span style={{ color: '#D4A359', fontWeight: 600 }}>说话风格：</span>
           {npc.speakingStyle}
@@ -643,10 +662,69 @@ export const NpcMindCard: React.FC<Props> = ({
           </div>
         ))}
 
-        {relations.length > 0 && (
+        {npc.bonds && npc.bonds.length > 0 && (
           <>
             <div className="section-title" style={{ marginTop: 10 }}>
-              人际信任与敌对关系
+              人物恩怨与深层羁绊（点击可跳转）
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+              {npc.bonds.map((bond) => {
+                const target = world.npcs.find((n) => n.id === bond.targetId);
+                const badgeColor =
+                  bond.sentiment === 'ally'
+                    ? '#4BA39B'
+                    : bond.sentiment === 'rival'
+                      ? '#E05A47'
+                      : '#D4A359';
+                return (
+                  <div
+                    key={bond.targetId}
+                    onClick={() => target && onSelectNpc(target.id)}
+                    style={{
+                      padding: '7px 9px',
+                      borderRadius: 8,
+                      cursor: target ? 'pointer' : 'default',
+                      background: 'rgba(13, 18, 28, 0.72)',
+                      border: `1px solid ${badgeColor}44`,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 3 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {target && (
+                          <CharacterPortrait
+                            npc={target}
+                            theme={world.theme}
+                            factionColor={factionMap.get(target.factionId) || target.avatarColor}
+                            size="xs"
+                            shape="circle"
+                            showMoodBadge={false}
+                            style={{ width: 20, height: 20, borderWidth: 1 }}
+                          />
+                        )}
+                        <strong style={{ fontSize: 12, color: '#F5ECDA' }}>
+                          {target?.name || bond.targetName || bond.targetId}
+                        </strong>
+                        {target && <span style={{ fontSize: 10.5, color: '#8F9BB0' }}>· {target.role}</span>}
+                      </span>
+                      <span
+                        className="pill"
+                        style={{ borderColor: `${badgeColor}77`, color: badgeColor, fontSize: 9.5, padding: '1px 6px' }}
+                      >
+                        {bond.relationTag}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.3, color: '#BAC4D6', lineHeight: 1.48 }}>{bond.story}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {relations.length > 0 && (
+          <>
+            <div className="section-title" style={{ marginTop: 8 }}>
+              实时信任动向
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
               {relations.map((r) => (

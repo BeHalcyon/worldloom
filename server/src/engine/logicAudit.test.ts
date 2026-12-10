@@ -490,6 +490,7 @@ describe('Worldloom Ruthless Logic, Causality & Reasoning Audit Suite', () => {
       frost_ring: { relief: 'card_open_vault_c', crisis: 'card_sabotage_rumor' },
       echo_valley: { relief: 'card_fact_check', crisis: 'card_viral_deepfake' },
       changan_grain: { relief: 'card_open_granary', crisis: 'card_canal_rumor_2' },
+      chibi_eve: { relief: 'card_chibi_southeasterly', crisis: 'card_chibi_plague_rumor' },
     };
 
     for (const sc of BUILTIN_SCENARIOS) {
@@ -1083,6 +1084,77 @@ describe('Worldloom Ruthless Logic, Causality & Reasoning Audit Suite', () => {
     expect(new Set(speeches).size).toBe(speeches.length); // 0% exact duplicates
     expect(engine.getWorld(w.worldId)!.status).toBe('completed');
     expect(engine.getWorld(w.worldId)!.ending).not.toBeNull();
+    engine.disposeAll();
+  });
+
+  it('Audit 7: All 5 scenarios (60 NPCs) have rich personal stories/bonds & ZERO AI-metric/anachronism leaks', async () => {
+    const FORBIDDEN_AI_LEAKS = [
+      /\(互信[+-]?\d+\)/,
+      /\(确信\d+%\)/,
+      /公信力\(\d+\)/,
+      /潜行观察者/,
+      /你上一回第\d+刻/,
+      /恐慌已冲到\d+/,
+      /信任仅剩\d+/,
+      /最优解是/,
+      /局势演化：/,
+    ];
+    const ANCIENT_ANACHRONISMS = [/加杠杆/, /反手做空/, /资金链崩盘/, /安禄山庄/];
+
+    expect(BUILTIN_SCENARIOS.length).toBe(5);
+    const { engine } = createAuditHarness();
+
+    for (const sc of BUILTIN_SCENARIOS) {
+      const world = engine.createWorldFromScenario({ ...sc, maxTicks: 12 });
+      expect(world.player.name, `${sc.id} player should have grounded in-world persona`).not.toBe('潜行观察者');
+      expect(world.npcs.length).toBe(12);
+
+      for (const npc of world.npcs) {
+        expect(npc.personalStory && npc.personalStory.length >= 20, `${npc.id} missing personalStory`).toBe(true);
+        expect(npc.vulnerability && npc.vulnerability.length >= 12, `${npc.id} missing vulnerability`).toBe(true);
+        expect((npc.bonds || []).length, `${npc.id} should have >=3 named bonds`).toBeGreaterThanOrEqual(3);
+      }
+
+      // Run 6 ticks + 2 turns of direct dialogue with NPC[0]
+      for (let t = 0; t < 6; t++) {
+        await engine.stepOnce(world.worldId);
+        const cur = engine.getWorld(world.worldId)!;
+        if (cur.activeDilemma) {
+          const ch = cur.activeDilemma.choices.find(
+            (c) => !c.requiredClueId && (c.fateCost ?? 0) <= (cur.fateBudget?.points ?? 0)
+          );
+          if (ch) engine.resolveDilemma(world.worldId, cur.activeDilemma.id, ch.id);
+        }
+      }
+
+      const targetNpc = world.npcs[0];
+      await engine.applyIntervention(world.worldId, {
+        kind: 'player_speak',
+        targetNpcId: targetNpc.id,
+        message: '眼下局势僵持，你心里到底打算怎么走下一步？',
+      });
+      await engine.applyIntervention(world.worldId, {
+        kind: 'player_speak',
+        targetNpcId: targetNpc.id,
+        message: '若是对方先翻脸，你手头真有后手吗？',
+      });
+
+      const finalW = engine.getWorld(world.worldId)!;
+      for (const npc of finalW.npcs) {
+        for (const th of npc.thoughtHistory) {
+          const combined = `${th.innerMonologue} ${th.publicSpeech || ''}`;
+          for (const pat of FORBIDDEN_AI_LEAKS) {
+            expect(combined, `${sc.id}/${npc.name} leaked AI/system phrase ${pat}: ${combined}`).not.toMatch(pat);
+          }
+          if (sc.theme === 'changan') {
+            for (const ana of ANCIENT_ANACHRONISMS) {
+              expect(combined, `${sc.id}/${npc.name} had ancient anachronism ${ana}: ${combined}`).not.toMatch(ana);
+            }
+          }
+        }
+      }
+    }
+
     engine.disposeAll();
   });
 });

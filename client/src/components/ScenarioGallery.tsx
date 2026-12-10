@@ -46,7 +46,12 @@ const THEME_LABELS: Record<string, string> = {
   corporate: '都市职场 · 霓虹暗流',
   frostpunk: '极寒废土 · 生存政治',
   coastal: '海湾小镇 · 舆论风暴',
-  changan: '盛唐市井 · 金融心理',
+  changan: '盛唐市井 · 粮价博弈',
+};
+
+const SCENARIO_TAG_OVERRIDE: Record<string, string> = {
+  chibi_eve: '历史推演 · 建安十三年',
+  changan_grain: '盛唐市井 · 粮价博弈',
 };
 
 export const ScenarioGallery: React.FC<Props> = ({
@@ -92,8 +97,8 @@ export const ScenarioGallery: React.FC<Props> = ({
               <div className="serif" style={{ fontSize: 16.5, fontWeight: 900, letterSpacing: '0.06em' }}>
                 WORLDLOOM · 织世沙盘
               </div>
-              <div className="mono" style={{ fontSize: 10, color: '#9BA4B5' }}>
-                UPGRADED MIROFISH ENGINE × ANTIGRAVITY ACP LIVING SANDBOX
+              <div style={{ fontSize: 11, color: '#9BA4B5' }}>
+                把一群各有私心的人放进同一张地图，看未来自己长出来
               </div>
             </div>
           </div>
@@ -130,7 +135,7 @@ export const ScenarioGallery: React.FC<Props> = ({
             }}
           >
             <Sparkles size={12} />
-            48 位独立绘像立体角色 · 2.5D 活态建筑沙盘 · 危机抉择与因果推理 · 时代特刊海报
+            历史推演 · 群像心智 · 表里不一的真实人性 · 平行世界线对照
           </div>
 
           <h1
@@ -146,16 +151,15 @@ export const ScenarioGallery: React.FC<Props> = ({
               WebkitTextFillColor: 'transparent',
             }}
           >
-            给群体一个微小的秘密，看未来裂变出无数平行世界
+            给一群各有私心的人一个微小的秘密，看未来裂变出无数平行世界
           </h1>
 
-          <p style={{ margin: '0 auto', fontSize: 13.2, color: '#A4AEC0', lineHeight: 1.56, maxWidth: 780 }}>
-            重构升级自 <strong style={{ color: '#EDE5D2' }}>MiroFish</strong>：内置本地时序 GraphRAG、BDI-OCEAN 心理与因果推理，并原生支持{' '}
-            <strong style={{ color: '#E8BE76' }}>Antigravity ACP 协议</strong>。你可以化身造物主改写规则、抉择危机、分裂世界线，或潜入小镇搜证质询改变命运。
+          <p style={{ margin: '0 auto', fontSize: 13.2, color: '#A4AEC0', lineHeight: 1.58, maxWidth: 760 }}>
+            这里没有写死的脚本对话。挑一段真实历史或当代困局，站在云端悄悄拨弄风向，或者自己走进街巷、递出一句话、拆穿一场谎言——看同一张地图如何在三昼夜里走向截然不同的结局。
           </p>
         </div>
 
-        {/* 4 Architecture Upgrade Badges (Sleek Compact Strip) */}
+        {/* 4 Concise Story-First Experience Cards */}
         <div
           style={{
             display: 'grid',
@@ -166,24 +170,24 @@ export const ScenarioGallery: React.FC<Props> = ({
         >
           {[
             {
-              icon: Cpu,
-              title: 'Antigravity ACP 原生桥接',
-              desc: 'JSON-RPC over stdio 驱动实时思考流，内置零延迟因果认知引擎。',
+              icon: Users,
+              title: '60 位有前史与软肋的活角色',
+              desc: '每人都有隐藏私心、专属恩怨与情绪底线，嘴上客套、心里另有算盘。',
             },
             {
               icon: Network,
-              title: '本地时序 GraphRAG',
-              desc: '零外部依赖，实体关系、认知隔离与谣言传播链毫秒级演化。',
+              title: '真假传闻与严格信息隔离',
+              desc: '没亲眼见过就不可能知道；你在东城撒的谎，等他们碰面核对就会穿帮。',
             },
             {
               icon: GitBranch,
-              title: '蝴蝶效应 · 世界线对比',
-              desc: '冻结节点分裂 α/β/γ 世界线，同屏对比宏观曲线与角色命运。',
+              title: '随时分裂平行世界线',
+              desc: '在关键节点冻结时间裂出 α / β 两条分支，把两个相反选择后的结局并排对照。',
             },
             {
               icon: Layers,
-              title: '造物主 × 潜行者双模式',
-              desc: '2.5D 地图实时演绎对峙，支持命运卡牌、危机抉择与证据质询。',
+              title: '上帝视角 × 亲身下场双玩法',
+              desc: '既能打命运牌、悄悄托梦，也能走上地图搜证质询，按刻回溯整部史记时间轴。',
             },
           ].map((feat) => {
             const Icon = feat.icon;
@@ -244,14 +248,14 @@ export const ScenarioGallery: React.FC<Props> = ({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
                 <span className="serif" style={{ fontSize: 15.5, fontWeight: 800, color: '#F5ECDA' }}>
-                  自定义世界锻造工坊 · MiroFish 2.0
+                  自定义世界工坊 · 写下任意历史节点或故事
                 </span>
                 <span className="pill" style={{ borderColor: '#4BA39B', color: '#8EE0D8', fontSize: 10, padding: '2px 8px' }}>
-                  任意新闻 / 故事 / 政策一键成界
+                  内置玄武门 / 安史之乱 / 1929华尔街等历史灵感
                 </span>
               </div>
               <div style={{ fontSize: 12, color: '#A4AEC0' }}>
-                粘贴任意真实新闻、公司公告或小说设定，3 秒自动抽取角色形象、阵营秘密与 2.5D 沙盘地图！
+                粘贴任意真实历史片段、热点新闻或你写了一半的小说大纲，几秒钟长出 12 位有私心与恩怨的活角色和可玩沙盘。
               </div>
             </div>
           </div>
@@ -264,18 +268,18 @@ export const ScenarioGallery: React.FC<Props> = ({
         {/* 4 Signature Playable Scenarios Grid with Editorial Cover Art + Live Cast Portrait Strips! */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <h2 className="serif" style={{ margin: 0, fontSize: 17.5, fontWeight: 800 }}>
-            精选高张力情景沙盘
+            精选历史与群像沙盘（5 座活态世界）
           </h2>
           <span style={{ fontSize: 11.5, color: '#8F9BB0' }}>
-            每个世界内置 12 位专属绘像角色、7 处精细建筑地标、危机抉择与多结局图鉴
+            含真实历史推演《赤壁前夜》《长安米市》· 每座世界 12 位有前史、软肋与恩怨网的活角色
           </span>
         </div>
 
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: 14,
+            gridTemplateColumns: 'repeat(auto-fit, minmax(226px, 1fr))',
+            gap: 12,
             marginBottom: 24,
           }}
         >
@@ -343,7 +347,7 @@ export const ScenarioGallery: React.FC<Props> = ({
                         backdropFilter: 'blur(6px)',
                       }}
                     >
-                      {THEME_LABELS[sc.theme] || sc.theme}
+                      {SCENARIO_TAG_OVERRIDE[sc.id] || THEME_LABELS[sc.theme] || sc.theme}
                     </span>
                     <span
                       className="mono pill"

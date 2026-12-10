@@ -19,6 +19,7 @@ import type {
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import type { ProviderManager } from '../llm/providerManager.js';
 import { getCluesForScenario, pickNextDilemma } from '../scenarios/dilemmas.js';
+import { hydrateCharacterDepth } from '../scenarios/characterDepth.js';
 import {
   ENDING_CATALOG,
   buildMissionsForScenario,
@@ -175,8 +176,8 @@ export class SimulationEngine {
       factions: clonedFactions,
       npcs: clonedNpcs,
       player: {
-        name: '潜行观察者',
-        role: '匿名调查员',
+        name: scenario.playerRoleName || '亲历者',
+        role: scenario.playerRoleName || '局中人',
         zoneId: startZone?.id || 'plaza',
         position: {
           x: (startZone?.x ?? 420) + (startZone?.width ?? 160) * 0.5,
@@ -226,7 +227,8 @@ export class SimulationEngine {
       contradictionsDetected: 0,
     };
 
-    // Hydrate initial mission progress metrics
+    // Hydrate rich 60-character depth (personalStory, vulnerability, named bonds) & mission progress
+    hydrateCharacterDepth(world);
     this.refreshMissionProgress(world);
     SpatialEngine.updateNpcSpatialPositions(world, true);
 
@@ -1562,6 +1564,7 @@ export class SimulationEngine {
   // ---- Internal Helpers ----------------------------------------------------
 
   private ensureV2State(world: WorldState): void {
+    hydrateCharacterDepth(world);
     if (!world.availableMissions || world.availableMissions.length === 0) {
       world.availableMissions = buildMissionsForScenario(world.scenarioId);
     }

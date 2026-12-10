@@ -30,7 +30,9 @@ export const changanGrainScenario: ScenarioTemplate = {
     orderEnforcement: 60,
   },
   ontologySummary:
-    '本体结构：长安西市4大阵营（京兆官府 / 豪绅米行会 / 市井百工百姓 / 江湖茶肆与商帮）在7处坊市地标围绕米价预期、常平仓开阖与舆论人心展开古典金融心理战。',
+    '长安西市四股势力（京兆官府 / 西市米行 / 百工坊街坊 / 茶肆江湖与钱庄）在七处坊市地标间，围绕粮价、官仓与人心展开的三日暗战。',
+  playerRoleName: '长安过客书生',
+  isHistorical: true,
   zones: [
     {
       id: 'grain_market',
@@ -256,7 +258,7 @@ export const changanGrainScenario: ScenarioTemplate = {
         factionId: 'merchants',
         archetype: '呼风唤雨的投机巨贾',
         bio: '坐拥西市六成私仓，今早率先把精米标价翻倍并暗中雇人四处散播水患消息。',
-        secretAgenda: '借钱庄拆借三万贯加杠杆扫空散户存粮，只要官仓三日不开便能大赚十倍。',
+        secretAgenda: '从钱庄高息拆借三万贯押仓吃进全坊存米，只要官仓三日不开便能大赚十倍。',
         avatarColor: '#D4A359',
         influence: 9,
         speakingStyle: '笑里藏刀、满口“市价天定，商贾亦有苦衷”',
@@ -265,7 +267,7 @@ export const changanGrainScenario: ScenarioTemplate = {
         emotions: { fear: 30, anger: 26, hope: 72, trust: 22, stress: 50 },
         dominantMood: 'scheming',
         beliefs: [
-          { topic: 'grain', statement: '风浪越大鱼越贵，官府库银吃紧绝不敢轻易砸盘', confidence: 84, stance: -80, source: '官场眼线' },
+          { topic: 'grain', statement: '风浪越大鱼越贵，官府库银吃紧绝不敢轻易开仓压价', confidence: 84, stance: -80, source: '官场眼线' },
         ],
         relationships: { npc_magistrate: -48, npc_moneylender: 64, npc_good_merchant: -56, npc_granary_clerk: 46 },
         knownRumorIds: ['rum_canal_flood'],
@@ -350,9 +352,9 @@ export const changanGrainScenario: ScenarioTemplate = {
         name: '钱算盘',
         role: '西市金银钱庄大掌柜',
         factionId: 'teahouse_net',
-        archetype: '冷酷的金融做空者',
-        bio: '借给沈万贯高利银两囤粮，但也在暗中打听官仓虚实随时准备抽贷反手做空。',
-        secretAgenda: '一旦闻风官府真要开仓，立刻提前逼沈万贯还债，顺手低价抄底他的粮铺。',
+        archetype: '算计人心的放贷老手',
+        bio: '借给沈万贯高利银两囤粮，暗地却派人盯着官仓动静，随时准备抽回银票反咬一口。',
+        secretAgenda: '一旦闻风官府真要开仓，立刻提前逼沈万贯还债，顺手低价吃下他的铺面与存米。',
         avatarColor: '#A678DE',
         influence: 7,
         speakingStyle: '算珠声般利落，万事皆折算成白银几两',
@@ -419,12 +421,12 @@ export const changanGrainScenario: ScenarioTemplate = {
     buildNpc(
       {
         id: 'npc_caravan',
-        name: '安禄山庄·阿史那商队首领',
-        role: '关中丝路大商队掌舵',
+        name: '阿史那·铁勒',
+        role: '西域丝路商队首领',
         factionId: 'teahouse_net',
         archetype: '手握域外粮车的破局变数',
-        bio: '刚抵明德南门，车队里不仅有香料，还有两百车从陇右运来的平价麦粉。',
-        secretAgenda: '看谁开出的条件最稳妥：卖给官府能换通关文牒免税，卖给沈万贯能立刻套现高价。',
+        bio: '刚抵明德南门，驼队里不止有西域香料，还装着两百车从陇右运来的平价麦粉。',
+        secretAgenda: '看谁开出的条件最稳妥：卖给官府能换常年免税的通关文牒，卖给沈万贯能立刻换回现银。',
         avatarColor: '#5BA37F',
         influence: 7,
         speakingStyle: '豪爽干脆、带点大漠行商的坦荡与精明',

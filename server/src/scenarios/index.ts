@@ -1,14 +1,16 @@
 import type { ScenarioTemplate } from '@worldloom/shared';
 import { changanGrainScenario } from './changanGrain.js';
+import { chibiEveScenario } from './chibiEve.js';
 import { echoValleyScenario } from './echoValley.js';
 import { frostRingScenario } from './frostRing.js';
 import { layoffEveScenario } from './layoffEve.js';
 
 export const BUILTIN_SCENARIOS: ScenarioTemplate[] = [
+  chibiEveScenario,
+  changanGrainScenario,
   layoffEveScenario,
   frostRingScenario,
   echoValleyScenario,
-  changanGrainScenario,
 ];
 
 export function getScenarioById(id: string): ScenarioTemplate | undefined {

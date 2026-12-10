@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRightLeft, GitBranch, GitFork, Sparkles } from 'lucide-react';
+import { ArrowRightLeft, ChevronLeft, ChevronRight, Clock, GitBranch, GitFork, Sparkles } from 'lucide-react';
 import type { VitalsHistoryPoint, WorldState, WorldlineDiffReport } from '@worldloom/shared';
 import { api } from '../api/client.js';
 
@@ -64,6 +64,11 @@ export const MultiversePanel: React.FC<Props> = ({ world, onForkBranch, onSwitch
   const [branchB, setBranchB] = useState(world.activeBranchId);
   const [diff, setDiff] = useState<WorldlineDiffReport | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [inspectTick, setInspectTick] = useState<number>(world.environment.tick);
+
+  useEffect(() => {
+    setInspectTick(world.environment.tick);
+  }, [world.environment.tick, world.activeBranchId]);
 
   // Auto-sync branchB to newly forked/switched activeBranchId so 1-click diff works immediately
   useEffect(() => {
@@ -99,8 +104,126 @@ export const MultiversePanel: React.FC<Props> = ({ world, onForkBranch, onSwitch
     }
   };
 
+  const maxTick = world.environment.tick;
+  const clampedTick = Math.max(0, Math.min(maxTick, inspectTick));
+  const tickSnapshot =
+    world.vitalsHistory.find((v) => v.tick === clampedTick) ||
+    world.vitalsHistory[world.vitalsHistory.length - 1];
+  const tickEvents = world.events.filter((e) => e.tick === clampedTick);
+  const tickPosts = world.posts.filter((p) => p.tick === clampedTick);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+      {/* Interactive Chronicle History Replay Scrubber (按刻历史推演复盘) */}
+      <div className="section-card" style={{ borderColor: 'rgba(75, 163, 155, 0.42)' }}>
+        <div className="section-title">
+          <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#8EE0D8' }}>
+            <Clock size={12} />
+            史记时间轴 · 历史推演逐刻回溯
+          </span>
+          <span className="mono" style={{ color: '#E8BE76' }}>
+            第 {clampedTick} / {maxTick} 刻
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+          <button
+            className="btn btn-sm"
+            disabled={clampedTick <= 0}
+            onClick={() => setInspectTick((t) => Math.max(0, t - 1))}
+            style={{ padding: '3px 6px' }}
+          >
+            <ChevronLeft size={13} />
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, maxTick)}
+            value={clampedTick}
+            onChange={(e) => setInspectTick(Number(e.target.value))}
+            style={{ flex: 1, accentColor: '#D4A359' }}
+          />
+          <button
+            className="btn btn-sm"
+            disabled={clampedTick >= maxTick}
+            onClick={() => setInspectTick((t) => Math.min(maxTick, t + 1))}
+            style={{ padding: '3px 6px' }}
+          >
+            <ChevronRight size={13} />
+          </button>
+        </div>
+
+        {tickSnapshot && (
+          <div
+            className="mono"
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: 10.5,
+              padding: '5px 8px',
+              borderRadius: 7,
+              background: 'rgba(11, 15, 23, 0.72)',
+              marginBottom: 8,
+              color: '#C8D2E2',
+            }}
+          >
+            <span style={{ color: '#E8BE76' }}>{tickSnapshot.clockLabel}</span>
+            <span>秩序 {tickSnapshot.order}</span>
+            <span>信任 {tickSnapshot.trust}</span>
+            <span>资源 {tickSnapshot.resources}</span>
+            <span style={{ color: tickSnapshot.panic >= 60 ? '#FF8B7B' : '#C8D2E2' }}>恐慌 {tickSnapshot.panic}</span>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
+          {tickEvents.length === 0 && tickPosts.length === 0 ? (
+            <div style={{ fontSize: 11.5, color: '#8F9BB0', padding: '4px 2px' }}>
+              这一刻暂未留下公开大事，拖动滑块查看其他时刻或先推进推演。
+            </div>
+          ) : (
+            <>
+              {tickEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  style={{
+                    fontSize: 11.4,
+                    padding: '6px 8px',
+                    borderRadius: 7,
+                    background: 'rgba(212, 163, 89, 0.08)',
+                    borderLeft: '2px solid #D4A359',
+                    lineHeight: 1.48,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, color: '#F5ECDA', marginBottom: 2 }}>{ev.title}</div>
+                  <div style={{ color: '#B4BECE' }}>{ev.description}</div>
+                </div>
+              ))}
+              {tickPosts.slice(0, 4).map((p) => (
+                <div
+                  key={p.id}
+                  style={{
+                    fontSize: 11.3,
+                    padding: '6px 8px',
+                    borderRadius: 7,
+                    background: 'rgba(15, 21, 32, 0.72)',
+                    border: '1px solid rgba(232, 223, 200, 0.08)',
+                    lineHeight: 1.46,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, color: '#EDE5D2' }}>
+                    {p.authorName} <span style={{ fontWeight: 400, color: '#8F9BB0', fontSize: 10.5 }}>· {p.authorRole}</span>
+                  </div>
+                  <div style={{ color: '#C6D0E0', marginTop: 2 }}>{p.content}</div>
+                  {p.innerSubtext && (
+                    <div style={{ color: '#BFAFFF', fontSize: 10.6, marginTop: 3 }}>心底真话：{p.innerSubtext}</div>
+                  )}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </div>
+
       {/* Fork Worldline Creator */}
       <div className="section-card" style={{ borderColor: 'rgba(212, 163, 89, 0.4)' }}>
         <div className="section-title">

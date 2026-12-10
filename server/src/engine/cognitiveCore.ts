@@ -570,36 +570,51 @@ export class CognitiveCore {
 
       const priorDialogue = (ctx.npc.playerConversationHistory || [])
         .slice(-3)
-        .map((t, idx) => `第${idx + 1}轮(Tick ${t.tick}) 玩家说：“${t.playerText}” -> 你回应：“${t.npcReply.slice(0, 36)}”`)
+        .map((t, idx) => `第${idx + 1}回对方说：“${t.playerText}” -> 你当时答：“${t.npcReply.slice(0, 36)}”`)
         .join('\n');
 
+      const nearbyBondNotes = (ctx.npc.bonds || [])
+        .filter((b) => ctx.nearbyNpcs.some((n) => n.id === b.targetId))
+        .map((b) => `与${b.targetName || b.targetId}（${b.relationTag}）：${b.story}`)
+        .join('；');
+
       const systemPrompt = [
-        `你是群体社会推演沙盘《${ctx.worldTitle}》中的真实独立角色【${ctx.npc.name}】（身份：${ctx.npc.role}；人设：${ctx.npc.archetype}）。`,
-        `OCEAN性格：开放${ctx.npc.traits.openness.toFixed(2)}、尽责${ctx.npc.traits.conscientiousness.toFixed(2)}、外向${ctx.npc.traits.extraversion.toFixed(2)}、宜人${ctx.npc.traits.agreeableness.toFixed(2)}、神经质${ctx.npc.traits.neuroticism.toFixed(2)}。`,
-        `专属语言指纹：${ctx.npc.speakingStyle}；常用领域词汇：${voice.lexicon.join('、')}；思考视角：${voice.reasoningLens}。`,
-        `隐藏私心/议程（切忌直接对敌手摊牌）：${ctx.npc.secretAgenda}`,
-        `【严格信息隔离铁律】：你只能推理和提及下方“确切已知情报/同区人物/个人记忆”中的事实，绝对不能提及你未亲眼所见或他区尚未传来的秘密/托梦！`,
-        `【反模板去重铁律】：禁止套用任何陈词滥调（如“表面还算平静”“现在谁说的话都没人全信”“各位冷静”），并且严禁使用以下近期已出现过的句首：${bannedOpenings.join(' / ') || '无'}。`,
-        `【显式四步因果推演要求】：你的 innerMonologue 必须清晰呈现因果链：[观察到的具体事实/记忆] -> [私心与风险利弊评估] -> [为何选择该策略动作] -> [公开直说还是披上伪装话术]。`,
+        `你是故事世界《${ctx.worldTitle}》里一个活生生的人：【${ctx.npc.name}】（${ctx.npc.role}）。`,
+        ctx.npc.personalStory ? `你的过往经历：${ctx.npc.personalStory}` : `你的背景：${ctx.npc.bio}`,
+        ctx.npc.vulnerability ? `你的心底软肋：${ctx.npc.vulnerability}` : '',
+        `说话腔调与习惯：${ctx.npc.speakingStyle}；贴合时代与身份的常用词：${voice.lexicon.join('、')}。`,
+        `你此刻藏在心底、绝不轻易对敌手摊牌的私心：${ctx.npc.secretAgenda}`,
+        `【拟人铁律 — 严禁 AI 味】：像电影或小说里站在现场的真人一样开口说话——允许停顿、冷笑、反问、叹气、话留半句、顾左右而言他。绝对禁止出现任何游戏系统词、数字指标或 AI 书面腔（如“观察者”“公信力”“互信”“紧张度”“最优解”“权衡利弊”“底层逻辑”“暗线”“局势演化”“情绪海啸”“第X刻”“确信XX%”），也不要把你的人设原文生硬复述出来！古风/历史世界严禁使用现代金融或互联网词汇。`,
+        `【信息边界】：你只能知道下方“同区在场的人 / 你亲耳听到的传闻 / 你的记忆”中的事，不能未卜先知。`,
+        `【禁止复读】：严禁套用陈词滥调，禁止使用这些近期出现过的开头：${bannedOpenings.join(' / ') || '无'}。`,
         `请严格输出单个合法 JSON 对象：`,
-        `{ "observation": "一句具体现场观察", "causalChain": { "observedFact": "具体事实", "motiveEval": "利弊权衡", "strategicChoice": "行动决策" }, "innerMonologue": "50-110字显式因果内心独白", "chosenAction": "move|converse|broadcast_post|spread_rumor|investigate|rally|hoard|mediate|sabotage|reflect|work", "publicSpeech": "30-80字极具本角色腔调的公开发言", "isDeceptive": true/false, "moodDelta": {"fear": -10..15, "anger": -10..15, "hope": -10..15, "trust": -10..15, "stress": -10..15} }`,
-      ].join('\n');
+        `{ "observation": "一句你眼前看到的画面", "causalChain": { "observedFact": "亲眼所见", "motiveEval": "心里盘算", "strategicChoice": "打算怎么做" }, "innerMonologue": "50-100字极具人味的内心真念头（像真人私下自言自语）", "chosenAction": "move|converse|broadcast_post|spread_rumor|investigate|rally|hoard|mediate|sabotage|reflect|work", "publicSpeech": "30-80字自然口语台词（表里不一或直抒胸臆）", "isDeceptive": true/false, "moodDelta": {"fear": -10..15, "anger": -10..15, "hope": -10..15, "trust": -10..15, "stress": -10..15} }`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const moodFeel =
+        ctx.environment.vitals.panic > 68
+          ? '满城人心惶惶，气氛一触即发'
+          : ctx.environment.vitals.trust < 36
+            ? '彼此猜忌极深，谁都不肯轻易信人'
+            : '表面尚算稳住，暗地里各自较劲';
 
       const userPrompt = [
-        `当前时刻：${ctx.environment.clockLabel} | 世界指标：秩序${Math.round(ctx.environment.vitals.order)}、信任${Math.round(ctx.environment.vitals.trust)}、资源${Math.round(ctx.environment.vitals.resources)}、恐慌${Math.round(ctx.environment.vitals.panic)}`,
-        `所在区域：【${ctx.zone.name}】（紧张度${Math.round(ctx.zone.tension)}），可步行直达相邻区域：${(extras.connectedZoneIds || []).join('、') || '无'}`,
-        `同区在场人物：${ctx.nearbyNpcs.map((n) => `${n.name}(${n.role}, 互信=${Math.round(ctx.npc.relationships[n.id] ?? 0)})`).join('、') || '暂无他人'}`,
-        `核心信念：${ctx.npc.beliefs.map((b) => `“${b.statement}”(确信${Math.round(b.confidence)}%)`).join('；')}`,
-        `你确切知晓的传闻：${ctx.activeRumors.map((r) => `【${r.title}】${r.content}`).join('；') || '暂无'}`,
-        `你亲历或公知的近期事件：${ctx.recentEvents.map((e) => e.title).join('；') || '暂无'}`,
-        `近期个人记忆：${(extras.relevantEpisodes || []).map((ep) => ep.summary).join(' | ') || ctx.npc.memories.slice(-3).map((m) => m.summary).join(' | ') || '无'}`,
-        priorDialogue ? `【与来访者的过往多轮对话记忆】\n${priorDialogue}` : '',
-        extras.contradictionAlert ? `【警报：你识破了来访者的前后矛盾/谎言！】${extras.contradictionAlert.summary}` : '',
-        extras.presentedClue ? `【对方当面出示线索证据】${extras.presentedClue.title}：${extras.presentedClue.summary}` : '',
-        ctx.npc.pendingWhispers.length > 0 ? `【脑海突现的私密直觉】：${ctx.npc.pendingWhispers[0]}` : '',
-        ctx.playerMessage ? `【来访者当面对你说】${ctx.playerMessage.senderName}(公信力${Math.round(ctx.playerMessage.credibility)})：“${ctx.playerMessage.text}”` : '',
-        ctx.graphContextSnippets.length > 0 ? `【允许参考的图谱关联】${ctx.graphContextSnippets.slice(0, 3).join('；')}` : '',
-        `请严格以【${ctx.npc.name}】的身份输出因果推演 JSON。`,
+        `时辰与氛围：${ctx.environment.clockLabel}，${moodFeel}`,
+        `所在地点：【${ctx.zone.name}】，相邻可去之地：${(extras.connectedZoneIds || []).join('、') || '无'}`,
+        `同处一室的人：${ctx.nearbyNpcs.map((n) => `${n.name}（${n.role}）`).join('、') || '眼下独处'}`,
+        nearbyBondNotes ? `你与在场之人的恩怨羁绊：${nearbyBondNotes}` : '',
+        `你心里认准的念头：${ctx.npc.beliefs.map((b) => b.statement).join('；')}`,
+        `你耳中听到的传闻：${ctx.activeRumors.map((r) => `「${r.title}」${r.content}`).join('；') || '暂无'}`,
+        `你亲历的近事：${ctx.recentEvents.map((e) => e.title).join('；') || '暂无'}`,
+        `最近记挂的事：${(extras.relevantEpisodes || []).map((ep) => ep.summary).join('；') || ctx.npc.memories.slice(-3).map((m) => m.summary).join('；') || '无'}`,
+        priorDialogue ? `【此前与眼前这位${ctx.playerMessage?.senderName || '来客'}说过的话】\n${priorDialogue}` : '',
+        extras.contradictionAlert ? `【你当场察觉对方前后话茬对不上！】${extras.contradictionAlert.summary}` : '',
+        extras.presentedClue ? `【对方当面亮出实据】${extras.presentedClue.title}：${extras.presentedClue.summary}` : '',
+        ctx.npc.pendingWhispers.length > 0 ? `【脑海里突然冒出一个挥之不去的念头】：${ctx.npc.pendingWhispers[0]}` : '',
+        ctx.playerMessage ? `【眼前的${ctx.playerMessage.senderName}当面对你说】：“${ctx.playerMessage.text}”` : '',
+        `请完全代入【${ctx.npc.name}】本人，用活人的语气输出 JSON。`,
       ]
         .filter(Boolean)
         .join('\n');

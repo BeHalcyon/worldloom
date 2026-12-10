@@ -21,8 +21,8 @@ function createTestHarness() {
 }
 
 describe('Worldloom Core Cognitive & Simulation Engine', () => {
-  it('loads all 4 built-in rich scenarios with 12 unique NPCs and 7 zones each', () => {
-    expect(BUILTIN_SCENARIOS.length).toBe(4);
+  it('loads all 5 built-in rich scenarios with 12 unique NPCs and 7 zones each', () => {
+    expect(BUILTIN_SCENARIOS.length).toBe(5);
     for (const sc of BUILTIN_SCENARIOS) {
       expect(sc.zones.length).toBeGreaterThanOrEqual(7);
       expect(sc.npcs.length).toBe(12);

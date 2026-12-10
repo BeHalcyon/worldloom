@@ -742,27 +742,27 @@ const CHARACTER_VOICES: Record<string, VoiceFingerprint> = {
 
   // ===== 4. Chang'an Grain (Chang'an) =====
   npc_magistrate: {
-    lexicon: ['常平仓虎符', '荒政稳预期', '京兆法度', '诱敌倾囊', '平粜破局'],
-    speechOpeners: ['古来荒政最重稳预期，粮慌十有八九起于心慌，', '京兆府岂会凭一纸风声便自乱阵脚，', '急递快马已赴洛阳核实漕运实情，', '囤积奇货者愈是癫狂，收网时摔得愈惨，', '以实粮与明讯破谣，胜过百道酷刑，', '本府自有斟酌，西市翻不出天去，'],
-    monologueOpeners: ['指尖轻叩案上常平仓虎符，静观西市米商高杠杆扫货动向，', '按历代荒政方略推演此刻按兵不动与骤然开仓的火候差，', '暗防仓吏与奸商内外勾结，待狄御史与南门官文齐至便雷霆收网，', '估量民心沸腾的容忍极限，切不可演变成不可收拾的抢米民变，'],
+    lexicon: ['常平仓虎符', '荒政稳民心', '京兆法度', '诱敌倾囊', '平粜安市'],
+    speechOpeners: ['古来荒政最重安人心，粮慌十有八九起于心慌，', '京兆府岂会凭一纸风声便自乱阵脚，', '急递快马已赴洛阳核实漕运实情，', '囤积奇货者愈是癫狂，收网时摔得愈惨，', '以实粮与明讯破谣，胜过百道酷刑，', '本府自有斟酌，西市翻不出天去，'],
+    monologueOpeners: ['指尖轻叩案上常平仓虎符，静观西市米商借债囤米动向，', '想起年轻时河南道大旱的旧事，暗暗拿捏此刻开仓的火候，', '暗防仓吏与奸商内外勾结，待狄御史与南门官文齐至便雷霆收网，', '估量民心沸腾的容忍极限，切不可演变成不可收拾的抢米民变，'],
     deceptiveMasks: [
       '太仓开阖须依户部旧例核验文书，本府正加紧查实水情，望西市商民各安本分。',
       '沈掌柜既言市价随行就市，本府自不轻率干预商贸，唯祈诸商莫忘朝廷法度。',
       '流言止于智者，京兆府已遣人巡查百坊，绝不容宵小借机滋事。',
     ],
-    reasoningLens: '荒政预期博弈与反杀火候',
+    reasoningLens: '荒政火候与官商较量',
     toneTag: '古雅深沉',
   },
   npc_merchant_lord: {
-    lexicon: ['西市六成私仓', '奇货可居', '钱庄三万贯', '精米标价', '风浪越大鱼越贵'],
-    speechOpeners: ['呵呵，市价天定，商贾担着风险亦有苦衷嘛，', '下游漕运水患摆在眼前，谁家米仓不是靠真金白银收来的？', '风浪越大鱼越贵，官府库银吃紧哪敢轻易砸盘，', '今早还嫌贵不买的，明晚捧着现银都未必排得上号！', '西市商规讲究先下手为强，', '趁着秋雨涨潮，正是我沈家米行大展手脚的好时辰，'],
-    monologueOpeners: ['拨着算盘盘点六成私仓存粮与从钱算盘处拆借的三万贯杠杆，', '暗自笃定常平官仓早被孙仓曹掏空三成、裴府尹不敢轻易开闸，', '盯着明德南门眼线传回的风声，防着域外商队坏我逼空大局，', '盘算着怎么再把水患传闻炒热两分逼散户高位接盘，'],
+    lexicon: ['西市六成私仓', '奇货可居', '钱庄三万贯', '精米木牌', '风浪越大鱼越贵'],
+    speechOpeners: ['呵呵，市价天定，商贾担着风险亦有苦衷嘛，', '下游漕运水患摆在眼前，谁家米仓不是靠真金白银收来的？', '风浪越大鱼越贵，官府库银吃紧哪敢轻易开仓压价，', '今早还嫌贵不买的，明晚捧着现银都未必排得上号！', '西市商规讲究先下手为强，', '趁着秋雨涨潮，正是我沈家米行大展手脚的好时辰，'],
+    monologueOpeners: ['拨着算盘盘点六成私仓存粮与从钱算盘处拆借的三万贯高息银票，', '暗自笃定常平官仓早被孙仓曹掏空三成、裴府尹不敢轻易开闸，', '盯着明德南门眼线传回的风声，防着域外商队坏我抬价大局，', '盘算着怎么再把水患传闻炒热两分，叫街坊们早些高价抢粮，'],
     deceptiveMasks: [
       '诸位乡亲冤枉沈某了，实乃江南来米断绝、脚力翻倍，本号也是咬牙贴本维持限量供应啊。',
       '府尹大人明察，小人一向遵纪守法，这挂牌米价不过是随行就市、绝无恶意囤积之心。',
       '林东家心善是好事，只怕贱卖两天自个儿先断了货，到时候反倒误了街坊。',
     ],
-    reasoningLens: '加杠杆逼空与暴利套现',
+    reasoningLens: '押仓囤积与趁高脱手',
     toneTag: '笑里藏刀',
   },
   npc_good_merchant: {
@@ -802,15 +802,15 @@ const CHARACTER_VOICES: Record<string, VoiceFingerprint> = {
     toneTag: '粗犷愤慨',
   },
   npc_moneylender: {
-    lexicon: ['白银利差', '三万贯高息', '抽贷止损', '抄底粮铺', '算珠声'],
-    speechOpeners: ['拨开情面只看账簿，万事终究折算成白银几两，', '放出去的银子要见利差，更要算准抽身的时辰，', '商场上哪有长久的拜把兄弟，只有准时的本息回笼，', '西市米价虚火越旺，越该盯着太仓封条几时松动，', '高杠杆吃货最怕半路杀出官粮砸盘，', '这笔买卖赚的是预期差，谁先眨眼谁吐血，'],
-    monologueOpeners: ['手指在紫檀算盘上疾拨，核算沈万贯三万贯借款的抵押粮铺现值，', '竖着耳朵打探常平仓虚实与南门麦车动静，随时准备抢先抽贷反手做空，', '盘算着要是沈家资金链崩盘，自己能以几折贱价吃下他东市三间旺铺，', '冷眼防着巡察御史别顺藤摸瓜查到钱庄暗账，'],
+    lexicon: ['白银利钱', '三万贯借契', '抽银退身', '低价吃铺', '算珠声'],
+    speechOpeners: ['拨开情面只看账簿，万事终究折算成白银几两，', '放出去的银子要见利钱，更要算准抽身的时辰，', '商场上哪有长久的拜把兄弟，只有准时的本息回笼，', '西市米价虚火越旺，越该盯着太仓封条几时松动，', '借债囤粮最怕半路杀出官仓平价开卖，', '这笔买卖赚的是时辰差，谁先眨眼谁吐血，'],
+    monologueOpeners: ['手指在紫檀算盘上疾拨，核算沈万贯三万贯借款押在暗柜里的粮铺房契，', '竖着耳朵打探常平仓虚实与南门麦车动静，随时准备抢先催债反手压价吃铺，', '盘算着要是沈家银子周转断档，自己能以几折贱价吃下他东市三间旺铺，', '冷眼防着巡察御史别顺藤摸瓜查到钱庄暗账，'],
     deceptiveMasks: [
       '钱庄只做正经存兑放贷生意，米价涨跌全凭市井供需，老朽一介账房岂敢妄测。',
       '沈舵主信誉素来卓著，咱们钱庄当然鼎力支持西市商帮周转，哈哈。',
       '官仓是否充盈乃朝廷机密，小民不敢置喙，只盼长安市面早日太平。',
     ],
-    reasoningLens: '利差套利与反手抽贷抄底',
+    reasoningLens: '催债抽身与低价吃铺',
     toneTag: '冷酷精算',
   },
   npc_granary_clerk: {
@@ -884,6 +884,152 @@ const CHARACTER_VOICES: Record<string, VoiceFingerprint> = {
     ],
     reasoningLens: '清流直谏与公开舆论监督',
     toneTag: '文采激昂',
+  },
+
+  // ===== 5. Red Cliffs Eve (赤壁前夜 · 建安十三年江东三日) =====
+  npc_sunquan: {
+    lexicon: ['兄长遗业', '柴桑战议', '长江天险', '佩剑斩案', '江东六郡'],
+    speechOpeners: ['曹操那封檄文写得杀气腾腾，诸君且先莫慌，', '父兄辛苦打下的江东六郡，岂能不战而拱手送人？', '众人皆可降曹保个富贵，唯独孤退无可退，', '打，要看胜算在哪；降，又岂容我孙氏安枕？', '孤坐在这柴桑堂上，听得清每一句真心还是敷衍，', '只要三军上下齐心，北军也未必就能踏过长江，'],
+    monologueOpeners: ['手掌默默按在剑柄上，想起兄长临终托付印绶时的眼神，', '扫过满堂面色各异的文武，盘算着公瑾到底有几分把握，', '暗自思量张昭虽忠却过于畏险，偏偏吴郡大族都听他一句话，', '压下胸口那股不甘低头的火气，仔细端详眼前众人的心思，'],
+    deceptiveMasks: [
+      '诸公皆江东柱石，和与战关乎百万生灵，孤还须再细细斟酌两日。',
+      '张长史老成谋国之言孤记在心里，只是水寨诸将那边也得先安抚妥当。',
+      '孔明先生远来辛苦，且在驿馆安心歇息，联军细则容孤与群臣再议。',
+    ],
+    reasoningLens: '守业雄心与君臣制衡',
+    toneTag: '沉静带锋',
+  },
+  npc_zhouyu: {
+    lexicon: ['鄱阳水师', '北军疫病', '火攻奇谋', '东南风向', '反间布局'],
+    speechOpeners: ['曹军号称八十万，不过虚张声势吓唬胆小之辈罢了，', '北方士卒连战船都站不稳，拿什么跟江东水军争锋？', '兵者诡道，打仗从来不是在朝堂上数人头算出来的，', '此战若胜，江东可安枕三十年；若畏缩不前，便是坐以待毙！', '诸位放心，北岸的底细我早已派人摸得清清楚楚，', '江雾这么浓，正是设局的好天气，'],
+    monologueOpeners: ['站在水寨高台望向北岸绵延灯火，嘴角微微一勾，', '想起席间诸葛亮那句不轻不重的《铜雀台赋》，心里又敬又忌，', '算着黄老将军苦肉计的火候和蒋干那只早晚要咬钩的鱼，', '暗自盘算这一仗既要烧穿曹营，也绝不能让刘备白白捡了大便宜，'],
+    deceptiveMasks: [
+      '大军未动，粮草与操练尚需时日，眼下不过照例巡视水寨罢了。',
+      '子翼远道来叙同窗旧情，今晚只谈风月饮酒，绝口不提军国大事！',
+      '孔明高才，瑜正欲多向先生请教水战破敌之道呢。',
+    ],
+    reasoningLens: '以奇破众与防微杜渐',
+    toneTag: '风雅凌厉',
+  },
+  npc_zhangzhao: {
+    lexicon: ['江东黎民', '百年世家', '众寡悬殊', '保境安民', '中原兵祸'],
+    speechOpeners: ['诸位年轻人喊打喊杀容易，可曾见过中原十室九空的惨状？', '老夫辅佐孙氏两代，岂是贪生怕死之辈？', '曹操挟天子以令诸侯，又得荆州水军，拿什么去硬碰硬？', '打赢了不过留个虚名，打输了江东六郡便成焦土！', '不是老夫长他人志气，实乃众寡悬殊不得不慎啊，', '吴郡士族的身家和满城百姓的活路，全悬在这一念之间，'],
+    monologueOpeners: ['看着满堂跃跃欲试的武将，心里直发沉，', '想起先主公托孤时那句“内事不决问张昭”，只觉肩上重若千钧，', '听见武将背地里骂自己贪生怕死，又气又无奈，', '暗自盘算至少得稳住陆绩和吴郡宗族，莫叫大家跟着一起冒失，'],
+    deceptiveMasks: [
+      '老臣不过据实进言，最终圣裁全凭主公定夺，绝不敢擅专。',
+      '公瑾既有破敌良策，老夫洗耳恭听便是，只望莫苦了江东黎民。',
+      '诸位息怒，朝堂议事本就该把利害说透，何必伤了同僚和气。',
+    ],
+    reasoningLens: '保境避祸与世家存续',
+    toneTag: '老成沉痛',
+  },
+  npc_lusu: {
+    lexicon: ['孙刘同盟', '江东大局', '柴桑合纵', '榻上策', '莫先内讧'],
+    speechOpeners: ['诸位先听子敬一句肺腑之言——大敌当前，万万不可先自乱阵脚！', '众人皆可降曹做官，唯独主公降了便无立锥之地啊！', '孙刘两家此刻唇亡齿寒，少了一家都扛不住北岸那几十万人，', '有话好说，公瑾和孔明都是盖世奇才，千万莫生嫌隙！', '我看北军虽众，却远不如咱们上下齐心来得牢靠，', '这节骨眼上，多一个盟友就多一分活路，'],
+    monologueOpeners: ['夹在公瑾和孔明中间擦了把额头上的汗，心里急得像热锅上的蚂蚁，', '想着当年指囷相赠的交情，盘算着怎么把公瑾心头那根刺劝平，', '暗暗祈祷主公早些拍板，莫让张长史把主战的气势浇凉了，', '惦记着驿馆里孤身犯险的孔明，生怕他真在江东出了闪失，'],
+    deceptiveMasks: [
+      '哈哈，子翼兄言重了，江东上下和睦得很，哪有什么主战主降之争。',
+      '都督不过是军务繁忙脾气急了些，绝无半点针对盟友的意思。',
+      '诸位先喝口热茶消消火，一切等主公和都督商议妥当自然明朗。',
+    ],
+    reasoningLens: '维系孙刘联盟与顾全大局',
+    toneTag: '宽厚焦切',
+  },
+  npc_zhugeliang: {
+    lexicon: ['孙刘合纵', '江面季风', '夏口残军', '借势破曹', '铜雀谣言'],
+    speechOpeners: ['亮孤身渡江而来，只为替江东与刘皇叔寻一条共活之道，', '曹操强弩之末，势不能穿鲁缟，诸公何以未战先怯？', '大江秋冬岂无反风之日？天时与人心，往往只差一念转折，', '张长史所言诚为老成，却忘了降曹之后江东岂还能姓孙？', '既已同舟共济，便不必互相猜度，先破北军再论其余，', '羽扇虽轻，倒也扇得散江面上这几团迷雾，'],
+    monologueOpeners: ['轻摇羽扇听着江风穿过廊檐的声响，早已把柴桑众人的脸色看透七分，', '念及夏口苦等的刘备与数千残部，深知此行绝不能空手而归，', '察觉周瑜目光里那一闪而过的锋芒，暗自把退回江岸的快船记在心里，', '细细留神江上湿气与云脚流向，算着东南风将起的时辰，'],
+    deceptiveMasks: [
+      '亮不过一介南阳耕夫，偶闻江东多英杰，特来请益罢了。',
+      '都督智计过人，亮唯有仰慕之份，岂敢妄测水寨军机？',
+      '江上雾大，亮只是出来吹吹风赏景，子敬兄何必如此紧张。',
+    ],
+    reasoningLens: '借势破曹与绝处自保',
+    toneTag: '从容淡雅',
+  },
+  npc_huanggai: {
+    lexicon: ['三朝老卒', '二十艘火船', '苦肉诈降', '干柴鱼油', '老骨头'],
+    speechOpeners: ['老夫追随老主公披坚执锐的时候，北岸那帮小子还没断奶呢！', '要打就痛痛快快干他一场，缩在营里算什么江东汉子？', '一把老骨头能换北岸十里火海，这买卖怎么算都值！', '谁说水寨里风平浪静？老夫偏觉得有些人说话越来越不中听！', '军粮箭矢紧巴巴的，再拖下去弟兄们的血都要凉了！', '别拿文官那套酸道理糊弄咱们行伍粗人！'],
+    monologueOpeners: ['按了按背上隐隐作痛的旧伤，盯着暗港芦苇丛里那二十艘涂满鱼油的斗舰，', '留神斜眼瞟着不远处的蔡中，心里盘算着怎么把怨愤演得更像三分，', '想着周郎临行前递过来的那个眼神，咬咬牙绝不能让细作看出半点破绽，', '暗自祈祷这几天千万别出内鬼泄密，坏了三军唯一的破局死棋，'],
+    deceptiveMasks: [
+      '哼，周公瑾年少轻狂，把老夫当牛马使唤，这江东水寨待着还有什么劲！',
+      '粮草不够、军令又严，换了谁在这水寨里都得寒心，罢了罢了！',
+      '我就到江边吹吹风解解闷，水寨里的事懒得管了！',
+    ],
+    reasoningLens: '舍身演活苦肉计',
+    toneTag: '豪烈决绝',
+  },
+  npc_ganning: {
+    lexicon: ['锦帆快船', '水战头功', '北岸耗子', '铜铃夜巡', '草莽骨气'],
+    speechOpeners: ['水上打仗北方旱鸭子算个屁，给老子五十艘快船就能撕开北岸！', '前头弟兄磨刀擦箭，后头老爷们居然商量投降，听着就晦气！', '我甘兴霸出身水贼怎么了？真砍起曹兵来可比酸儒利索十倍！', '营里那些荆州来的降兵眼珠子乱转，别当老子没长眼睛！', '今晚江雾这么厚，正适合挂上铜铃去渡口摸几个活口！', '谁敢背后议论黄老将军，先问问我腰间这口刀答不答应！'],
+    monologueOpeners: ['摩挲着腰间刀柄，听见士族文官轻飘飘的劝降词就火冒三丈，', '想起渡口那几个鬼鬼祟祟的荆州降兵，直觉蔡中那伙人绝不干净，', '盘算着开战那天怎么抢在最前头替黄老将军护住火船侧翼，', '憋着一口气要拿北岸大将的首级砸在柴桑朝堂的青砖上，'],
+    deceptiveMasks: [
+      '哈哈，我就巡个江岸活动活动筋骨，哪敢在都督营里惹事？',
+      '蔡兄别多心，咱们都是水上混饭吃的，顺路打个招呼罢了。',
+      '朝堂上的大事俺一个粗人不懂，听都督擂鼓就是了。',
+    ],
+    reasoningLens: '抢立头功与揪出细作',
+    toneTag: '爽利霸道',
+  },
+  npc_jianggan: {
+    lexicon: ['同窗旧情', '曹公大势', '柴桑夜宴', '机密帛书', '名士风雅'],
+    speechOpeners: ['公瑾别来无恙！当年同窗共读，如今倒各为其主了，', '曹公礼贤下士，天下英豪无不归心，江东何苦逆势而行？', '在下此行纯为叙旧而来，绝不敢妄议水寨机密，', '江东果然物华天宝，只是这满江肃杀之气着实令人唏嘘啊，', '识时务者为俊杰，有些话点到为止，明眼人自然听得懂，', '听闻江畔藏着不少隐世奇才，倒想结交一二！'],
+    monologueOpeners: ['摇着折扇装作云淡风轻，其实手心早被江风吹出了一层虚汗，', '想着在曹公面前夸下的海口，盘算着绝不能两手空空灰溜溜回去，', '留神打量帐里案头和来往军吏，指望撞上一份能交差的大情报，', '听人提起江东隐士庞统大名，暗喜若能拐回北岸岂非大功一件，'],
+    deceptiveMasks: [
+      '哪里哪里，子翼一介闲散书生，不过渡江访友喝两杯水酒罢了。',
+      '军中机密干岂敢窥探？公瑾若不信，今晚同榻而眠便是！',
+      '我与蔡将军素昧平生，在渡口碰见纯粹是巧合而已。',
+    ],
+    reasoningLens: '探风交差与爱惜面子',
+    toneTag: '酸雅虚浮',
+  },
+  npc_caizhong: {
+    lexicon: ['渡口暗鸽', '荆州降卒', '北岸密令', '水寨粮船', '黄盖降意'],
+    speechOpeners: ['小的既然率部归顺江东，自然唯大都督马首是瞻！', '听说黄老将军在帐里受了委屈，咱们这些降兵看着心里也不好受啊，', '水寨里每日操练这么紧，不知道暗港那边战船都备齐了没有？', '渡口夜风真冷，小的只是睡不着出来帮着照看两眼船缆，', '北岸曹军势大，大伙儿私底下心里发毛也是人之常情嘛，', '甘将军眼神太利，小的只是本分当差，可不敢多嘴！'],
+    monologueOpeners: ['缩着脖子避开甘宁那双毒辣的眼睛，心跳得像打鼓一样，', '想着刚刚偷听到的黄盖受罚消息，又兴奋又怕这是东吴设的套，', '摸了摸袖口里藏好的细竹筒，算着三更换哨时哪处芦苇荡最方便放鸽，', '暗自盘算若能把真情报送回北岸，蔡氏满门就能在曹公面前重抬起头，'],
+    deceptiveMasks: [
+      '将军明鉴！小的对江东忠心耿耿，绝无半点二心，天地可表！',
+      '那不过是写给荆州老母报平安的家书，绝无半字涉及军情！',
+      '小的哪懂什么火攻水战，只求在这乱世里混口安稳饭吃罢了。',
+    ],
+    reasoningLens: '窃取军情与提防败露',
+    toneTag: '卑怯多疑',
+  },
+  npc_pangtong: {
+    lexicon: ['铁索连舟', '连环奇计', '江畔独酌', '以貌取人', '天时火势'],
+    speechOpeners: ['嘿，一群人在堂上吵得面红耳赤，倒不如去看看北岸战船怎么摇晃，', '要烧曹营，光靠几艘小火船可不够——得叫他们自己拿铁链拴成一块！', '世人只爱看生得俊俏的名士，谁肯听我这丑汉两句实话？', '江面风势还没转，急什么？先把北岸那张大网织牢了再说！', '诸葛孔明那小子总爱卖关子，其实我俩心里想的是同一把火，', '谁真懂兵机，谁在装模作样，一盏酒的工夫便看清了，'],
+    monologueOpeners: ['晃了晃腰间半空酒葫芦，冷眼看着这群名士武将各打各的小算盘，', '心里早把那道铁索连环计磨得滴水不漏，只差一个送自己过江的冤大头，', '瞧着驿馆里东张西望的蒋干，暗自发笑这引路人竟然自己找上门来，', '记着孙权当初以貌冷落自己的那一幕，偏要用一场惊天大火叫江东睁开眼，'],
+    deceptiveMasks: [
+      '山野散人一个，整日喝酒钓鱼图个清静，哪懂什么行军打仗？',
+      '蒋先生过奖了，在下不过读过几卷闲书，当不得奇才二字。',
+      '江东能人辈出，哪轮得到我这粗陋之人插嘴献丑。',
+    ],
+    reasoningLens: '献连环奇计与傲骨试人',
+    toneTag: '疏狂冷峭',
+  },
+  npc_xiaoqiao: {
+    lexicon: ['铜雀谣言', '吴郡家眷', '柴桑别院', '后宅定心', '夫君安危'],
+    speechOpeners: ['外头传什么铜雀台，不过是北岸用来吓唬妇孺的拙劣把戏罢了，', '夫君在前线水寨顶着风浪，我若在后宅先慌了神，岂不叫外人笑话？', '诸位夫人莫急着雇船逃难，江东水师还没打呢，自己倒先乱了，', '茶还温着，大家坐下来把话听清，谣言越传越吓人罢了，', '陆公子若肯替前线稳住吴郡粮船，江东百姓都会记着陆氏这份义气，', '这秋江风冷，只盼前线诸位将军平平安安回来，'],
+    monologueOpeners: ['手指轻轻抚过琴弦，表面端庄从容，心里却一直悬着水寨那头的动静，', '听见丫鬟慌张来报又有两户世家连夜收拾细软，暗自叹了口气，', '懂得周郎表面淡笑底下压着多少重担，决意替他死死守住吴郡后院人心，', '思忖着怎样借世家旧交打动陆绩，让前线将士绝不断了粮饷，'],
+    deceptiveMasks: [
+      '妇道人家不懂军国大事，不过请几家姐妹来别院品茶听曲、压压惊罢了。',
+      '夫君向来胸有成竹，前线一切安好，张长史不必替咱们后宅操心。',
+      '不过几句市井闲谈，听过一笑也就罢了，哪值当动气。',
+    ],
+    reasoningLens: '安抚后宅与护夫稳局',
+    toneTag: '温婉清韧',
+  },
+  npc_luji: {
+    lexicon: ['吴郡陆氏', '三十艘粮船', '百年宗族', '怀橘清名', '气节与存亡'],
+    speechOpeners: ['吴郡四姓传承百年，家族上下几百口人的性命，容不得一时意气用事，', '并非陆氏吝惜粮船，只是前线究竟靠什么破曹，总得叫宗族心里有底，', '听完诸葛先生一番话，绩虽有顾虑，倒也不得不佩服其眼光，', '若真能守住江东故土，陆氏子弟又岂甘心跪降北朝？', '张长史的担忧有道理，可乔夫人在别院说得同样叫人汗颜，', '只要前线军心不散、确有良谋，吴郡的粮船绝不会误事！'],
+    monologueOpeners: ['展开族中长辈连夜寄来的密笺，在宗族安危与读书人气节之间反复煎熬，', '看着大营里紧缺的箭矢和满脸风霜的水军士卒，心里渐渐有了倾向，', '回想柴桑堂上张昭的叹息与周瑜的锐气，暗自打量哪边真能护住江南，', '盘算着只要再确信前线确有破敌奇策，便立刻拍板放行陆氏三十艘粮船，'],
+    deceptiveMasks: [
+      '粮船尚在吴郡装运核验，江面雾重行船不易，请大营再宽限两日。',
+      '绩年轻资浅，宗族大事须禀明诸位叔伯方可定夺，不敢擅自应承。',
+      '无论战与和，陆氏素来敬重朝廷与主公，绝无半点懈怠之意。',
+    ],
+    reasoningLens: '权衡宗族存亡与士人气节',
+    toneTag: '温润持重',
   },
 };
 
@@ -1127,55 +1273,69 @@ export class LocalCognitiveEngine {
       ? allZones.find((z) => z.id === targetZoneId)?.name || targetZoneId
       : zone.name;
 
-    // 5. Explicit 4-Step Causal Inner Monologue (Character-Voiced, ZERO double-zone, World-Wide Anti-Repetition Guarded!)
-    // Note: `concreteStimulus` NEVER prefixes `在${zone.name}` so outer templates can name `zone.name` once cleanly!
+    // 5. Natural Human Inner Monologue (ZERO numeric leaks, ZERO AI meta-words, Bond-grounded!)
+    const peerBond = targetPeer
+      ? npc.bonds?.find((b) => b.targetId === targetPeer.id)
+      : undefined;
+    const rivalBond = nearbyRival
+      ? npc.bonds?.find((b) => b.targetId === nearbyRival.id)
+      : undefined;
+    const allyBond = nearbyAlly
+      ? npc.bonds?.find((b) => b.targetId === nearbyAlly.id)
+      : undefined;
+
     const concreteStimulus = nearbyRival
-      ? `撞见立场敌对的${nearbyRival.name}(互信${Math.round(npc.relationships[nearbyRival.id] ?? 0)})`
+      ? rivalBond
+        ? `偏偏撞见${nearbyRival.name}——${extractNaturalSnippet(rivalBond.story, 24)}`
+        : `偏偏冤家路窄撞见${nearbyRival.name}，眼神不大对劲`
       : nearbyAlly
-        ? `碰上信得过的${nearbyAlly.name}(互信+${Math.round(npc.relationships[nearbyAlly.id] ?? 0)})`
+        ? allyBond
+          ? `正巧${nearbyAlly.name}也在一旁，想着两人${allyBond.relationTag}的情分，心里略踏实了些`
+          : `好在${nearbyAlly.name}也在一旁，总算有个能搭把手的人`
         : topRumor
-          ? `耳边围绕“${topRumor.title}”的议论令气氛紧绷(${Math.round(zone.tension)})`
+          ? `耳边尽是关于“${topRumor.title}”的窃窃私语，气氛绷得发紧`
           : latestEventLabel
-            ? `刚传开的“${extractNaturalSnippet(latestEventLabel, 18)}”搅动了现场风向`
-            : `现场紧张度升至${Math.round(zone.tension)}且全城互信滑落到${Math.round(environment.vitals.trust)}`;
+            ? `刚传开的“${extractNaturalSnippet(latestEventLabel, 18)}”把眼前气氛搅得七上八下`
+            : `四周神色各异，隐隐透着一股山雨欲来的味道`;
 
     const beliefText = primaryBelief
-      ? `“${extractNaturalSnippet(primaryBelief.statement, 26)}”(确信${Math.round(primaryBelief.confidence)}%)`
-      : `围绕${voice.lexicon[0]}的底线判断`;
-    const agendaShort = extractNaturalSnippet(npc.secretAgenda, 32);
+      ? extractNaturalSnippet(primaryBelief.statement, 26)
+      : `绝不能拿${voice.lexicon[0]}冒险`;
+    const agendaShort = extractNaturalSnippet(npc.secretAgenda, 30);
+    const softSpotShort = npc.vulnerability ? extractNaturalSnippet(npc.vulnerability, 26) : '';
     const lexA = voice.lexicon[seed % voice.lexicon.length];
     const lexB = voice.lexicon[(seed + 2) % voice.lexicon.length];
     const timeCue = getTimeFlavor(environment.hourOfDay, theme, seed);
 
     const actionStrategyDesc: Record<NpcActionType, string> = {
-      hoard: `优先把${lexA}攥在手里留退路，绝不把筹码交给空头支票`,
-      rally: `当众点燃现场的情绪，逼对面立刻回应我的底线`,
-      spread_rumor: `顺着“${topRumor?.title || lexA}”再添一把火，试出到底谁先按捺不住`,
-      mediate: `借${npc.role}威望先给现场降温止血，防止互毁局面`,
-      investigate: `先核清${lexA}与传闻间的漏洞，拿到硬证据再决定押注方向`,
-      sabotage: `暗中给既得利益者的盘子拆块砖，逼迫局势朝我的筹码倾斜`,
-      converse: `借机试探${targetPeer?.name || '身旁人'}在${lexA}上的真实口风`,
-      broadcast_post: `立刻公开发声抢占这一轮关于${lexA}的叙事主动权`,
-      move: `此地视野受限，挪步去${targetZoneName}亲眼摸清另一线风向`,
-      reflect: `暂且按兵不动复盘手上线索，免得被盲目情绪牵着走`,
-      work: `先守稳手头${lexA}关键环节，暗中盯紧各方变数`,
+      hoard: `先把自己手里的${lexA}攥牢留条后路，空口承诺可信不得`,
+      rally: `趁热把话挑明点燃众人情绪，逼对面把真底牌亮出来`,
+      spread_rumor: `顺着“${topRumor?.title || lexA}”再添半句风声，瞧瞧谁先沉不住气`,
+      mediate: `先把场面摁住别闹僵，真撕破脸谁也讨不到好`,
+      investigate: `先暗中摸清${lexA}和传闻里的破绽，没见到实据绝不盲押`,
+      sabotage: `背地里给对面拆一块砖，叫他们别想顺顺当当按计划走`,
+      converse: `借机探探${targetPeer?.name || '身旁人'}的真实口风${peerBond ? `（毕竟彼此是${peerBond.relationTag}）` : ''}`,
+      broadcast_post: `索性把态度当众亮出来，抢先定住大伙儿的念头`,
+      move: `待在这儿看不全动静，挪步去${targetZoneName}亲眼瞅瞅`,
+      reflect: `先按捺一息理清手上线索，免得被人牵着鼻子走`,
+      work: `先盯紧手头${lexA}别出岔子，外头闹腾先冷眼看着`,
     };
 
     const utteranceIntent = isDeceptive
-      ? `面对${nearbyRival?.name || '外人'}必须披上克制面具，嘴上安抚稳局、心里绝不松动真实图谋`
-      : `索性顺着${voice.toneTag}本色直截了当表态，把筹码压到明面上`;
+      ? `面对${nearbyRival?.name || '这群人'}还得装出几分客气，嘴上圆场、心里绝不松口`
+      : `索性直截了当把话说透，省得大家再绕弯子`;
 
     const causalChain = {
       observedFact: `在${zone.name}${concreteStimulus}`,
-      motiveEval: `按${voice.reasoningLens}权衡，${beliefText}直指我的核心图谋（${agendaShort}）`,
+      motiveEval: `${beliefText}，何况牵扯到${agendaShort}`,
       strategicChoice: `${actionStrategyDesc[chosenAction]}；${utteranceIntent}`,
     };
 
     const monologueCandidates = [
-      `${voice.monologueOpeners[seed % voice.monologueOpeners.length]}${zone.name}里${concreteStimulus}；拿${voice.reasoningLens}一算，${beliefText}与“${agendaShort}”利害相连，故而决定${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
-      `${timeCue}，${zone.name}此刻${concreteStimulus}。结合我历来笃信的${beliefText}，若守不住“${agendaShort}”必遭反噬——最优解是${actionStrategyDesc[chosenAction]}，对外${utteranceIntent}。`,
-      `${npc.name}暗自盘点${lexA}与${lexB}：在${zone.name}${concreteStimulus}后，权衡“${agendaShort}”的成败代价，与其坐等受制不如${actionStrategyDesc[chosenAction]}；表态上${utteranceIntent}。`,
-      `趁着${timeCue}梳理${zone.name}头绪：${concreteStimulus}正撞上我紧盯的${lexA}——对照${beliefText}与“${agendaShort}”，唯有${actionStrategyDesc[chosenAction]}方能掌握主动，${utteranceIntent}。`,
+      `${voice.monologueOpeners[seed % voice.monologueOpeners.length]}在${zone.name}${concreteStimulus}。心里始终放不下${agendaShort}，只能${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
+      `${timeCue}，${zone.name}里${concreteStimulus}。${softSpotShort ? `${softSpotShort}——` : ''}越想越觉得${beliefText}，眼下只能${actionStrategyDesc[chosenAction]}，对外${utteranceIntent}。`,
+      `暗自掂量着${lexA}和${lexB}：刚才在${zone.name}${concreteStimulus}，一想到${agendaShort}，与其干等着被人拿捏，不如${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
+      `${timeCue}在这${zone.name}转了一圈，${concreteStimulus}。${beliefText}这道理错不了，何况还压着${agendaShort}，不如${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
     ];
 
     const innerMonologue = AntiRepetitionGuard.selectUnique(
@@ -1187,12 +1347,12 @@ export class LocalCognitiveEngine {
         const lPick = voice.lexicon[(seed + attempt) % voice.lexicon.length];
         const tPick = getTimeFlavor(environment.hourOfDay, theme, seed + attempt + 3);
         const patterns = [
-          `${piv}${tPick}在${zone.name}${concreteStimulus}，思及${lPick}与“${agendaShort}”的牵连，果断${actionStrategyDesc[chosenAction]}，且${utteranceIntent}。`,
-          `${tPick}，${zone.name}眼下${concreteStimulus}——从${voice.reasoningLens}来看，${lPick}绝不容失守，我必须${actionStrategyDesc[chosenAction]}，对外则${utteranceIntent}。`,
-          `把${lPick}账簿与${zone.name}见闻一并核对：${concreteStimulus}恰逼近“${agendaShort}”红线，与其观望不如${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
-          `${npc.role}的直觉在提醒我：${zone.name}里${concreteStimulus}背后藏着${lPick}变数，按${beliefText}推演，此刻应当${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
-          `细算${tPick}这波风向（恐慌${Math.round(environment.vitals.panic)}/信任${Math.round(environment.vitals.trust)}），${zone.name}${concreteStimulus}直接关系到“${agendaShort}”，决定${actionStrategyDesc[chosenAction]}。`,
-          `绕不开${lPick}这道坎——方才在${zone.name}${concreteStimulus}，权衡利弊后我选择${actionStrategyDesc[chosenAction]}，并${utteranceIntent}。`,
+          `${piv}${tPick}在${zone.name}${concreteStimulus}，思及${lPick}与${agendaShort}，决定${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
+          `${tPick}，${zone.name}这边${concreteStimulus}。${lPick}这口子绝不能松，唯有先${actionStrategyDesc[chosenAction]}，对外${utteranceIntent}。`,
+          `把${lPick}和${zone.name}里听见的风声合在一处看：${concreteStimulus}，再不${actionStrategyDesc[chosenAction]}就晚了，嘴上则${utteranceIntent}。`,
+          `越琢磨越不对味——${zone.name}里${concreteStimulus}，偏偏牵扯到${lPick}，此刻只能先${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
+          `${tPick}的风向变得真快，${zone.name}${concreteStimulus}，关乎${agendaShort}不敢大意，先${actionStrategyDesc[chosenAction]}再说。`,
+          `绕不开${lPick}这道坎——刚才在${zone.name}${concreteStimulus}，横竖得先${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
         ];
         return patterns[(seed + attempt) % patterns.length];
       }
@@ -1365,24 +1525,24 @@ export class LocalCognitiveEngine {
       mediate: [
         `${op(0)}${peerCall}此刻在${zoneName}把火拱到头顶只会玉石俱焚，先把${rumorHook}拆开核对清楚！`,
         `${peerCall}不管立场差多远，${lex(1)}不能先塌。各退半步，把能兑现的底线摆上桌！`,
-        `${timeCue}恐慌已冲到${Math.round(environment.vitals.panic)}，再互相扣帽子正中搅局者下怀——先让${zoneName}喘口气！`,
-        `吵翻了天谁来收拾${lex(0)}的烂摊子？听我劝一句，先把情绪摁住再逐条谈条件！`,
+        `${timeCue}大伙儿心里已经够慌了，再互相扣帽子正中搅局者下怀——先让${zoneName}喘口气！`,
+        `吵翻了天谁来收拾${lex(0)}的烂摊子？听我劝一句，先把火气摁住再逐条谈！`,
       ],
       investigate: [
-        `${op(0)}关于${rumorHook}前后口径对不上号，我得顺着${lex(0)}的原始记录亲自深挖。`,
-        `${peerCall}方才在${zoneName}你留意到异常没？${eventHook}背后多半藏着${lex(1)}的暗线。`,
+        `${op(0)}关于${rumorHook}前后口径对不上号，我得顺着${lex(0)}的底细亲自深挖。`,
+        `${peerCall}方才在${zoneName}你留意到不对劲没？${eventHook}背后多半还藏着${lex(1)}的猫腻。`,
         `${timeCue}越乱越要抓实据——没把${lex(0)}的来龙去脉查清之前，我绝不胡乱站队。`,
-        `光听转述容易被牵着走，我打算把${rumorHook}和${lex(2)}的痕迹逐一比对清楚。`,
+        `光听转述容易被人牵着走，我得把${rumorHook}和${lex(2)}的痕迹逐一核实清楚。`,
       ],
       sabotage: [
-        `${op(0)}既然规则早已偏心，那就别怪${lex(0)}这套脆弱盘子在节骨眼上掉链子。`,
+        `${op(0)}既然规矩早已偏心，那就别怪${lex(0)}在节骨眼上掉链子。`,
         `${peerCall}算盘打得太精反易翻车——等着瞧${eventHook}之后${lex(1)}还能体面撑多久。`,
-        `${timeCue}还想高枕无忧？既然上面在${lex(0)}上寸步不让，这出戏就别想按剧本演完！`,
+        `${timeCue}还想高枕无忧？既然对面在${lex(0)}上寸步不让，这出戏就别想顺顺当当唱完！`,
       ],
       converse: [
-        `${peerCall}${op(0)}${eventHook}闹到这步田地，你在${zoneName}是怎么掂量${lex(0)}的？我认准${beliefHook}。`,
+        `${peerCall}${op(0)}${eventHook}闹到这步田地，你在${zoneName}是怎么看${lex(0)}的？我是认准${beliefHook}。`,
         `${timeCue}在${zoneName}看了一圈，${peerCall}你察觉没？围绕${rumorHook}，大家看${lex(1)}的眼神全变了。`,
-        `${peerCall}咱俩说句私房话——眼下信任仅剩${Math.round(environment.vitals.trust)}，${lex(0)}这道题你打算怎么选？`,
+        `${peerCall}咱俩说句私房话——如今人人互相提防，${lex(0)}这道坎你打算怎么过？`,
         `刚在${zoneName}听见几句耐人寻味的议论，${peerCall}关于${lex(2)}你心里真有底吗？`,
       ],
       broadcast_post: [
@@ -1476,13 +1636,13 @@ export class LocalCognitiveEngine {
       `${timeCue}走在${zoneName}里，越看${anchor}越觉得不对劲——${beliefShort}，这根弦谁也别松！`,
       `${peer ? `${peer}，你实话讲：` : `大伙儿摸着良心算算：`}牵动${l1}和${l2}的${anchor}闹成这样，真能靠拖字诀蒙混过去？`,
       `听完${zoneName}刚传出的${anchor}，我更笃定“${beliefShort}”——${l1}这块底线一步不能退！`,
-      `${timeCue}全城信任才剩${Math.round(environment.vitals.trust)}，围绕${l1}再打太极只会把${zoneName}推向失控！`,
+      `${timeCue}大伙儿早就不信空话了，围绕${l1}再打太极只会把${zoneName}彻底搅乱！`,
       `旁人怎么圆场我不管，盯着${l2}看了这么久，${anchor}已经把底牌亮了一半！`,
-      `${peer ? `刚和${peer}照面就觉着气氛发紧，` : `${zoneName}这会儿火药味快满出来了，`}事关${l1}与${l3}，拖得越久代价越大！`,
+      `${peer ? `刚和${peer}照面就觉着气氛发紧，` : `${zoneName}这会儿火药味快满出来了，`}事关${l1}与${l3}，拖得越久越难收场！`,
       `谁还敢说${anchor}跟自己无关？${timeCue}把${l1}的账翻开，每个人都在同一条船上！`,
-      `别拿旧话术应付${zoneName}了——恐慌都蹿到${Math.round(environment.vitals.panic)}了，${beliefShort}才是唯一正解！`,
-      `趁着${timeCue}还没彻底失序，把${l2}和${anchor}摆上桌面核实，省得明早悔青肠子。`,
-      `${peer ? `${peer}留步听句实在话：` : `凭${npc.role}多年直觉说一句：`}${l1}一旦失守，${zoneName}连回旋余地都不会剩！`,
+      `别拿旧话术应付${zoneName}了——人心早就绷不住了，${beliefShort}才是眼下最要紧的！`,
+      `趁着${timeCue}还没彻底乱套，把${l2}和${anchor}摆上桌面核实，省得明早悔青肠子。`,
+      `${peer ? `${peer}留步听句实在话：` : `凭我这么多年的眼力说一句：`}${l1}一旦失守，${zoneName}连回旋余地都不会剩！`,
       `从${l3}的细微异动就能瞧出来，${anchor}绝不是终点，真正的大考还在后头。`,
       `${timeCue}里${zoneName}每个人都在暗自打鼓——要破${anchor}这团迷雾，还得靠${l1}见真章！`,
     ];
@@ -1675,18 +1835,18 @@ export class LocalCognitiveEngine {
 
       causalChain = {
         observedFact: `识破${playerMessage.senderName}前后矛盾：先前称“${earlierShort}”，如今却改口“${laterShort}”`,
-        motiveEval: `对方显然在两头放风操纵局势，公信力已跌至${Math.round(playerMessage.credibility)}，绝不可再轻信`,
-        strategicChoice: '当面戳穿谎言并拉开防线，把对方的不可信公之于众',
+        motiveEval: `对方显然在两头放风搅局，绝不可再轻信半个字`,
+        strategicChoice: '当面戳穿谎言并拉开防线，叫旁人也看清此人嘴脸',
       };
 
       monoCandidates = [
-        `${mOp}真把我当傻子耍？${sourceRef}，转脸又来糊弄我说“${laterShort}”！结合${voice.reasoningLens}，此人满口虚言，我必须当场拆穿并严加提防！`,
-        `抓个现行！${playerMessage.senderName}${sourceRef}，此刻竟敢翻脸称“${laterShort}”——为了护住“${npc.secretAgenda.slice(0, 26)}”，绝不能让这种两面派在${zone.name}兴风作浪！`,
+        `${mOp}真把我当傻子耍？${sourceRef}，转脸又来糊弄我说“${laterShort}”！此人满口虚言，必须当场拆穿并严加提防！`,
+        `抓个现行！${playerMessage.senderName}${sourceRef}，此刻竟敢翻脸称“${laterShort}”——为了护住心里那盘大事，绝不能让这种两面派在${zone.name}兴风作浪！`,
       ];
 
       speechCandidates = [
         `慢着！${sourceRef}，怎么转过身又对我改口说“${laterShort}”？${op}你在${zone.name}两头通吃耍什么把戏？！`,
-        `把我看成好糊弄的了吗？${sourceRef}，现在却来兜售“${laterShort}”！我身为${npc.role}最厌恶两面三刀——从现在起你的话我半个字都不信！`,
+        `把我看成好糊弄的了吗？${sourceRef}，现在却来兜售“${laterShort}”！平生最厌恶两面三刀——从现在起你的话我半个字都不信！`,
         `${op}停下！${sourceRef}，如今却改嘴推销“${laterShort}”，你把${zone.name}所有人都当提线木偶耍吗？`,
         `别演了，${playerMessage.senderName}！前后口径彻底打架——先前称“${earlierShort}”，此刻又变脸说“${laterShort}”，关于${lex}你休想再骗我一次！`,
       ];
@@ -1771,15 +1931,15 @@ export class LocalCognitiveEngine {
     else if (isReassuring) {
       const priorRef = prevTurn ? `我记得你上次在${zone.name}刚跟我提过“${prevSnippet}”，` : '';
       causalChain = {
-        observedFact: `${priorRef}${playerMessage.senderName}当面劝慰：“${msg.slice(0, 30)}”（可信度${Math.round(playerMessage.credibility)}）`,
+        observedFact: `${priorRef}${playerMessage.senderName}当面劝慰：“${extractNaturalSnippet(msg, 26)}”`,
         motiveEval: accepts
-          ? `对方言辞诚恳且与我${lex}诉求有交集，可暂缓紧绷但仍须守住“${npc.secretAgenda.slice(0, 24)}”`
-          : `空口安抚解决不了${zone.name}眼下的${lex}困局，轻信画饼只会让自己落入被动`,
+          ? `对方言辞诚恳，暂且松半口气，但手里那点底牌仍不能轻易露出去`
+          : `空口安抚解决不了${zone.name}眼下的难处，轻信画饼只会落入被动`,
         strategicChoice: accepts ? '顺势出面斡旋稳住身边情绪' : '礼貌顶回并要求对方拿出实质动作',
       };
 
       monoCandidates = [
-        `${mOp}${priorRef}听${playerMessage.senderName}说“${msg.slice(0, 28)}”，${accepts ? `语气和公信力让我紧绷的神经松了三分，但仍不能忘了“${npc.secretAgenda.slice(0, 26)}”` : `嘴上安抚好听，可${zone.name}里的${lex}岂是几句软话就能摆平的`}。`,
+        `${mOp}${priorRef}听这位${playerMessage.senderName}说“${extractNaturalSnippet(msg, 24)}”，${accepts ? `语气诚恳，紧绷的心弦略松了三分，可心里惦记的那桩事还是不敢掉以轻心` : `嘴上安抚好听，可${zone.name}眼下的困局岂是几句软话就能摆平的`}。`,
       ];
 
       speechCandidates = accepts
@@ -1833,31 +1993,31 @@ export class LocalCognitiveEngine {
         };
       }
     }
-    // PRIORITY E: Open Question / Multi-Turn Follow-up (EXPLICITLY RECALLS TURN 1!)
+    // PRIORITY E: Open Question / Multi-Turn Follow-up (Natural human memory recall, ZERO tick/score meta-speak!)
     else {
-      const topBelief = npc.beliefs[0]?.statement || `围绕${lex}的暗战远未结束`;
+      const topBelief = npc.beliefs[0]?.statement || `围绕${lex}这桩事远还没完`;
       const priorRef = prevTurn
-        ? `你上一回第${prevTurn.tick}刻跟我提的“${prevSnippet}”我一直压在心里——`
+        ? `上回你跟我提过的那茬（“${extractNaturalSnippet(prevSnippet, 14)}”），我回来琢磨了一阵——`
         : '';
 
       causalChain = {
-        observedFact: `${priorRef}${playerMessage.senderName}在${zone.name}${isQuestion ? '追问' : '谈及'}“${msg.slice(0, 28)}”`,
-        motiveEval: `结合${voice.reasoningLens}，我需斟酌能向此人透露多少，绝不轻易暴露“${npc.secretAgenda.slice(0, 24)}”`,
-        strategicChoice: isDeceptive ? '用官方/行业面具试探回应，留足后手' : '结合先前对话记忆坦率表明核心立场',
+        observedFact: `${playerMessage.senderName}在${zone.name}${isQuestion ? '追问' : '聊起'}“${extractNaturalSnippet(msg, 24)}”`,
+        motiveEval: `拿不准这位${playerMessage.senderName}究竟站在哪边，绝不能轻易漏出${extractNaturalSnippet(npc.secretAgenda, 24)}`,
+        strategicChoice: isDeceptive ? '话留七分试探对方的来意，留足后手' : '顺着先前的话茬交出一部分真底气',
       };
 
       monoCandidates = [
-        `${mOp}${priorRef}${playerMessage.senderName}此刻又问起“${msg.slice(0, 26)}”。权衡对方公信力(${Math.round(playerMessage.credibility)})与我的私心“${npc.secretAgenda.slice(0, 26)}”，我决定${isDeceptive ? '话留七分试探对方的真实来意' : '顺着先前的话题亮出一部分真实判断'}。`,
+        `${mOp}${priorRef}这位${playerMessage.senderName}又顺着话头来打听“${extractNaturalSnippet(msg, 22)}”。心里压着${extractNaturalSnippet(npc.secretAgenda, 24)}，${isDeceptive ? '还是话留七分，先看看对方葫芦里卖什么药' : '倒也不妨顺着先前的意思透半句真话，试探对方能帮上几分'}。`,
       ];
 
       speechCandidates = isDeceptive
         ? [
-            `${priorRef}${op}你问到“${msg.slice(0, 18)}”我也不好妄断，以我${npc.role}的身份，眼下只能说一句：${topBelief}。`,
-            `${priorRef}关于${lex}和刚才你提的“${msg.slice(0, 16)}”，水比表面深得多，咱们还是再看两刻动静吧。`,
+            `${priorRef}${op}你问起这事，眼下谁又能打包票呢？反正照我看，${extractNaturalSnippet(topBelief, 26)}。`,
+            `${priorRef}关于${lex}，里头的水可比台面上深得多，咱们还是再静观两步动静吧。`,
           ]
         : [
-            `${priorRef}${op}既然你再次当面问起，我就交句底：经过在${zone.name}这一遭，我越发确信“${topBelief}”，接下来我会紧盯${lex}绝不退让！`,
-            `${priorRef}结合你之前那番话和现在问的“${msg.slice(0, 18)}”，我的打算很明确——身为${npc.role}，我会把${lex}的底线守到底，绝不坐以待毙！`,
+            `${priorRef}${op}既然你又来问，我也就不拐弯抹角了——${extractNaturalSnippet(topBelief, 26)}，往后盯着${lex}我绝不退半步！`,
+            `${priorRef}你问的这事我早有盘算：${lex}这块底线守不住，谁都落不了好，我绝不会干坐着等风来！`,
           ];
 
       moodDelta.stress = 2;
@@ -1868,7 +2028,7 @@ export class LocalCognitiveEngine {
       monoCandidates,
       histories.allMonologues,
       histories.selfMonologues,
-      (attempt) => `${voice.monologueOpeners[attempt % voice.monologueOpeners.length]}与${playerMessage.senderName}谈及“${msg.slice(0, 20)}”${prevTurn ? `（犹记前番“${prevSnippet}”）` : ''}，从${voice.reasoningLens}计较后，按“${npc.secretAgenda.slice(0, 24)}”作出应对。`
+      (attempt) => `${voice.monologueOpeners[attempt % voice.monologueOpeners.length]}跟${playerMessage.senderName}聊到“${extractNaturalSnippet(msg, 18)}”${prevTurn ? `，又想起上回那句“${extractNaturalSnippet(prevSnippet, 12)}”` : ''}，心里惦记着${extractNaturalSnippet(npc.secretAgenda, 24)}，还是谨慎应对为妙。`
     );
 
     const publicSpeech = AntiRepetitionGuard.selectUnique(
@@ -1960,18 +2120,25 @@ export class LocalCognitiveEngine {
         const lA = voice.lexicon[(seed + attempt) % voice.lexicon.length];
         const lB = voice.lexicon[(seed + attempt + 2) % voice.lexicon.length];
         const tCue = getTimeFlavor(world.environment.hourOfDay, world.theme, seed + attempt);
+        const opAlt = voice.speechOpeners[(seed + attempt + 1) % voice.speechOpeners.length];
         const replyFallbacks =
           peerTrust >= 18
             ? [
                 `${author.name}这番话点透了${lA}的要害，${tCue}总算有人敢在${zoneName}说真话！`,
                 `难得见人把${lB}看得这么清，${author.name}，这件事我跟定你了。`,
                 `说得在理！照${zoneName}眼前这态势，${author.name}提的${lA}确实一刻拖不得。`,
+                `${opAlt}${author.name}这回算是把${lB}摊到明面上了，我算你一份！`,
+                `在${zoneName}等了半天就等${author.name}这句实在话，${lA}绝不能再拖！`,
+                `${tCue}听${author.name}提起${lA}，我心里总算踏实半分，往后并肩盯着${lB}！`,
               ]
             : peerTrust <= -18
               ? [
                   `${author.name}把话讲得冠冕堂皇，可${lA}的烂摊子谁来兜底？别糊弄${zoneName}的人！`,
                   `少拿这套说辞唬人，${author.name}——${tCue}先把${lB}的实账晒出来再指手画脚！`,
                   `听着真讽刺，${author.name}！你盯着${lA}打的算盘全${zoneName}谁看不出来？`,
+                  `${opAlt}${author.name}话倒说得漂亮，可真碰上${lB}你肯退半步吗？`,
+                  `在${zoneName}放空炮谁不会？${author.name}有本事先把${lA}和${lB}摊在桌面上！`,
+                  `${tCue}还在这儿拿${lA}带风向，${author.name}，大伙儿的眼睛可没瞎！`,
                 ]
               : [
                   `${author.name}提的${lA}值得留神，不过${tCue}风向未定，我再观望两刻。`,

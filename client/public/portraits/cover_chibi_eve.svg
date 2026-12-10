@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#131624"/>
+      <stop offset="55%" stop-color="#2B1C22"/>
+      <stop offset="100%" stop-color="#4A211B"/>
+    </linearGradient>
+    <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22171A"/>
+      <stop offset="100%" stop-color="#0E121B"/>
+    </linearGradient>
+    <radialGradient id="fireGlow" cx="72%" cy="56%" r="38%">
+      <stop offset="0%" stop-color="#FF8C42" stop-opacity="0.72"/>
+      <stop offset="48%" stop-color="#D15B47" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#D15B47" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moonGlow" cx="22%" cy="28%" r="22%">
+      <stop offset="0%" stop-color="#F6DFB0" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#F6DFB0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="240" fill="url(#sky)"/>
+  <rect width="640" height="240" fill="url(#fireGlow)"/>
+  <rect width="640" height="240" fill="url(#moonGlow)"/>
+  <!-- Pale autumn moon behind clouds -->
+  <circle cx="142" cy="64" r="22" fill="#F3DCAD" opacity="0.88"/>
+  <path d="M98 76 Q134 65 170 76 Q196 82 218 74" fill="none" stroke="#1E1824" stroke-width="6" stroke-linecap="round" opacity="0.65"/>
+  <!-- Distant Red Cliffs mountain silhouettes -->
+  <path d="M0 154 L76 112 L152 138 L228 96 L312 134 L416 86 L512 126 L640 94 L640 162 L0 162 Z" fill="#17131B" opacity="0.92"/>
+  <path d="M350 156 L432 104 L498 136 L584 98 L640 124 L640 164 L350 164 Z" fill="#2A1617" opacity="0.88"/>
+  <!-- Yangtze River -->
+  <rect x="0" y="158" width="640" height="82" fill="url(#river)"/>
+  <!-- Fire reflections on water -->
+  <ellipse cx="470" cy="186" rx="110" ry="12" fill="#E87A3E" opacity="0.24"/>
+  <ellipse cx="486" cy="204" rx="76" ry="7" fill="#F2B866" opacity="0.18"/>
+  <ellipse cx="142" cy="182" rx="44" ry="5" fill="#F3DCAD" opacity="0.14"/>
+  <!-- Warships silhouettes with glowing lanterns & rising embers -->
+  <g fill="#0E1017" stroke="#D4A359" stroke-width="1" stroke-opacity="0.4">
+    <!-- Main Wu flagship -->
+    <path d="M210 170 L300 170 L286 184 L224 184 Z"/>
+    <line x1="255" y1="170" x2="255" y2="112" stroke="#D4A359" stroke-width="2"/>
+    <path d="M255 118 Q286 132 280 158 L255 156 Z" fill="#1E1A22" stroke="#D4A359" stroke-opacity="0.55"/>
+    <!-- Fireships approaching north bank -->
+    <path d="M392 164 L452 164 L444 174 L400 174 Z"/>
+    <path d="M476 162 L548 162 L538 173 L486 173 Z"/>
+    <path d="M422 146 Q430 124 438 144 Q446 130 452 152 Z" fill="#FF9248" stroke="none" opacity="0.85"/>
+    <path d="M500 144 Q512 116 524 142 Q534 128 538 152 Z" fill="#FF7738" stroke="none" opacity="0.82"/>
+  </g>
+  <!-- Lantern glow on flagship -->
+  <circle cx="222" cy="166" r="4" fill="#FFD17A"/>
+  <circle cx="290" cy="166" r="4" fill="#FFD17A"/>
+  <!-- Flying wind sparks (Southeasterly Wind!) -->
+  <g fill="#FFB866" opacity="0.82">
+    <circle cx="330" cy="142" r="2"/>
+    <circle cx="364" cy="126" r="1.8"/>
+    <circle cx="408" cy="112" r="2.2"/>
+    <circle cx="458" cy="96" r="1.6"/>
+    <circle cx="512" cy="84" r="2"/>
+    <circle cx="566" cy="70" r="1.5"/>
+    <circle cx="388" cy="140" r="1.4"/>
+    <circle cx="490" cy="112" r="1.8"/>
+  </g>
+</svg>

@@ -200,6 +200,14 @@ export type NpcActionType =
   | 'reflect'
   | 'work';
 
+export interface NpcBond {
+  targetId: string;
+  targetName?: string;
+  relationTag: string;
+  sentiment: 'ally' | 'rival' | 'complex';
+  story: string;
+}
+
 export interface NpcAgent {
   id: string;
   name: string;
@@ -207,6 +215,12 @@ export interface NpcAgent {
   factionId: string;
   archetype: string;
   bio: string;
+  /** Rich personal backstory explaining why this person thinks and acts the way they do */
+  personalStory?: string;
+  /** Emotional soft spot or trigger that shakes this character */
+  vulnerability?: string;
+  /** Named dramatic bonds with specific other characters */
+  bonds?: NpcBond[];
   /** Private hidden secret or agenda only visible in God/Mind Inspector */
   secretAgenda: string;
   avatarColor: string;
@@ -547,6 +561,10 @@ export interface ScenarioTemplate {
   initialRumors: RumorEntity[];
   fateCards: FateCard[];
   ontologySummary: string;
+  /** Grounded in-world persona name for the player instead of generic "潜行观察者" */
+  playerRoleName?: string;
+  /** Marks true historical counterfactual simulation scenarios */
+  isHistorical?: boolean;
 }
 
 export interface WorldState {

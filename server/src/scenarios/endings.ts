@@ -343,6 +343,47 @@ const SCENARIO_MISSIONS: Record<string, MissionSpec[]> = {
       ],
     },
   ],
+  chibi_eve: [
+    {
+      id: 'mis_chibi_fire_triumph',
+      scenarioId: 'chibi_eve',
+      title: '东风破曹 · 火烧赤壁',
+      roleName: '江东主战参谋',
+      description: '凝聚孙刘同盟与吴郡粮道，打破北军八十万虚声恐慌，铸就以少胜多的千古大捷。',
+      accentColor: '#D15B47',
+      conditions: [
+        { id: 'c1', label: '三军士气 ≥ 64', metric: 'morale', comparator: '>=', targetValue: 64 },
+        { id: 'c2', label: '同盟信任 ≥ 60', metric: 'trust', comparator: '>=', targetValue: 60 },
+        { id: 'c3', label: '江东恐慌 ≤ 38', metric: 'panic', comparator: '<=', targetValue: 38 },
+      ],
+    },
+    {
+      id: 'mis_chibi_shadow_counterspy',
+      scenarioId: 'chibi_eve',
+      title: '群英反间 · 暗战破局',
+      roleName: '暗线机要参军',
+      description: '摸清蔡中密鸽、蒋干盗书、黄盖火船与北军疫病实据，在暗战中滴水不漏扭转乾坤。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '掌握军情线索 ≥ 3', metric: 'clues', comparator: '>=', targetValue: 3 },
+        { id: 'c2', label: '威望公信 ≥ 72', metric: 'credibility', comparator: '>=', targetValue: 72 },
+        { id: 'c3', label: '军纪秩序 ≥ 62', metric: 'order', comparator: '>=', targetValue: 62 },
+      ],
+    },
+    {
+      id: 'mis_chibi_gentry_stability',
+      scenarioId: 'chibi_eve',
+      title: '稳境安吴 · 铁壁江防',
+      roleName: '吴郡稳境谋士',
+      description: '守住前线粮草与军纪秩序，让江东六郡在惊涛骇浪中进退有据、绝不自乱。',
+      accentColor: '#D4A359',
+      conditions: [
+        { id: 'c1', label: '军纪秩序 ≥ 70', metric: 'order', comparator: '>=', targetValue: 70 },
+        { id: 'c2', label: '粮草储备 ≥ 58', metric: 'resources', comparator: '>=', targetValue: 58 },
+        { id: 'c3', label: '完成关键决断 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+  ],
 };
 
 function createFreeSandboxMission(scenarioId: string): MissionSpec {

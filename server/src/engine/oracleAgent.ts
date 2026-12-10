@@ -210,12 +210,15 @@ export class OracleAgent {
   ): Promise<{ reply: string; innerThought: string; engineUsed: string }> {
     if (this.providerManager.canUseExternalAi()) {
       const graphSnippets = LocalTemporalGraphRAG.retrieve(world.graph, `${npc.name} ${question}`, `npc:${npc.id}`, 5);
+      const bondSummary = (npc.bonds || [])
+        .map((b) => `${b.targetName || b.targetId}（${b.relationTag}）：${b.story}`)
+        .join('；');
       const aiRes = await this.providerManager.tryExternalGenerate({
-        systemPrompt: `你是《${world.title}》中的角色【${npc.name}】（${npc.role}）。性格风格：${npc.speakingStyle}。隐藏私心：${npc.secretAgenda}。请严格根据你的记忆回答访谈，输出 JSON：{ "innerThought": "40字内心真实盘算", "reply": "80-140字极具个性的口头回答" }`,
-        userPrompt: `当前局势：${world.environment.headline}（Tick ${world.environment.tick}）\n你的记忆：${npc.memories
+        systemPrompt: `你是《${world.title}》里的真人角色【${npc.name}】（${npc.role}）。${npc.personalStory ? `过往：${npc.personalStory}` : ''}${npc.vulnerability ? ` 软肋：${npc.vulnerability}` : ''} 说话风格：${npc.speakingStyle}。隐藏私心：${npc.secretAgenda}。${bondSummary ? `人物恩怨：${bondSummary}。` : ''} 请像真人在现场接受私下追问一样口语化作答，严禁出现系统词、数字指标、AI书面腔或“观察者/公信力/互信”。严格输出 JSON：{ "innerThought": "40-65字你心底真正没说出口的话", "reply": "80-140字鲜活口语回答" }`,
+        userPrompt: `眼下风声：${world.environment.headline}\n你记得的事：${npc.memories
           .slice(-5)
           .map((m) => m.summary)
-          .join('；')}\n图谱关联：${graphSnippets.join('；')}\n访谈者提问：${question}`,
+          .join('；')}\n来客追问：${question}`,
         jsonMode: true,
         maxTokens: 420,
         timeoutMs: 20000,
