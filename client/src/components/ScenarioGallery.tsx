@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import React from 'react';
 import {
   ArrowRight,
@@ -64,8 +65,23 @@ export const ScenarioGallery: React.FC<Props> = ({
   onOpenWorldForge,
   onOpenProviderSettings,
 }) => {
+  const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
   const liveLocalServer = providerStatus?.discovery?.servers.find((s) => s.reachable && s.models.length > 0);
   const foundCliCount = providerStatus?.discovery?.clis.filter((c) => c.found).length || 0;
+  const openaiCfg = providerStatus?.config.openaiCompat;
+  const isLocalOpenaiUrl = Boolean(
+    openaiCfg?.baseUrl &&
+      (openaiCfg.baseUrl.includes('localhost') || openaiCfg.baseUrl.includes('127.0.0.1'))
+  );
+  const activeByokModel =
+    isStaticDemo &&
+    providerStatus?.config.activeProvider === 'openai_compat' &&
+    providerStatus?.config.cognitionMode !== 'local' &&
+    openaiCfg?.baseUrl &&
+    openaiCfg?.model &&
+    (openaiCfg.hasApiKey || isLocalOpenaiUrl)
+      ? openaiCfg.model
+      : null;
 
   return (
     <div className="gallery-page">
@@ -104,18 +120,28 @@ export const ScenarioGallery: React.FC<Props> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <button className="btn btn-sm" onClick={onOpenProviderSettings} style={{ padding: '6px 12px', borderColor: 'rgba(75,163,155,0.45)' }}>
+            <button
+              className="btn btn-sm"
+              onClick={onOpenProviderSettings}
+              data-testid="gallery-engine-btn"
+              title={isStaticDemo ? '查看浏览器运行模式或配置自定义大模型 API' : '本地大模型自动探测与引擎配置'}
+              style={{ padding: '6px 12px', borderColor: 'rgba(75,163,155,0.45)' }}
+            >
               <span
                 className="live-dot"
                 style={{ background: '#4BA39B' }}
               />
               <Cpu size={13} color="#4BA39B" />
               <span>
-                {liveLocalServer
-                  ? `本机大模型已就绪 (${liveLocalServer.models[0]})`
-                  : providerStatus?.effectiveEngine
-                    ? `${providerStatus.effectiveEngine}${foundCliCount > 0 ? ` · 已探测 ${foundCliCount} CLI` : ''}`
-                    : '⚡ 本地认知引擎运行中 · 探测本机模型'}
+                {isStaticDemo
+                  ? activeByokModel
+                    ? `自定义大模型 · ${activeByokModel}`
+                    : '浏览器纯前端运行 · 点此配置大模型 API'
+                  : liveLocalServer
+                    ? `本机大模型已就绪 (${liveLocalServer.models[0]})`
+                    : providerStatus?.effectiveEngine
+                      ? `${providerStatus.effectiveEngine}${foundCliCount > 0 ? ` · 已探测 ${foundCliCount} CLI` : ''}`
+                      : '⚡ 本地认知引擎运行中 · 探测本机模型'}
               </span>
             </button>
           </div>
@@ -483,6 +509,9 @@ export const ScenarioGallery: React.FC<Props> = ({
               <h3 className="serif" style={{ margin: 0, fontSize: 16 }}>
                 最近推演存档
               </h3>
+              {isStaticDemo && (
+                <span style={{ fontSize: 11, color: '#8F9BB0' }}>（保存在当前浏览器本地）</span>
+              )}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 10 }}>
               {savedWorlds.slice(0, 6).map((w) => (

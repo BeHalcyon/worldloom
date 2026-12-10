@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import type { DominantMood, NpcAgent, ThemeStyle } from '@worldloom/shared';
 
 // ============================================================================
@@ -1850,12 +1851,14 @@ export const SCENARIO_CAST_PREVIEW: Record<string, ScenarioCastMember[]> = {
 };
 
 // Editorial cover artwork paths in client/public/portraits/
+const ASSET_BASE = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+
 export const SCENARIO_COVER_ART: Record<string, string> = {
-  layoff_eve: '/portraits/cover_layoff_eve.svg',
-  frost_ring: '/portraits/cover_frost_ring.svg',
-  echo_valley: '/portraits/cover_echo_valley.svg',
-  changan_grain: '/portraits/cover_changan_grain.svg',
-  chibi_eve: '/portraits/cover_chibi_eve.svg',
+  layoff_eve: `${ASSET_BASE}portraits/cover_layoff_eve.svg`,
+  frost_ring: `${ASSET_BASE}portraits/cover_frost_ring.svg`,
+  echo_valley: `${ASSET_BASE}portraits/cover_echo_valley.svg`,
+  changan_grain: `${ASSET_BASE}portraits/cover_changan_grain.svg`,
+  chibi_eve: `${ASSET_BASE}portraits/cover_chibi_eve.svg`,
 };
 
 // ============================================================================

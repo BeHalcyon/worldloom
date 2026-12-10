@@ -6,9 +6,15 @@
 
 一个完全运行在你自己电脑上的多智能体未来情景推演引擎 × 2.5D 活态沙盘游戏。
 
+[![在线直接试玩](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E7%9B%B4%E6%8E%A5%E8%AF%95%E7%8E%A9-Live%20Demo-c95b49.svg)](https://behalcyon.github.io/worldloom/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-d4a359.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-4ba39b.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-6b8cce.svg)](https://www.typescriptlang.org/)
+
+**[「在线直接试玩」→ behalcyon.github.io/worldloom](https://behalcyon.github.io/worldloom/)**
+
+不用装任何环境，打开网页就能直接在浏览器里玩全部 5 座沙盘，存档保存在你自己的浏览器里；<br />
+想接入本地 Antigravity ACP / Ollama 零成本跑大模型，再[克隆到本地 30 秒运行](#30-秒本地跑起来)。
 
 </div>
 

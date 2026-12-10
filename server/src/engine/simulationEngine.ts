@@ -45,7 +45,7 @@ interface ManagedWorld {
   active: WorldState;
   /** Full frozen/live snapshots for every branch in this world */
   branchSnapshots: Map<string, WorldState>;
-  timer: NodeJS.Timeout | null;
+  timer: ReturnType<typeof setTimeout> | null;
   tickInProgress: boolean;
 }
 
