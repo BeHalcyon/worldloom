@@ -230,8 +230,21 @@ class BrowserBackend {
   ): Promise<{
     world: WorldState;
     feedback: string;
-    npcReply?: { npcName: string; reply: string; innerMonologue: string; isDeceptive: boolean };
+    npcReply?: {
+      npcName: string;
+      reply: string;
+      innerMonologue: string;
+      isDeceptive: boolean;
+      engineUsed?: string;
+      fallbackReason?: string;
+      latencyMs?: number;
+      moodShiftNote?: string;
+    };
     discoveredClue?: ClueItem;
+    engineUsed?: string;
+    fallbackReason?: string;
+    latencyMs?: number;
+    moodShiftNote?: string;
   }> {
     const result = await this.engine.applyIntervention(worldId, payload);
     return clone(result);
@@ -374,7 +387,14 @@ class BrowserBackend {
     worldId: string,
     npcId: string,
     question: string
-  ): Promise<{ reply: string; innerThought: string; engineUsed: string }> {
+  ): Promise<{
+    reply: string;
+    innerThought: string;
+    engineUsed: string;
+    fallbackReason?: string;
+    latencyMs?: number;
+    moodShiftNote?: string;
+  }> {
     const world = this.engine.getWorld(worldId);
     if (!world) throw new Error('World not found');
     const npc = world.npcs.find((n) => n.id === npcId);
@@ -388,7 +408,12 @@ class BrowserBackend {
       trimmed,
       res.reply,
       res.innerThought,
-      res.engineUsed
+      res.engineUsed,
+      {
+        fallbackReason: res.fallbackReason,
+        latencyMs: res.latencyMs,
+        moodShiftNote: res.moodShiftNote,
+      }
     );
     return res;
   }

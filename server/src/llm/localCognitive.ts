@@ -119,6 +119,7 @@ export interface LocalDeliberationResult extends NpcDeliberationResult {
     motiveEval: string;
     strategicChoice: string;
   };
+  fallbackReason?: string;
 }
 
 interface VoiceFingerprint {
@@ -204,10 +205,10 @@ function extractNaturalSnippet(text: string, maxLen = 24): string {
   if (cleaned.length <= maxLen) return trimEnd(cleaned);
 
   // Prefer stopping at natural punctuation between min(10, maxLen) and maxLen
-  const punct = /[，。！？；：、,.;!?]/;
+  const punct = /[，。！？；：、—,.;!?]/;
   for (let i = maxLen; i >= Math.min(10, maxLen); i--) {
     if (punct.test(cleaned[i - 1])) {
-      return trimEnd(cleaned.slice(0, i - 1));
+      return trimEnd(cleaned.slice(0, i - 1).replace(/[—\-]+$/g, ''));
     }
   }
   return trimEnd(cleaned.slice(0, maxLen));
@@ -255,6 +256,131 @@ function extractCleanEvidenceTopic(
     isNamedDoc: false,
     cleanBody: extractNaturalSnippet(stripped, 28),
   };
+}
+
+/**
+ * Extracts a crisp, short concrete topic noun (2-14 chars) from a prior player turn
+ * for natural human recall WITHOUT quoting or parroting raw sentences.
+ */
+function extractKeyTopicFromTurn(text: string): string | null {
+  const cleaned = text.replace(/【[^】]*】/g, '').trim();
+  const quoted = cleaned.match(/[《“「]([^》”」]{2,14})[》”」]/);
+  if (quoted && quoted[1]) {
+    const candidate = quoted[1].trim();
+    if (candidate.length >= 2 && !/^(什么|怎么|这样|那样|我们|你们|他们)$/.test(candidate)) {
+      return candidate;
+    }
+  }
+  const concrete = cleaned.match(
+    /(聊天记录|聊天录屏|原始录屏|18\s*秒录音|完税证明|阴阳合同|解约函|翡翠耳坠|碎耳坠|验毒脉案|鹤顶砂|碧螺春|补偿草案|保险柜|期权归属|审计日志|裁员名单|打印机残页|排污录音|闭式冷却|环评报告|常平仓密账|陈米|三万贯|C区秘库|医用滤芯|破冰车队|火船清单|暗鸽密卷|苦肉计)/
+  );
+  if (concrete && concrete[1]) {
+    return concrete[1].replace(/\s+/g, '');
+  }
+  return null;
+}
+
+/**
+ * Detects whether the player's message directly hits this NPC's private secretAgenda,
+ * emotional vulnerability, or names a secret-holder with probing intent.
+ */
+function detectSecretOrSoftSpotHit(
+  msg: string,
+  npc: NpcAgent,
+  allNpcs: NpcAgent[]
+): { hit: boolean; hitLabel?: string } {
+  const secretCorpus = `${npc.secretAgenda || ''} ${npc.vulnerability || ''} ${npc.personalStory || ''}`;
+  if (!secretCorpus.trim()) return { hit: false };
+
+  // High-salience private secret / soft-spot anchors (never generic public headlines like 录音/热搜/裁员/毒茶)
+  const anchorGroups: Array<{ msgPat: RegExp; corpusPat: RegExp; label: string }> = [
+    { msgPat: /聊天记录|聊天录屏|原始录屏|未剪辑|旧聊天/, corpusPat: /聊天记录|聊天录屏|录屏/, label: '那段旧聊天记录' },
+    { msgPat: /泼.{0,2}脏水|抹黑|网暴/, corpusPat: /泼.{0,2}脏水|抹黑|网暴/, label: '当年泼脏水的旧账' },
+    { msgPat: /骂粉丝|吐槽粉丝|韭菜|割韭菜/, corpusPat: /吐槽粉丝|骂粉丝|韭菜/, label: '私下吐槽粉丝的话' },
+    { msgPat: /翡翠耳坠|碎耳坠|耳坠/, corpusPat: /翡翠耳坠|碎耳坠|耳坠/, label: '那半枚碎耳坠' },
+    { msgPat: /换药|偷换|松烟|下毒/, corpusPat: /偷换|换药|松烟|滑进/, label: '暗廊换药的事' },
+    { msgPat: /苦肉计|装病|没咽下|演戏/, corpusPat: /苦肉计|装病|没咽下/, label: '假装中毒的把戏' },
+    { msgPat: /东珠|假脉案|毒量极轻|不致命/, corpusPat: /东珠|假脉案|不致命|极轻/, label: '脉案与东珠的隐情' },
+    { msgPat: /三年前|姐姐|雪夜|冷宫旧案/, corpusPat: /三年前|姐姐|雪夜|罚跪/, label: '三年前的旧冤' },
+    { msgPat: /陈米|换新米|官仓亏空|挪借/, corpusPat: /陈米|亏空|挪借|密账/, label: '官仓换陈米的密账' },
+    { msgPat: /三万贯|高利贷|拆借|爆仓|房契/, corpusPat: /三万贯|高息|利息|房契/, label: '钱庄拆借的死穴' },
+    { msgPat: /赌债|黑账|私账/, corpusPat: /赌债|黑账|私账/, label: '暗柜里的黑账' },
+    { msgPat: /卡期权|批量导出|四点十七|04:17|07:42/, corpusPat: /卡期权|导出|期权/, label: '后台导出名单的事' },
+    { msgPat: /佣金|挖角|套现离场/, corpusPat: /佣金|挖角|套现/, label: '暗中挖角的算盘' },
+    { msgPat: /通风管|私藏|倒卖|止痛药/, corpusPat: /通风管|私藏|倒卖|止痛药/, label: '暗管倒卖物资的事' },
+    { msgPat: /亲妹妹|妹妹.*医疗|三号床/, corpusPat: /妹妹/, label: '医疗站里妹妹的事' },
+    { msgPat: /升温|闭式冷却|删改环评|两千万/, corpusPat: /升温|闭式|环评|两千万/, label: '环评附页里隐藏的数据' },
+    { msgPat: /关麦|镇民真好骗|恶意拼接|诽谤/, corpusPat: /关麦|好骗|诽谤|硬剪/, label: '关麦后的原话与剪辑破绽' },
+    { msgPat: /暗鸽|细作|诈降|火船|鱼油/, corpusPat: /暗鸽|细作|诈降|火船|苦肉/, label: '暗中密信与火船底细' },
+    { msgPat: /顶锅|弃车保帅|甩锅助理/, corpusPat: /顶锅|弃车保帅|甩锅/, label: '弃车保帅的后手' },
+    { msgPat: /把柄|违约金|退学|脱粉回踩/, corpusPat: /把柄|违约金|退学|回踩/, label: '最忌讳被人捅破的软肋' },
+  ];
+
+  for (const grp of anchorGroups) {
+    if (grp.msgPat.test(msg) && grp.corpusPat.test(secretCorpus)) {
+      return { hit: true, hitLabel: grp.label };
+    }
+  }
+
+  // Check if message names a secret-holder explicitly mentioned inside npc.secretAgenda + probing cue
+  const probingCue = /攥着|手里|知道|查到|怎么回事|这是什么|真的吗|把柄|原件|录屏|聊天|曝光|捅出来|隐瞒|瞒着|私下|当年|旧事|旧账|秘密/;
+  if (probingCue.test(msg)) {
+    for (const other of allNpcs) {
+      if (other.id === npc.id) continue;
+      if (other.name.length >= 2 && npc.secretAgenda.includes(other.name) && msg.includes(other.name)) {
+        return { hit: true, hitLabel: `${other.name}手里攥着的那桩旧事` };
+      }
+    }
+  }
+
+  // Fallback: >= 2 non-generic distinctive CJK phrases shared between msg and secretAgenda/vulnerability
+  const genericWords = new Set([
+    '录音', '热搜', '官宣', '代言', '公关', '裁员', '名单', '米价', '毒茶', '公投', '救援', '供氧',
+    '我们', '你们', '他们', '自己', '事情', '时候', '如果', '只要', '现在', '大家', '这里', '什么',
+    '怎么', '知道', '告诉', '必须', '不能', '不会', '已经', '其实', '还是', '这个', '那个', '别人',
+    '对方', '一定', '彻底', '完全', '真正', '所有', '开始', '继续', '立刻', '马上', '根本', '到底',
+    '问题', '结果', '情况', '工作', '公司', '品牌', '粉丝', '团队', '工作室', '今天', '明天', '小时',
+  ]);
+  const secretOwn = `${npc.secretAgenda || ''} ${npc.vulnerability || ''}`;
+  const runs = secretOwn.match(/[\u4e00-\u9fff]{2,4}/g) || [];
+  const matched = new Set<string>();
+  for (const r of runs) {
+    if (genericWords.has(r)) continue;
+    if (msg.includes(r)) matched.add(r);
+  }
+  if (matched.size >= 2) {
+    return { hit: true, hitLabel: '那些压在心底的旧事' };
+  }
+
+  return { hit: false };
+}
+
+/**
+ * Picks a real rival NPC from this NPC's bonds or lowest-trust relationships
+ * (excluding the player's own played character when possible).
+ */
+function pickPrimaryRivalName(
+  npc: NpcAgent,
+  allNpcs: NpcAgent[],
+  excludeNpcId?: string
+): string | undefined {
+  const rivalBond = (npc.bonds || []).find(
+    (b) => b.sentiment === 'rival' && b.targetId !== excludeNpcId
+  );
+  if (rivalBond) {
+    const target = allNpcs.find((n) => n.id === rivalBond.targetId);
+    if (target) return target.name;
+    if (rivalBond.targetName) return rivalBond.targetName;
+  }
+
+  const sortedRels = Object.entries(npc.relationships || {})
+    .filter(([id]) => id !== npc.id && id !== excludeNpcId)
+    .sort((a, b) => a[1] - b[1]);
+  if (sortedRels.length > 0 && sortedRels[0][1] <= 0) {
+    const target = allNpcs.find((n) => n.id === sortedRels[0][0]);
+    if (target) return target.name;
+  }
+  return undefined;
 }
 
 function getTimeFlavor(hourOfDay: number, theme: ThemeStyle, idx: number, scenarioId?: string): string {
@@ -2037,11 +2163,14 @@ export class LocalCognitiveEngine {
   }
 
   /**
-   * Upgraded Direct Player Dialogue:
-   * - Explicit multi-turn memory recall (Turn 2+ references Turn 1's actual phrase/topic!)
-   * - Immediate Contradiction / Lie Callout if player contradicted themselves or a peer!
-   * - Evidence / Clue Presentation deep reaction!
-   * - Character Voice Fingerprint + World-Wide Anti-Repetition Guard!
+   * Upgraded Direct Player Dialogue (V3 — Zero Parrot Echoing, 7 Grounded Intent Handlers):
+   * 1. Contradiction / Lie Callout (PRIORITY A)
+   * 2. Actual Clue / Evidence Presentation (strict PRIORITY B — never false-triggers on threats!)
+   * 3. Secret / Soft-Spot Direct Hit
+   * 4. Bribe / Deal / Money Negotiation
+   * 5. Accusation / Who Is Behind This?
+   * 6. Direct Pressure / Ultimatum
+   * 7. Reassuring / Alliance / Meta-Frustration / Open Question (with clean non-parrot multi-turn recall)
    */
   private deliberatePlayerDialogue(
     ctx: NpcDeliberationContext,
@@ -2051,31 +2180,70 @@ export class LocalCognitiveEngine {
     extras: LocalDeliberationExtras | undefined,
     started: number
   ): LocalDeliberationResult {
-    const { npc, zone, environment } = ctx;
+    const { npc, zone, environment, allNpcs, theme } = ctx;
     const msg = playerMessage.text.trim();
     const seed = hashString(`${npc.id}:${msg}:${environment.tick}`);
     const op = voice.speechOpeners[seed % voice.speechOpeners.length];
     const mOp = voice.monologueOpeners[seed % voice.monologueOpeners.length];
     const lex = voice.lexicon[seed % voice.lexicon.length];
+    const isAncient = theme === 'changan';
+    const isCelebrity = ctx.scenarioId === 'celebrity_scandal';
 
     const priorHistory = npc.playerConversationHistory || [];
-    const prevTurn = priorHistory.length > 0 ? priorHistory[priorHistory.length - 1] : undefined;
-    const prevSnippet = prevTurn ? extractNaturalSnippet(prevTurn.playerText, 24) : '';
+    // Scan recent 2 turns for a clean concrete topic noun (e.g. "翡翠方案") without ever parroting raw sentences
+    const prevKeyTopic =
+      [...priorHistory]
+        .slice(-2)
+        .reverse()
+        .map((t) => extractKeyTopicFromTurn(t.playerText))
+        .find((x): x is string => Boolean(x)) || null;
+
     const contradiction = extras?.contradictionAlert;
     const presentedClue = extras?.presentedClue;
-    const mentionsEvidence =
-      Boolean(presentedClue) || /证据|线索|录音|日志|账本|密账|名单|残页|频谱|官文|母带|实锤|铁证|佣金单|出示/.test(msg);
 
+    // STRICT evidence presentation detector: ONLY when a clue is formally presented OR player explicitly hands over concrete evidence!
+    // NEVER triggers on threats like "下一波实锤直接挂热搜" or questions like "18秒录音背后还有原件吧".
+    const mentionsEvidence =
+      Boolean(presentedClue) ||
+      /(?:给你看|你看这|亮出|出示|拍在桌上|我手里有|已经拿到|查到了|拿到了|刚拿到|这份实证|这份铁证).*(?:证据|线索|录音|录屏|日志|账本|密账|名单|残页|频谱|税单|耳坠|药方|脉案|铁证|合同|母带|原件|佣金单|内幕)/.test(
+        msg
+      );
+
+    const secretHit = !contradiction && !mentionsEvidence ? detectSecretOrSoftSpotHit(msg, npc, allNpcs) : { hit: false };
+    const isBribeDeal =
+      /\d+\s*[万wW块元两贯千亿]|给钱|加钱|封口|买断|价码|开价|开个价|处理掉|摆平|谈条件|提条件|分成|好处|酬劳|报酬|打钱|收买|赎买|公关费|预算/.test(
+        msg
+      );
+    const isAccusation =
+      /操盘|幕后|谁干的|是不是你|谁在背后|栽赃|陷害|真凶|主谋|谁动的手|你搞的|你做的|背后黑手|谁放的|谁泄的|你泄的|谁给你的|谁提供的|背后推手|指使/.test(
+        msg
+      );
+    const isDirectPressure =
+      /别装|别演|准话|给个准话|痛快话|撕破脸|挂热搜|上热搜|曝光|最后通牒|摊牌|逼你|打太极|公关太极|交底|交个底|老实交代|别糊弄|少废话|别绕弯|倒计时|耗不起/.test(
+        msg
+      );
+    const isMetaFrustration =
+      /胡言乱语|答非所问|复读|听不懂|说什么呢|说人话|打官腔|能不能正常|啥意思/.test(msg);
     const isReassuring =
-      /不会裁|没有裁|放心|安全|没事|和解|帮|补贴|合作|透明|公开|解决|救|充盈|开仓|平粜|通航|零污染|假的|误会/.test(msg);
+      /不会裁|没有裁|放心|安全|没事|和解|帮|补贴|合作|联手|结盟|站我这边|一条船|透明|公开|解决|救|充盈|开仓|平粜|通航|零污染|假的|误会|道歉|澄清/.test(
+        msg
+      );
     const isProvoking =
-      /内幕|骗|隐瞒|裁员名单|崩|完|跑路|曝光|造反|罢工|危机|涨价|泄露|私藏|亏空|排污是真的|勾结|黑幕|贪/.test(msg);
-    const isQuestion = /\?|？|怎么看|真的吗|为什么|打算|怎么办|下一步|名单|真相/.test(msg);
+      /内幕|骗|隐瞒|裁员名单|崩|完蛋|跑路|造反|罢工|危机|涨价|泄露|私藏|亏空|排污是真的|勾结|黑幕|贪/.test(msg);
+    const isQuestion = /\?|？|怎么看|真的吗|为什么|打算|怎么办|下一步|真相|怎么走|后手/.test(msg);
 
     const trustPlayer =
       playerMessage.credibility + npc.traits.agreeableness * 24 - npc.traits.neuroticism * 14 - (contradiction ? 45 : 0);
     const accepts = trustPlayer > 50 && !contradiction;
     const isDeceptive = !accepts && !contradiction && npc.traits.agreeableness < 0.46;
+
+    const playedNpcId = extras?.playerAddressal
+      ? allNpcs.find((n) => extras.playerIdentityLabel?.startsWith(n.name))?.id
+      : undefined;
+    const rivalName = pickPrimaryRivalName(npc, allNpcs, playedNpcId);
+    const topBelief = npc.beliefs[0]?.statement || (isAncient ? `眼下围绕${lex}绝不可掉以轻心` : `眼下围绕${lex}的底线绝不能松`);
+    const topBeliefShort = extractNaturalSnippet(topBelief, 28);
+    const knownRumorTitle = ctx.activeRumors[0]?.title ? extractNaturalSnippet(ctx.activeRumors[0].title, 20) : undefined;
 
     const moodDelta: NpcDeliberationResult['moodDelta'] = {};
     let chosenAction: NpcActionType = 'converse';
@@ -2084,9 +2252,14 @@ export class LocalCognitiveEngine {
     let speechCandidates: string[] = [];
     let monoCandidates: string[] = [];
     let causalChain: LocalDeliberationResult['causalChain'];
+    let intentTag: 'contradiction' | 'evidence' | 'secret_hit' | 'bribe' | 'accusation' | 'pressure' | 'reassure' | 'open' = 'open';
+    let deceptiveOverride: boolean | undefined;
 
-    // PRIORITY A: Contradiction / Lie Detected!
+    // ------------------------------------------------------------------------
+    // INTENT 1 (PRIORITY A): Contradiction / Lie Callout!
+    // ------------------------------------------------------------------------
     if (contradiction) {
+      intentTag = 'contradiction';
       const earlierShort = extractNaturalSnippet(contradiction.earlierClaimText, 22);
       const laterShort = extractNaturalSnippet(contradiction.laterClaimText, 22);
       const sourceRef =
@@ -2109,7 +2282,7 @@ export class LocalCognitiveEngine {
         `慢着！${sourceRef}，怎么转过身又对我改口说“${laterShort}”？${op}你在${zone.name}两头通吃耍什么把戏？！`,
         `把我看成好糊弄的了吗？${sourceRef}，现在却来兜售“${laterShort}”！平生最厌恶两面三刀——从现在起你的话我半个字都不信！`,
         `${op}停下！${sourceRef}，如今却改嘴推销“${laterShort}”，你把${zone.name}所有人都当提线木偶耍吗？`,
-        `别演了，${playerMessage.senderName}！前后口径彻底打架——先前称“${earlierShort}”，此刻又变脸说“${laterShort}”，关于${lex}你休想再骗我一次！`,
+        `别演了！前后口径彻底打架——先前称“${earlierShort}”，此刻又变脸说“${laterShort}”，关于${lex}你休想再骗我一次！`,
       ];
 
       moodDelta.anger = 15;
@@ -2117,20 +2290,23 @@ export class LocalCognitiveEngine {
       moodDelta.stress = 8;
       chosenAction = 'broadcast_post';
     }
-    // PRIORITY B: Clue / Hard Evidence Presented!
+    // ------------------------------------------------------------------------
+    // INTENT 2 (PRIORITY B): Actual Clue / Hard Evidence Presented!
+    // ------------------------------------------------------------------------
     else if (mentionsEvidence) {
+      intentTag = 'evidence';
       const evTopic = extractCleanEvidenceTopic(msg, presentedClue, npc.name);
       const docDisplay = evTopic.isNamedDoc ? `《${evTopic.title}》` : `这份关于${evTopic.title}的实据`;
       const clueCorpus = `${presentedClue?.title || ''} ${presentedClue?.summary || ''} ${msg}`;
       const agendaMatch =
-        /(陈米|亏空|私账|佣金|挖角|升温|母带|私藏|套现|约谈名单|批量导出|暗箱|回扣|涂改|杠杆|三万贯|删减|频谱)/.exec(
-          npc.secretAgenda
+        /(陈米|亏空|私账|佣金|挖角|升温|母带|私藏|套现|约谈名单|批量导出|暗箱|回扣|涂改|杠杆|三万贯|删减|频谱|聊天记录|泼.*脏水|翡翠耳坠|苦肉计|东珠|恶意拼接|诽谤|顶锅)/.exec(
+          `${npc.secretAgenda} ${npc.vulnerability || ''}`
         );
-      const agendaHit = agendaMatch ? clueCorpus.includes(agendaMatch[1]) : false;
+      const agendaHit = agendaMatch ? new RegExp(agendaMatch[1]).test(clueCorpus) : false;
       const shortName = npc.name.includes('·') ? npc.name.split('·').pop()! : npc.name;
       const directlyNamedAccused =
         (clueCorpus.includes(npc.name) || (shortName.length >= 2 && clueCorpus.includes(shortName))) &&
-        /密账|亏空|陈米|佣金|挖角|私藏|贪|隐瞒|删减|伪造|母带|套现|导出|回扣|欺骗|铁证|勾结|操纵/.test(clueCorpus);
+        /密账|亏空|陈米|佣金|挖角|私藏|贪|隐瞒|删减|伪造|母带|套现|导出|回扣|欺骗|铁证|勾结|操纵|聊天记录|耳坠|换药|剪辑/.test(clueCorpus);
 
       const exposesSelf = Boolean(
         presentedClue?.isExposed ||
@@ -2139,7 +2315,6 @@ export class LocalCognitiveEngine {
           directlyNamedAccused ||
           msg.includes('当面出示铁证')
       );
-      const priorRef = prevTurn ? `联系你先前跟我提过的“${prevSnippet}”，` : '';
 
       causalChain = {
         observedFact: `${playerMessage.senderName}在${zone.name}亮出${docDisplay}（${evTopic.cleanBody}）`,
@@ -2150,12 +2325,12 @@ export class LocalCognitiveEngine {
       };
 
       monoCandidates = [
-        `${mOp}${priorRef}${playerMessage.senderName}居然把${docDisplay}直接拍到了我眼前！${
+        `${mOp}${playerMessage.senderName}居然把${docDisplay}直接拍到了我眼前！${
           exposesSelf
             ? `这东西直戳“${extractNaturalSnippet(npc.secretAgenda, 28)}”的死穴，绝不能当场露怯认账`
             : `有了这手关于${lex}的铁证，终于可以把局势扳回我这一边`
         }！`,
-        `盯着对方递来的${docDisplay}心头猛震：${priorRef}${
+        `盯着对方递来的${docDisplay}心头猛震：${
           exposesSelf
             ? `没想到外人真摸到了这道暗门，我必须先强硬顶回、赶紧设法止损！`
             : `若内容坐实，${zone.name}现有的平衡立刻作废——我得借${npc.role}身份立刻反击。`
@@ -2164,14 +2339,14 @@ export class LocalCognitiveEngine {
 
       speechCandidates = exposesSelf
         ? [
-            `你从哪儿弄来${docDisplay}？${priorRef}${op}单凭几页断章取义的东西就想在${zone.name}给我扣罪名，未免太荒唐了！`,
-            `住口！${docDisplay}根本经不起推敲——${priorRef}${op}里头牵涉${lex}的前因后果你只知其一不知其二，休想拿它血口喷人！`,
-            `荒谬！${priorRef}拿一份来路不明的${evTopic.isNamedDoc ? `《${evTopic.title}》` : evTopic.title}跑来${zone.name}逼问我？这背后分明有人蓄意栽赃！`,
+            `你从哪儿弄来${docDisplay}？${op}单凭几页断章取义的东西就想在${zone.name}给我扣罪名，未免太荒唐了！`,
+            `住口！${docDisplay}根本经不起推敲——${op}里头牵涉${lex}的前因后果你只知其一不知其二，休想拿它血口喷人！`,
+            `荒谬！拿一份来路不明的${evTopic.isNamedDoc ? `《${evTopic.title}》` : evTopic.title}跑来${zone.name}逼问我？这背后分明有人蓄意栽赃！`,
           ]
         : [
-            `${priorRef}居然真让你查到了${docDisplay}！${op}这正是我在${zone.name}苦苦追查的${lex}铁证——有了它，那些遮遮掩掩的人再也赖不掉了！`,
-            `${op}${priorRef}你亮出的${docDisplay}彻底坐实了我的判断！我记下这份实据了，接下来在${zone.name}绝不姑息！`,
-            `太关键了！${priorRef}有了${docDisplay}作证，围绕${lex}的真相终于能摊在阳光底下了！`,
+            `居然真让你查到了${docDisplay}！${op}这正是我在${zone.name}苦苦追查的${lex}铁证——有了它，那些遮遮掩掩的人再也赖不掉了！`,
+            `${op}你亮出的${docDisplay}彻底坐实了我的判断！我记下这份实据了，接下来在${zone.name}绝不姑息！`,
+            `太关键了！有了${docDisplay}作证，围绕${lex}的真相终于能摊在阳光底下了！`,
           ];
 
       moodDelta.fear = exposesSelf ? 14 : -4;
@@ -2188,29 +2363,347 @@ export class LocalCognitiveEngine {
         };
       }
     }
-    // PRIORITY C: Reassuring / Calming Player Input (with Multi-Turn Memory!)
-    else if (isReassuring) {
-      const priorRef = prevTurn ? `我记得你上次在${zone.name}刚跟我提过“${prevSnippet}”，` : '';
+    // ------------------------------------------------------------------------
+    // INTENT 3: Secret / Soft-Spot Direct Hit!
+    // ------------------------------------------------------------------------
+    else if (secretHit.hit) {
+      intentTag = 'secret_hit';
+      const hitLabel = secretHit.hitLabel || '那桩压在心底的旧事';
+      const isAnxiousType = npc.traits.neuroticism >= 0.55 || npc.emotions.fear >= 55 || npc.emotions.stress >= 72;
+
       causalChain = {
-        observedFact: `${priorRef}${playerMessage.senderName}当面劝慰：“${extractNaturalSnippet(msg, 26)}”`,
-        motiveEval: accepts
-          ? `对方言辞诚恳，暂且松半口气，但手里那点底牌仍不能轻易露出去`
-          : `空口安抚解决不了${zone.name}眼下的难处，轻信画饼只会落入被动`,
-        strategicChoice: accepts ? '顺势出面斡旋稳住身边情绪' : '礼貌顶回并要求对方拿出实质动作',
+        observedFact: `${playerMessage.senderName}当面点破了我的死穴——${hitLabel}`,
+        motiveEval: `完了，对方已经摸到了我最怕曝光的软肋（${extractNaturalSnippet(npc.secretAgenda, 28)}），此刻绝不能让风声泄出${zone.name}`,
+        strategicChoice: isAnxiousType ? '先压低声音稳住对方，绝不让这段底细传到外面' : '强压心惊反将一军，试探对方手里到底有多少真凭实据',
       };
 
       monoCandidates = [
-        `${mOp}${priorRef}听这位${playerMessage.senderName}说“${extractNaturalSnippet(msg, 24)}”，${accepts ? `语气诚恳，紧绷的心弦略松了三分，可心里惦记的那桩事还是不敢掉以轻心` : `嘴上安抚好听，可${zone.name}眼下的困局岂是几句软话就能摆平的`}。`,
+        `${mOp}糟了！他怎么会连${hitLabel}都知道？！我一直死守着“${extractNaturalSnippet(npc.secretAgenda, 30)}”，这事要是现在捅出去，我连翻身的余地都没有！`,
+        `后背瞬间冒出一层冷汗——对方直接戳中了“${extractNaturalSnippet(npc.vulnerability || npc.secretAgenda, 30)}”！必须立刻搞清楚是谁走漏了风声，绝不能当场崩盘！`,
+      ];
+
+      if (isAncient) {
+        speechCandidates = isAnxiousType
+          ? [
+              `你……你怎么会知晓${hitLabel}？！噤声！这事若传到外头，咱们谁也别想全身而退！`,
+              `住口，快把门掩上！那些陈年旧事绝不是外头传的那般模样——你到底是从谁嘴里听来的？！`,
+              `别在这里提${hitLabel}！……行，算你耳目灵通，可今日若闹到御前，你以为你能独善其身么？`,
+            ]
+          : [
+              `好灵通的耳目啊，连${hitLabel}都打听到了。不过光凭几句风言风语就想拿捏我，还差些火候。`,
+              `呵，看来你暗地里没少费心思查我的底细。只是话我撂在前头——真把这层窗户纸捅破，最先站不住脚的未必是我。`,
+            ];
+      } else {
+        speechCandidates = isAnxiousType
+          ? [
+              `你……你怎么会知道${hitLabel}？！小点声，别让人听见——这事要是漏出去，谁都别想收场！`,
+              `等等，别急着扣帽子！当年那些旧事根本不是你看到的断章取义——你先告诉我，外头还有谁知道了？！`,
+              `……闭嘴，把门关上再说！我承认那时候嘴没把门、做事冲动了，可现在要是把${hitLabel}捅出去，咱们全都得跟着完蛋！`,
+            ]
+          : [
+              `消息够灵通啊，连${hitLabel}都能挖出来。不过别拿几句传闻吓唬我——真把底牌掀了，对谁都没好处。`,
+              `呵，看来你背地里没少查我的老底。行，我也不装糊涂了——你拎着${hitLabel}找上门，究竟想换什么条件，直接开价吧。`,
+            ];
+      }
+
+      moodDelta.fear = 14;
+      moodDelta.stress = 16;
+      moodDelta.anger = isAnxiousType ? 6 : 12;
+      moodDelta.trust = -8;
+      deceptiveOverride = !isAnxiousType;
+      chosenAction = 'converse';
+      if (npc.beliefs[0]) {
+        beliefShift = {
+          topic: npc.beliefs[0].topic,
+          confidenceDelta: -10,
+          stanceDelta: -6,
+        };
+      }
+    }
+    // ------------------------------------------------------------------------
+    // INTENT 4: Bribe / Deal / Money Negotiation!
+    // ------------------------------------------------------------------------
+    else if (isBribeDeal) {
+      intentTag = 'bribe';
+      const isGreedyBroker =
+        npc.traits.agreeableness <= 0.32 ||
+        /狗仔|猎头|钱庄|巨贾|黑鼠|掮客|老K|经纪人|操盘/.test(`${npc.role} ${npc.archetype} ${npc.bio}`);
+      const isPrincipled =
+        !isGreedyBroker &&
+        (npc.traits.conscientiousness >= 0.84 ||
+          /总监|品牌|府尹|御史|医师|记者|素人|主笔|校长|警长/.test(`${npc.role} ${npc.archetype}`));
+      const isDesperateStar =
+        !isPrincipled &&
+        !isGreedyBroker &&
+        (npc.emotions.fear >= 52 || npc.emotions.stress >= 66 || npc.traits.neuroticism >= 0.6);
+
+      causalChain = {
+        observedFact: `${playerMessage.senderName}在${zone.name}直接开出价码条件，试图用利益/封口交易摆平眼下危局`,
+        motiveEval: isPrincipled
+          ? `拿钱试探底线极其危险，一旦沾手合规与名声全毁，绝不能接这笔脏交易`
+          : isGreedyBroker
+            ? `对方急着花钱消灾，说明手里怕的东西比这价码贵得多，正好坐地起价摸清底牌`
+            : `眼下局势烧眉毛，若真能花钱把最致命的雷按下去，未必不能一赌，就怕钱花了还压不住`,
+        strategicChoice: isPrincipled
+          ? '当场冷面拒绝对方的价码，重申红线'
+          : isGreedyBroker
+            ? '顺势抬高筹码并要求对方先交出实质保障'
+            : '急切追问对方到底有没有把握彻底善后',
+      };
+
+      monoCandidates = [
+        `${mOp}居然直接跟我谈价码了——${
+          isPrincipled
+            ? `这事牵涉原则与底线，碰一分钱我都得跟着翻船，必须当场顶回去！`
+            : isGreedyBroker
+              ? `肯掏腰包说明对方比我还急，这口价可不能轻易松，得先把主动权攥在手里！`
+              : `只要真能把眼下这波致命风声按死，花点钱倒不是不行……可我最怕钱给了，最后还是兜不住！`
+        }`,
+      ];
+
+      if (isPrincipled) {
+        speechCandidates = isAncient
+          ? [
+              `收起你这套银钱交易的把戏！我立身行事自有法度底线，不是区区几贯钱就能买通的。`,
+              `笑话！这桩案子关乎满城公道与性命，你以为塞些银两就能遮住悠悠众口？免谈！`,
+            ]
+          : [
+              `收起这套私下交易吧。这事踩的是合规与口碑红线，不是塞一笔钱就能抹平的——拿不出经得起核查的交代，免谈。`,
+              `别拿钱来试探底线。我在这里坐着是为了守住${lex}的账，不是替人签封口协议的——想要我松口，先拿真凭实据说话。`,
+            ];
+        moodDelta.anger = 10;
+        moodDelta.trust = -10;
+        moodDelta.stress = 4;
+        deceptiveOverride = false;
+      } else if (isGreedyBroker) {
+        speechCandidates = isAncient
+          ? [
+              `爽快，跟明白人谈买卖最省口舌！只是眼下风声正紧，这点筹码还不够让我替你担风险——真想做成，价码和退路都得再加三分。`,
+              `银子我自然爱赚，可我也得留着命花。你开这个价不够塞牙缝，先把实打实的诚意摆上桌再聊！`,
+            ]
+          : [
+              `这点价码可打发不了我。眼下这波风声值多少钱圈里谁没数？真想让我点头配合，先把实打实的条件和退路摆上桌再谈。`,
+              `痛快！跟明白人做交易就是省事。不过丑话说在前头：报价得再往上抬一层，而且你得保证后头别反手过河拆桥。`,
+              `你肯掏钱说明心里比我还慌啊。行，买卖不是不能谈，但今天这局不是小数目能按死的——拿出真正能让我心动的筹码来。`,
+            ];
+        moodDelta.hope = 6;
+        moodDelta.trust = 2;
+        moodDelta.stress = -3;
+        deceptiveOverride = true;
+      } else if (isDesperateStar) {
+        speechCandidates = isAncient
+          ? [
+              `银钱身外之物都好商量！只要你真有本事替我把这桩祸事彻底按死、保住身家体面，要多少我都想办法凑齐——可你得给我一句准保！`,
+              `只要能把这关熬过去，破财消灾我认了！但你先跟我透个底，拿了银子你究竟打算怎么堵住外头的嘴？`,
+            ]
+          : isCelebrity
+            ? [
+                `钱我可以想办法凑，可你得给我交个实底——这笔钱花出去，到底能不能把热搜和那些要命的旧账彻底按死？！要是钱花了最后代言还是黄了，我就真完了！`,
+                `行，只要你真能把这波风头彻底压下去、别让后面再爆雷，账上怎么走我都认！可你必须保证稳妥，我现在一小时都耗不起了！`,
+                `真能摆平吗？！这笔钱不是小数目，但比起赔天价违约金我宁可破财消灾——你先说清楚，你打算怎么堵住外头的嘴？`,
+              ]
+            : [
+                `只要真能把眼下这桩死局彻底摆平、保住我的退路，条件和代价都可以谈！可你得先跟我交个底，别钱花出去了反而闹得更难收场！`,
+                `破财免灾我不是不能认，但你得给我一个靠谱的方案——空口打包票我不敢赌，你究竟打算怎么善后？`,
+              ];
+        moodDelta.hope = 8;
+        moodDelta.trust = 5;
+        moodDelta.stress = -4;
+        moodDelta.fear = -3;
+        deceptiveOverride = false;
+      } else {
+        speechCandidates = isAncient
+          ? [
+              `谈条件可以，但先把话说透——你打算如何收尾？若只是花钱买半日清静，后头反噬起来谁来担责？`,
+              `银钱好说，难的是善后。你若拿得出万全之策，咱们不妨关起门细算这笔账。`,
+            ]
+          : [
+              `谈条件可以，但先把话说透——你究竟打算怎么收尾？如果只是花钱买一时安静，后头反噬起来谁来兜底？`,
+              `这笔账不能只看眼前。你既然肯开条件，先把你的具体后手摊开，让我看看值不值得押这一把。`,
+            ];
+        moodDelta.stress = 2;
+        moodDelta.trust = 1;
+      }
+      chosenAction = 'converse';
+    }
+    // ------------------------------------------------------------------------
+    // INTENT 5: Accusation / Who Is Behind This?
+    // ------------------------------------------------------------------------
+    else if (isAccusation) {
+      intentTag = 'accusation';
+      const isCulpritOrSchemer =
+        /亲手换|偷换|我.*剪|硬拼上去|故意散布|恶意拼接|私下.*挪借|暗中.*借|我让团队泼/.test(
+          `${npc.secretAgenda} ${npc.bio} ${npc.personalStory || ''}`
+        );
+      const suspectTarget = rivalName || (isAncient ? '暗地里坐收渔利之人' : '最盼着局势失控的那些人');
+
+      causalChain = {
+        observedFact: `${playerMessage.senderName}当面质问我是不是整件事的幕后操盘者`,
+        motiveEval: isCulpritOrSchemer
+          ? `对方已经起疑，绝不能露出半分马脚，必须顺势把矛头引向${suspectTarget}`
+          : `无端扣帽子实在荒唐——局势崩盘对我毫无益处，真正搅局的八成是${suspectTarget}`,
+        strategicChoice: isCulpritOrSchemer
+          ? `冷定矢口否认，反把怀疑引向${suspectTarget}`
+          : `据理驳回指控，点破真正得利的嫌疑人${suspectTarget}`,
+      };
+
+      monoCandidates = [
+        `${mOp}居然怀疑到我头上来了！${
+          isCulpritOrSchemer
+            ? `心头一紧——绝不能让他顺藤摸瓜查到我这儿，得赶紧把水往${suspectTarget}那边引！`
+            : `真是可笑，这场风波闹大对我有什么好处？要查幕后黑手，他最该盯紧的分明是${suspectTarget}！`
+        }`,
+      ];
+
+      if (isCulpritOrSchemer) {
+        speechCandidates = isAncient
+          ? [
+              `话可不能胡乱出口！扣这顶帽子前，你倒先算算这出风波闹大究竟是谁最得利——与其盯着我，不如去查查${suspectTarget}暗地里动了什么手脚！`,
+              `真是天大的冤枉。我要真在背后设局，眼下还至于在这${zone.name}里如履薄冰？我看真正脱不了干系的是${suspectTarget}！`,
+            ]
+          : [
+              `话可别乱说，扣这顶帽子前先看看谁最得利！我要是真在背后操盘，现在还至于坐在这儿陪你周旋？你与其怀疑我，不如先去盯紧${suspectTarget}！`,
+              `荒谬！拿不出半点实证就往我身上泼脏水？这局棋水深着呢，真想找幕后推手，你该去问问${suspectTarget}最近私下见了什么人。`,
+            ];
+        moodDelta.stress = 10;
+        moodDelta.fear = 8;
+        moodDelta.anger = 6;
+        moodDelta.trust = -6;
+        deceptiveOverride = true;
+      } else {
+        speechCandidates = isAncient
+          ? [
+              `这顶帽子扣得可太冤枉人了！风波闹大对${npc.role}有何益处？真正趁乱搅浑水、巴不得天下大乱的，你该去盯紧${suspectTarget}！`,
+              `荒唐！我拼着命稳住${lex}还来不及，哪来的闲心在背后掀浪？要揪幕后黑手，你先去查查${suspectTarget}的底细吧！`,
+            ]
+          : isCelebrity && npc.id === 'npc_brand'
+            ? [
+                `我操盘？动动脑子想想——如果代言人彻底塌房，我前期砸进去的千万宣发和亚太区业绩第一个跟着陪葬，我图什么？与其把脏水泼到品牌方头上，不如先去查查${suspectTarget}到底拿了谁的好处！`,
+                `荒谬。品牌方只求安稳上刊赚钱，掀翻自己的全球官宣对我有什么好处？真正靠制造爆点坐地起价的人是谁，你心里比我清楚——去问${suspectTarget}吧。`,
+              ]
+            : [
+                `我操盘？你算算这笔账——局势真崩了对${npc.role}有什么好处？我比谁都盼着${lex}别出岔子，真正趁乱浑水摸鱼的，你该去查查${suspectTarget}！`,
+                `别病急乱投医把脏水泼到我头上。我从头到尾都没动过歪心思，真想揪出幕后推手，先去看看${suspectTarget}手里攥着什么算盘吧！`,
+              ];
+        moodDelta.anger = 9;
+        moodDelta.trust = -6;
+        moodDelta.stress = 4;
+        deceptiveOverride = false;
+      }
+      chosenAction = 'converse';
+    }
+    // ------------------------------------------------------------------------
+    // INTENT 6: Direct Pressure / Ultimatum!
+    // ------------------------------------------------------------------------
+    else if (isDirectPressure) {
+      intentTag = 'pressure';
+      const isCalmPower = npc.influence >= 8 && npc.emotions.stress < 70 && npc.traits.neuroticism < 0.48;
+      const isCornered = npc.emotions.stress >= 70 || npc.emotions.fear >= 60 || npc.traits.neuroticism >= 0.62;
+
+      causalChain = {
+        observedFact: `${playerMessage.senderName}在${zone.name}当面下最后通牒，步步紧逼要我立刻交底表态`,
+        motiveEval: isCalmPower
+          ? `对方试图用舆论和最后通牒吓住我，但我的底牌与原则绝不容被威胁动摇`
+          : isCornered
+            ? `对方步步紧逼让我彻底喘不过气，稍有不慎就会把藏着的事全盘抖落`
+            : `撕破脸对双方都没好处，但气势上绝不能先矮半截`,
+        strategicChoice: isCalmPower
+          ? '冷硬顶回威胁并亮明不可退让的红线'
+          : isCornered
+            ? '慌乱护住底牌，一边辩解一边争取喘息时间'
+            : '针锋相对回击并亮出自己的立场',
+      };
+
+      monoCandidates = [
+        `${mOp}${playerMessage.senderName}这是存心逼我当场摊牌！${
+          isCalmPower
+            ? `可惜这套施压对我没用，心里那条底线绝不可能因为几句狠话就松口。`
+            : isCornered
+              ? `心都快提到嗓子眼了——再被这么追问下去，我怕迟早要露馅，必须先稳住对方的火气！`
+              : `跟我玩硬碰硬？行，那我也没必要再替对方留半分颜面！`
+        }`,
+      ];
+
+      if (isCalmPower) {
+        speechCandidates = isAncient
+          ? [
+              `拿声势来压我可不管用。我把话撂在这儿：${topBeliefShort}。真要撕破脸，最后站不住脚的还不一定是谁。`,
+              `${op}少拿最后通牒唬人。${topBeliefShort}——想要痛快准话，先把经得起对质的实账摆出来再谈！`,
+            ]
+          : isCelebrity && npc.id === 'npc_brand'
+            ? [
+                `拿热搜和舆论来压我没用。品牌方的底线摆得很清楚——${topBeliefShort}。解约函就在我桌角压着，给不给准话取决于你们拿出什么真相，而不是谁嗓门更大。`,
+                `别把威胁当谈判筹码。公关太极我没兴趣打，我就一句话：${topBeliefShort}。真要挂热搜玉石俱焚，损失更大的绝对不是我们品牌方。`,
+              ]
+            : [
+                `拿舆论和摊牌来压我没用。话我挑明了说：${topBeliefShort}。想要痛快准话，先把经得起核验的实据摆上桌，别把威胁当筹码。`,
+                `${op}少给我下最后通牒。我干${npc.role}这么多年，什么大风大浪没见过？${topBeliefShort}——这条红线我一寸都不会退！`,
+              ];
+        moodDelta.anger = 9;
+        moodDelta.trust = -7;
+        moodDelta.stress = 5;
+      } else if (isCornered) {
+        speechCandidates = isAncient
+          ? [
+              `你……你别再往死里逼了行不行？！这桩事本就乱成一团麻，你再把火往外头拱，咱们谁也落不着好！容我喘口气想想法子！`,
+              `话都说到这份上了我也不打马虎眼——${topBeliefShort}，可眼下四面都是眼睛盯着，你真把盖子掀翻了谁来收场？！`,
+            ]
+          : isCelebrity
+            ? [
+                `你别再往死里逼了行不行？！那段 18 秒本来就是被人恶意剪过的，我……我能交代的都交代了，你再把火往热搜上拱，咱们全都得完蛋！`,
+                `……行，别拍桌子了！我知道眼下火烧眉毛，${topBeliefShort}。可你要我现在掏心窝子，也得先给我点喘息余地稳住局面吧！`,
+                `别逼我了！外头狗仔和黑粉正等着看笑话呢——真要把事闹到彻底撕破脸，谁都下不来台，你让我先冷静两分钟想想退路！`,
+              ]
+            : [
+                `别再往死里逼了！眼下${zone.name}已经绷到极限了，${topBeliefShort}——你现在非要撕破脸掀桌子，后头烂摊子谁来兜底？！`,
+                `……好，话挑明了说我也瞒不住你的眼光。我心里确实没底，可眼下外头盯得太紧，你给我一点缓冲时间，我绝不躲着你。`,
+              ];
+        moodDelta.fear = 9;
+        moodDelta.stress = 11;
+        moodDelta.anger = 4;
+        moodDelta.trust = -5;
+      } else {
+        speechCandidates = [
+          `少跟我下最后通牒！真要摊牌就痛痛快快摆在明面上——${topBeliefShort}，我还不至于被你几句狠话吓退半步！`,
+          `${op}想逼我就范？门都没有！关于${lex}我早有自己的盘算${rivalName ? `，有本事你先去把${rivalName}那头的账算清` : ''}！`,
+        ];
+        moodDelta.anger = 12;
+        moodDelta.stress = 6;
+        moodDelta.trust = -8;
+      }
+      chosenAction = 'converse';
+    }
+    // ------------------------------------------------------------------------
+    // INTENT 7a: Reassuring / Alliance / Cooperation!
+    // ------------------------------------------------------------------------
+    else if (isReassuring && !isProvoking) {
+      intentTag = 'reassure';
+      const topicRecallLead = prevKeyTopic && /刚才|之前|顺着|那件事/.test(msg) ? `算上刚才聊的${prevKeyTopic}，` : '';
+
+      causalChain = {
+        observedFact: `${playerMessage.senderName}在${zone.name}主动示好劝慰，试图争取我的配合`,
+        motiveEval: accepts
+          ? `对方言辞还算诚恳，眼下孤立无援不如暂且搭个照应，但底牌仍不能全露`
+          : `空口说漂亮话解决不了${zone.name}眼下的困局，轻信画饼只会让自己陷入被动`,
+        strategicChoice: accepts ? '顺势松口表态配合，稳住身边情绪' : '礼貌顶回并要求对方拿出实质动作',
+      };
+
+      monoCandidates = [
+        `${mOp}${topicRecallLead}${playerMessage.senderName}这番话听着像是想联手稳局——${
+          accepts
+            ? `紧绷的心弦略松了几分，眼下多一个照应总比孤军奋战强，只是心底那桩私事还得先压着。`
+            : `嘴上说得冠冕堂皇，可${zone.name}眼下这摊局岂是几句软话就能摆平的？不见真动作绝不松口。`
+        }`,
       ];
 
       speechCandidates = accepts
         ? [
-            `${priorRef}${op}你专程来${zone.name}说这番话我听进去了——若${lex}真能照你说的透明落地，我愿意先替你稳住身边这批人。`,
-            `${priorRef}冲着你这份坦诚，我暂且信你一回。${op}只要后续真能把${lex}兑现，我在${zone.name}绝不添乱。`,
+            `${topicRecallLead}${op}你专程来${zone.name}说这番话我听进去了——只要${lex}真能按你说的落到实处，我愿意先替你稳住身边这批人。`,
+            `${topicRecallLead}冲着你这份坦诚，我暂且信你一回。${op}${topBeliefShort}，只要别在背后拆台，这一局我可以跟你通个气！`,
           ]
         : [
-            `${priorRef}${op}光靠嘴上说“${msg.slice(0, 18)}”可安抚不了${zone.name}的人心！除非拿出关于${lex}的实打实凭证，否则我不敢替你打包票。`,
-            `${priorRef}话虽然好听，可我干${npc.role}见多画饼了——围绕${lex}没有硬承诺，大家怎么可能放心？`,
+            `${topicRecallLead}${op}光靠嘴上安抚可稳不住${zone.name}的人心！除非拿出围绕${lex}的实打实动作，否则我不敢替你打包票。`,
+            `${topicRecallLead}话虽然好听，可我干${npc.role}见多空头支票了——没有白纸黑字的硬承诺，谁敢轻易把身家押上去？`,
           ];
 
       moodDelta.hope = accepts ? 10 : 2;
@@ -2218,27 +2711,29 @@ export class LocalCognitiveEngine {
       moodDelta.trust = accepts ? 9 : -2;
       chosenAction = accepts ? 'mediate' : 'converse';
     }
-    // PRIORITY D: Provoking / Alarming Player Input (with Multi-Turn Memory!)
+    // ------------------------------------------------------------------------
+    // INTENT 7b: Provoking / Alarming News!
+    // ------------------------------------------------------------------------
     else if (isProvoking) {
-      const priorRef = prevTurn ? `加上你上一回跟我聊起的“${prevSnippet}”，` : '';
+      intentTag = 'pressure';
       causalChain = {
-        observedFact: `${priorRef}${playerMessage.senderName}爆出高危消息：“${msg.slice(0, 30)}”`,
-        motiveEval: `若此言属实，我在${lex}上的全盘布置将被彻底打乱，直接威胁“${npc.secretAgenda.slice(0, 24)}”`,
-        strategicChoice: isDeceptive ? '表面压低声调装作镇定，暗中紧急核查源头' : '立刻将这条危险情报扩散给信任圈并准备反制',
+        observedFact: `${playerMessage.senderName}在${zone.name}抛出高度警觉的危机风声`,
+        motiveEval: `若外头局势真恶化到这一步，我在${lex}上的全盘布置都会被打乱，必须立刻重算后手`,
+        strategicChoice: isDeceptive ? '表面压低声调稳住阵脚，暗中核查风声虚实' : '立刻向信任圈透风预警并准备反制',
       };
 
       monoCandidates = [
-        `${mOp}${priorRef}听完${playerMessage.senderName}抛出的“${msg.slice(0, 28)}”心头巨震！这直接撞上了我最担心的${lex}，关于“${npc.secretAgenda.slice(0, 26)}”的所有预案必须立刻重算！`,
+        `${mOp}听完${playerMessage.senderName}带来的坏消息心头一沉！这直接撞上了我最担心的${lex}，关于“${extractNaturalSnippet(npc.secretAgenda, 26)}”的预案必须立刻调整！`,
       ];
 
       speechCandidates = isDeceptive
         ? [
-            `嘘——小声点！${priorRef}${op}这种涉及${lex}的猛料在${zone.name}可别乱嚷，你提到的事我记在心里了。`,
-            `${priorRef}别在人多的地方把“${msg.slice(0, 18)}”说穿——我作为${npc.role}心里已经有谱，容我先暗中核对。`,
+            `嘘——小声点！${op}这种涉及${lex}的猛料在${zone.name}可别随口乱嚷，你带来的风声我记在心里了，容我先暗中核对。`,
+            `先别在人多的地方把话说穿——我心里已经有数了，${rivalName ? `多半又是${rivalName}那边在借题发挥，` : ''}这事我来暗中查清楚。`,
           ]
         : [
-            `什么？！${priorRef}你确定“${msg.slice(0, 24)}”千真万确？${op}如果连${lex}都出了这等纰漏，我得马上通知信得过的人早作防备！`,
-            `${priorRef}${op}怪不得我一直觉得${zone.name}不对劲——你刚说的“${msg.slice(0, 22)}”彻底点破了脓包，这事不能就这么算了！`,
+            `什么？！${op}如果连${lex}都出了这等纰漏，那可真一刻都拖不得了——我得马上通知信得过的人早作防备！`,
+            `${op}怪不得我一直觉得${zone.name}气氛不对劲！这层脓包既然捅破了，这事就绝不能这么算了！`,
           ];
 
       moodDelta.fear = 10;
@@ -2247,51 +2742,72 @@ export class LocalCognitiveEngine {
       chosenAction = isDeceptive ? 'investigate' : 'spread_rumor';
       if (!isDeceptive) {
         newRumor = {
-          title: `当面爆料：${msg.slice(0, 14)}`,
-          content: `${playerMessage.senderName}在${zone.name}向${npc.name}披露：“${msg}”`,
+          title: `暗流风声：${extractNaturalSnippet(msg, 14)}`,
+          content: `${zone.name}传出紧急消息，${npc.name}（${npc.role}）警告众人围绕${lex}立刻防备！`,
           truthfulness: clamp(Math.round(playerMessage.credibility * 0.8), 20, 88),
           emotionalCharge: 'scandal',
         };
       }
     }
-    // PRIORITY E: Open Question / Multi-Turn Follow-up (Natural human memory recall, ZERO tick/score meta-speak!)
+    // ------------------------------------------------------------------------
+    // INTENT 7c: Meta-Frustration / Open Question / Natural Multi-Turn Follow-up!
+    // ------------------------------------------------------------------------
     else {
-      const topBelief = npc.beliefs[0]?.statement || `围绕${lex}这桩事远还没完`;
-      const priorRef = prevTurn
-        ? `上回你跟我提过的那茬（“${extractNaturalSnippet(prevSnippet, 14)}”），我回来琢磨了一阵——`
-        : '';
+      intentTag = 'open';
+      const isFollowUpCue = /刚才|之前|顺着|那件事|那个|接下来|打算|怎么办|然后|怎么走|后手/.test(msg);
+      const naturalRecall =
+        prevKeyTopic && (isFollowUpCue || priorHistory.length >= 1)
+          ? `就冲先前聊到的${prevKeyTopic}，`
+          : '';
 
       causalChain = {
-        observedFact: `${playerMessage.senderName}在${zone.name}${isQuestion ? '追问' : '聊起'}“${extractNaturalSnippet(msg, 24)}”`,
-        motiveEval: `拿不准这位${playerMessage.senderName}究竟站在哪边，绝不能轻易漏出${extractNaturalSnippet(npc.secretAgenda, 24)}`,
-        strategicChoice: isDeceptive ? '话留七分试探对方的来意，留足后手' : '顺着先前的话茬交出一部分真底气',
+        observedFact: `${playerMessage.senderName}在${zone.name}${isMetaFrustration ? '不耐烦地要求直说' : isQuestion ? '追问我的真实打算' : '与我试探交谈'}`,
+        motiveEval: `${prevKeyTopic ? `记着对方先前提过的${prevKeyTopic}，` : ''}拿不准对方究竟站哪边，绝不能轻易漏出${extractNaturalSnippet(npc.secretAgenda, 24)}`,
+        strategicChoice: isDeceptive ? '话留七分试探对方的真实来意' : '直白亮明当前核心立场并点出关键对手',
       };
 
       monoCandidates = [
-        `${mOp}${priorRef}这位${playerMessage.senderName}又顺着话头来打听“${extractNaturalSnippet(msg, 22)}”。心里压着${extractNaturalSnippet(npc.secretAgenda, 24)}，${isDeceptive ? '还是话留七分，先看看对方葫芦里卖什么药' : '倒也不妨顺着先前的意思透半句真话，试探对方能帮上几分'}。`,
+        `${mOp}${prevKeyTopic ? `想起刚才聊起的${prevKeyTopic}，` : ''}眼前这位${playerMessage.senderName}显然是在摸我的底牌。心里压着“${extractNaturalSnippet(npc.secretAgenda, 24)}”，${
+          isDeceptive ? '还是先留七分余地，看看对方手里到底攥着什么筹码' : '倒也不妨亮出半句真态度，看看能不能把局面推向对我有利的方向'
+        }。`,
       ];
 
-      speechCandidates = isDeceptive
-        ? [
-            `${priorRef}${op}你问起这事，眼下谁又能打包票呢？反正照我看，${extractNaturalSnippet(topBelief, 26)}。`,
-            `${priorRef}关于${lex}，里头的水可比台面上深得多，咱们还是再静观两步动静吧。`,
-          ]
-        : [
-            `${priorRef}${op}既然你又来问，我也就不拐弯抹角了——${extractNaturalSnippet(topBelief, 26)}，往后盯着${lex}我绝不退半步！`,
-            `${priorRef}你问的这事我早有盘算：${lex}这块底线守不住，谁都落不了好，我绝不会干坐着等风来！`,
-          ];
+      if (isMetaFrustration) {
+        speechCandidates = [
+          `行，那我不绕弯子说句大白话：${topBeliefShort}。${rivalName ? `眼下最大的麻烦就是${rivalName}，你要帮得上忙就直说怎么配合！` : `你有什么真招直接亮出来，别互相猜哑谜了。`}`,
+          `好好好，我不打官腔——眼下${zone.name}火烧眉毛，我只认一件事：${topBeliefShort}。剩下的废话省了，咱们直接谈下一步怎么走！`,
+        ];
+      } else if (isDeceptive) {
+        speechCandidates = [
+          `${naturalRecall}${op}眼下${zone.name}风向一天三变，谁敢把话说死？反正照我看，${topBeliefShort}。`,
+          `${naturalRecall}关于${lex}，水底下的暗流可比台面上深得多${knownRumorTitle ? `，尤其外头还在疯传「${knownRumorTitle}」` : ''}——咱们不妨再静观一步动静。`,
+          `${naturalRecall}${rivalName ? `现在最该提防的是${rivalName}的下一步，` : ''}我心里自有分寸，不到摊牌那一刻，底牌绝不早亮。`,
+        ];
+      } else {
+        speechCandidates = [
+          `${naturalRecall}${op}既然你问到这份上，我也就不拐弯抹角了——${topBeliefShort}，往后盯着${lex}我绝不退半步！`,
+          `${naturalRecall}眼下我早有盘算：${topBeliefShort}${rivalName ? `，只要${rivalName}敢先动手，我立刻奉陪到底` : ''}！`,
+          `${naturalRecall}${knownRumorTitle ? `外头都在议论「${knownRumorTitle}」，` : ''}可我干${npc.role}只认一点——${lex}这块底线守不住，谁都落不了好！`,
+        ];
+      }
 
-      moodDelta.stress = 2;
+      moodDelta.stress = isMetaFrustration ? 4 : 2;
       chosenAction = isQuestion ? 'converse' : 'reflect';
     }
+
+    const finalDeceptive = deceptiveOverride !== undefined ? deceptiveOverride : isDeceptive;
 
     const innerMonologue = AntiRepetitionGuard.selectUnique(
       monoCandidates,
       histories.allMonologues,
       histories.selfMonologues,
-      (attempt) => `${voice.monologueOpeners[attempt % voice.monologueOpeners.length]}跟${playerMessage.senderName}聊到“${extractNaturalSnippet(msg, 18)}”${prevTurn ? `，又想起上回那句“${extractNaturalSnippet(prevSnippet, 12)}”` : ''}，心里惦记着${extractNaturalSnippet(npc.secretAgenda, 24)}，还是谨慎应对为妙。`
+      (attempt) =>
+        `${voice.monologueOpeners[attempt % voice.monologueOpeners.length]}面对${playerMessage.senderName}的步步试探${
+          prevKeyTopic ? `（加上先前那桩${prevKeyTopic}）` : ''
+        }，心里惦记着“${extractNaturalSnippet(npc.secretAgenda, 24)}”，在${zone.name}每句话都得先掂量三分。`
     );
 
+    // ZERO parrot echoing in AntiRepetitionGuard fallback — every fallback is grounded in intent, belief, rival, and persona!
     const publicSpeech = AntiRepetitionGuard.selectUnique(
       speechCandidates,
       histories.allSpeeches,
@@ -2300,13 +2816,43 @@ export class LocalCognitiveEngine {
         if (contradiction) {
           return `别在我眼前演戏了！你先前明明说过“${extractNaturalSnippet(contradiction.earlierClaimText, 18)}”，眼下又改口称“${extractNaturalSnippet(contradiction.laterClaimText, 18)}”，两面三刀休想蒙蔽${zone.name}！`;
         }
-        const cleanMsgShort = extractNaturalSnippet(msg, 20);
-        const turnFallbacks = [
-          `${prevTurn ? `还记着你先前说的“${prevSnippet}”——` : ''}${voice.speechOpeners[(seed + attempt) % voice.speechOpeners.length]}你提到的“${cleanMsgShort}”我听明白了，接下来我会紧盯${lex}的动向。`,
-          `${prevTurn ? `结合上一回你说的“${prevSnippet}”，` : ''}就“${cleanMsgShort}”这事，眼下在${zone.name}我绝不会盲目拍板，得先看清${lex}虚实。`,
-          `${voice.speechOpeners[(seed + attempt + 2) % voice.speechOpeners.length]}关于“${cleanMsgShort}”${prevTurn ? `（连同你先前那句“${prevSnippet}”）` : ''}，我记下了，过两刻咱们看结果！`,
-        ];
-        return turnFallbacks[attempt % turnFallbacks.length];
+        const altOp = voice.speechOpeners[(seed + attempt) % voice.speechOpeners.length];
+        const intentFallbacks: Record<typeof intentTag, string[]> = {
+          contradiction: [
+            `前后两张嘴，我可没工夫听你继续圆谎——今天在${zone.name}咱们把话说死，你的话我半个字都不会再信！`,
+          ],
+          evidence: [
+            `${altOp}这份实据分量不轻，容我先对照${lex}的来龙去脉细看一遍，绝不会让你白跑这趟${zone.name}。`,
+            `既然铁证都摆到眼前了，我在${zone.name}也没法再装看不见——这件事很快就会见分晓！`,
+          ],
+          secret_hit: [
+            `小点声！那些陈年旧事提起来对谁都没好处——你想谈什么条件，关起门慢慢说！`,
+            `别把那些老底挂在嘴边嚷嚷！……我承认这事棘手，但你现在把我逼上绝路，对你自己又有什么好处？`,
+          ],
+          bribe: [
+            `${altOp}条件摆在这儿我也得算清楚账——这笔买卖牵涉${lex}，不是拍拍脑门就能一口应下的。`,
+            `想拿筹码解决麻烦没问题，可你得先把善后的底牌亮出来，免得钱花出去了反而更被动。`,
+          ],
+          accusation: [
+            `少给我乱扣帽子！${rivalName ? `真正盼着${zone.name}乱套的是${rivalName}，` : ''}与其怀疑我，不如去查清究竟是谁最先放的风！`,
+            `${altOp}这锅我可不背——局势崩盘对我半点好处没有，幕后推手另有人在！`,
+          ],
+          pressure: [
+            `${altOp}逼得再紧我也只有这一句底线：${topBeliefShort}。想见真章，咱们看下一刻谁先坐不住！`,
+            `别拿撕破脸吓唬人——在${zone.name}走到这一步，我心里早就做好最坏打算了！`,
+          ],
+          reassure: [
+            `${altOp}你的好意我心领了，眼下只要${lex}能稳住，我在${zone.name}自然愿意配合着来。`,
+            `希望真能照你说的软着陆吧——${topBeliefShort}，我也盼着这场风波早点收尾。`,
+          ],
+          open: [
+            `${altOp}说到底就一句话：${topBeliefShort}${rivalName ? `，眼下我最放不下的就是${rivalName}那边会出什么阴招` : ''}。`,
+            `${prevKeyTopic ? `连着先前提过的${prevKeyTopic}一起看，` : ''}眼下在${zone.name}不能乱了阵脚——我得先守住${lex}这块底线，再看风向怎么转。`,
+            `${altOp}这局远还没到收官的时候，${topBeliefShort}，接下来每一刻我都盯着呢。`,
+          ],
+        };
+        const pool = intentFallbacks[intentTag];
+        return pool[attempt % pool.length];
       }
     );
 
@@ -2320,11 +2866,11 @@ export class LocalCognitiveEngine {
       innerMonologue,
       chosenAction,
       publicSpeech: addressedSpeech,
-      isDeceptive,
+      isDeceptive: finalDeceptive,
       moodDelta,
       newRumor,
       beliefShift,
-      dominantMoodHint: this.deriveMood(npc, moodDelta, isDeceptive),
+      dominantMoodHint: this.deriveMood(npc, moodDelta, finalDeceptive),
       causalChain,
       engineUsed: 'system2_local',
       latencyMs: Math.max(1, Date.now() - started),
@@ -2507,10 +3053,13 @@ export class LocalCognitiveEngine {
 
     const latestMem = relevantEps[0]?.summary || npc.memories[npc.memories.length - 1]?.summary;
     const cleanLatestMem = latestMem ? extractNaturalSnippet(latestMem, 28) : '';
-    const priorTalkCue =
-      priorDialogue.length > 0
-        ? `上回你跟我提过的“${priorDialogue[priorDialogue.length - 1].playerText.slice(0, 22)}”，我心里可还记着。`
-        : '';
+    const priorKeyTopic =
+      [...priorDialogue]
+        .slice(-2)
+        .reverse()
+        .map((t) => extractKeyTopicFromTurn(t.playerText))
+        .find((x): x is string => Boolean(x)) || null;
+    const priorTalkCue = priorKeyTopic ? `就拿先前聊到的${priorKeyTopic}来说，` : '';
 
     const speakerLead = addr.isRoleMode
       ? addr.sentiment === 'rival'
@@ -2521,14 +3070,35 @@ export class LocalCognitiveEngine {
       : '';
 
     const visitorLabel = addr.isRoleMode ? addr.displayIdentity : '眼前这位来客';
-    const innerThought = `${mOp}${visitorLabel}突然找上门追问“${extractNaturalSnippet(question, 22)}”${
+    const secretHit = detectSecretOrSoftSpotHit(question, npc, world.npcs);
+    const isAncient = world.theme === 'changan';
+    const innerThought = `${mOp}${visitorLabel}当面找上门试探${
+      secretHit.hit ? `（居然直接戳中了${secretHit.hitLabel}！）` : ''
+    }${
       addr.bondStory ? `（念及与对方的旧事：${extractNaturalSnippet(addr.bondStory, 22)}）` : ''
     }。心里最放不下的是${extractNaturalSnippet(npc.secretAgenda, 34)}${
       npc.breakingPointTriggered ? `，何况我已经豁出去走出了「${npc.breakingPointLabel}」那步` : ''
     }——这会儿话得留着分寸，绝不能白白露底。`;
 
     let reply = '';
-    if (/联手|合作|结盟|帮我|站我这边|一条船/.test(question)) {
+    if (secretHit.hit) {
+      const anxious = npc.emotions.fear >= 52 || npc.traits.neuroticism >= 0.58;
+      reply = anxious
+        ? `${speakerLead}你……你怎么会知道${secretHit.hitLabel || '那些旧事'}？！小点声，这事要是漏出去，谁都别想体面收场！`
+        : `${speakerLead}${op}消息够灵通啊，连${secretHit.hitLabel || '这种底细'}都摸到了。不过光凭几句风声就想拿捏我，还差着火候。`;
+    } else if (/\d+\s*[万wW块元两贯千亿]|给钱|加钱|封口|买断|价码|开价|开个价|处理掉|摆平|条件|好处/.test(question)) {
+      const greedy =
+        npc.traits.agreeableness <= 0.32 ||
+        /狗仔|猎头|钱庄|巨贾|黑鼠|老K|经纪人/.test(`${npc.role} ${npc.archetype}`);
+      reply = greedy
+        ? `${speakerLead}${op}爽快，跟明白人谈条件最省事！只是眼下这局风声正紧，价码和退路都得拿出实打实的诚意，空手套白狼免谈。`
+        : isAncient
+          ? `${speakerLead}收起银钱交易那套吧——这桩事关乎身家与公道，不是几贯钱就能买通的。`
+          : `${speakerLead}别拿钱来试探底线。眼下最重要的是把实情与退路摆清楚，光靠封口费压不住这波风浪。`;
+    } else if (/操盘|幕后|谁干的|是不是你|谁在背后|栽赃|陷害|真凶|主谋|谁动的手/.test(question)) {
+      const rTarget = rivalName || '暗处坐收渔利的人';
+      reply = `${speakerLead}别把这口黑锅扣到我头上！局势闹崩了对${npc.role}有什么好处？真想揪出幕后推手，你倒不如先去查查${rTarget}最近暗地里见了谁！`;
+    } else if (/联手|合作|结盟|帮我|站我这边|一条船/.test(question)) {
       const willing =
         addr.sentiment === 'ally' ||
         (addr.roleNpcId && (npc.relationships[addr.roleNpcId] ?? 0) >= 15) ||
@@ -2536,7 +3106,7 @@ export class LocalCognitiveEngine {
       reply = willing
         ? `${speakerLead}${priorTalkCue}${op}眼下${zoneName}暗箭难防，单打独斗谁也讨不着好。只要牵扯${lex}时别背后拆台，这一局我可以跟你通个气！`
         : `${speakerLead}${priorTalkCue}${op}联手两个字说起来轻巧，可${zoneName}里谁手里没藏着半步后手？想要我站你这边，先让我看见你在${lex}上拿得出什么诚意！`;
-    } else if (/把柄|施压|装糊涂|说实话|承认|证据|耳坠|录屏|脉案|铁证/.test(question)) {
+    } else if (/把柄|施压|装糊涂|说实话|承认|证据|耳坠|录屏|脉案|铁证|准话|交底|打太极/.test(question)) {
       reply =
         npc.emotions.fear >= 55 || npc.traits.neuroticism >= 0.65
           ? `${speakerLead}${priorTalkCue}你……你别把话说得这么绝！围绕${lex}我确实有些没往外说的难处，${
@@ -2572,7 +3142,7 @@ export class LocalCognitiveEngine {
           ? `${speakerLead}${op}${priorTalkCue}传到我耳里的头号风声就是「${knownRumors[0].title}」。眼下${zoneName}里人人草木皆兵，不管它真假几成，光凭这股风声就足够改写${lex}的走向。`
           : `${speakerLead}${op}${priorTalkCue}外头有什么小道消息我不清楚——也没人跑来${zoneName}跟我嚼舌根。我只认自己亲眼看见的${lex}动静！`;
     } else {
-      reply = `${speakerLead}${op}${priorTalkCue}你问到“${extractNaturalSnippet(question, 22)}”——最让我放不下的，就是${
+      reply = `${speakerLead}${op}${priorTalkCue}最让我放不下的，就是${
         cleanLatestMem ? `“${cleanLatestMem}”` : `眼下${zoneName}里围绕${lex}的暗涌`
       }${
         npc.breakingPointTriggered ? `，正是它把我逼到了「${npc.breakingPointLabel}」那一步` : ''

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import React, { useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Cpu,
   ExternalLink,
@@ -31,6 +32,26 @@ const STATIC_DEMO_BYOK_PRESETS = [
   { label: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
   { label: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct' },
 ] as const;
+
+function formatAcpModelOptionLabel(modelId: string, displayName: string): string {
+  const lower = modelId.toLowerCase();
+  if (lower.includes('gemini-4-hydrogen')) {
+    return `${displayName} — ⚡ 极速推荐（2~4秒/轮，连续对话最稳）`;
+  }
+  if (lower.includes('gemini-3.8-flash') || lower.includes('gemini-3.7-flash')) {
+    return `${displayName} — ⚡ 极速响应`;
+  }
+  if (lower.includes('gemini-4-neon')) {
+    return `${displayName} — 🧠 深度推理（较慢，建议配「快速」思考度）`;
+  }
+  if (lower.includes('flash')) {
+    return `${displayName} — ⚡ 极速响应`;
+  }
+  if (lower.includes('carbon')) {
+    return `${displayName} — ⚖️ 均衡推理`;
+  }
+  return `${displayName} (${modelId})`;
+}
 
 export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onClose }) => {
   const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
@@ -78,13 +99,14 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
       })
     ).entries()
   );
-  const modelChoices =
+  const modelChoices: Array<[string, string]> =
     acpBaseModels.length > 0
       ? acpBaseModels
       : [
-          ['gemini-4-hydrogen', 'Gemini 4 Hydrogen（极速推演推荐 · ~2-3s）'],
-          ['gemini-4-carbon', 'Gemini 4 Carbon（均衡推理）'],
-          ['gemini-4-neon', 'Gemini 4 Neon（深度旗舰）'],
+          ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+          ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
+          ['gemini-4-carbon', 'Gemini 4 Carbon'],
+          ['gemini-4-neon', 'Gemini 4 Neon'],
           ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
           ['claude-opus-5-5', 'Claude Opus 5.5'],
         ];
@@ -735,6 +757,31 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
                     )}
                   </div>
 
+                  {/* Surface recent ACP error transparently so users are never left guessing */}
+                  {acp?.lastError && (
+                    <div
+                      data-testid="acp-last-error"
+                      style={{
+                        padding: '8px 11px',
+                        borderRadius: 8,
+                        background: 'rgba(224, 90, 71, 0.12)',
+                        border: '1px solid rgba(224, 90, 71, 0.45)',
+                        color: '#FFB4A8',
+                        fontSize: 11.5,
+                        lineHeight: 1.5,
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 7,
+                      }}
+                    >
+                      <AlertTriangle size={14} color="#FF8E7E" style={{ flexShrink: 0, marginTop: 1 }} />
+                      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                        <strong style={{ color: '#FFD2CA' }}>最近一次 ACP 异常记录：</strong>
+                        {acp.lastError}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Live Interactive 2-Step OAuth Code Bridge */}
                   {oauthUrl && (
                     <div
@@ -802,7 +849,7 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
                       >
                         {modelChoices.map(([id, name]) => (
                           <option key={id} value={id}>
-                            {name} ({id})
+                            {formatAcpModelOptionLabel(id, name)}
                           </option>
                         ))}
                       </select>
@@ -816,12 +863,29 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
                         value={agyEffort}
                         onChange={(e) => setAgyEffort(e.target.value as 'low' | 'medium' | 'high')}
                       >
-                        <option value="low">Low — 极速流畅（约 2–4 秒/次，推荐日常推演）</option>
-                        <option value="medium">Medium — 均衡推理（约 5–9 秒/次）</option>
-                        <option value="high">High — 深度思考（较慢，适合复杂访谈/先知报告）</option>
+                        <option value="low">快速 (Low) — 极速流畅（约 2–4 秒/轮，连续对话最稳）</option>
+                        <option value="medium">均衡 (Medium) — 均衡推理（约 5–9 秒/轮）</option>
+                        <option value="high">深度 (High) — 深度思考（较慢，适合复杂访谈/先知报告）</option>
                       </select>
                     </div>
                   </div>
+
+                  {agyModel.toLowerCase().includes('gemini-4-neon') && agyEffort !== 'low' && (
+                    <div
+                      style={{
+                        padding: '6px 10px',
+                        borderRadius: 7,
+                        background: 'rgba(212, 163, 89, 0.1)',
+                        border: '1px solid rgba(212, 163, 89, 0.35)',
+                        color: '#EBD09B',
+                        fontSize: 11.2,
+                        lineHeight: 1.45,
+                      }}
+                    >
+                      💡 速度提示：<code className="mono">gemini-4-neon</code> 深度推理耗时较长，连续对话建议配「快速 (Low)」思考度，或改选{' '}
+                      <code className="mono">gemini-4-hydrogen</code>（⚡ 极速推荐，2~4秒/轮）。
+                    </div>
+                  )}
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
                     <div>

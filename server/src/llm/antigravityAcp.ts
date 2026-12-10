@@ -25,8 +25,6 @@ interface PendingRpc {
 }
 
 interface LaneState {
-  sessionId: string | null;
-  turnCount: number;
   queue: Promise<unknown>;
 }
 
@@ -35,6 +33,32 @@ interface ActiveTurnCollector {
   thoughts: string;
   onDelta: ((delta: string, kind: 'thought' | 'message') => void) | null;
 }
+
+interface AcpConfigOptionChoice {
+  value: string;
+  name?: string;
+  description?: string;
+}
+
+interface AcpConfigOption {
+  id: string;
+  name?: string;
+  category?: string;
+  type?: string;
+  currentValue?: string;
+  options?: AcpConfigOptionChoice[];
+}
+
+interface ConfiguredSession {
+  sessionId: string;
+  activeModel: string;
+  activeEffort?: string;
+  displayModelId: string;
+}
+
+export type ExtendedAntigravityAcpInfo = AntigravityAcpInfo & {
+  currentEffort?: string;
+};
 
 export interface AntigravityAcpOptions {
   binaryPath?: string;
@@ -46,6 +70,8 @@ export interface AntigravityAcpOptions {
 }
 
 const DEFAULT_FAST_ACP_MODEL = 'gemini-4-hydrogen';
+const DEFAULT_INTERACTIVE_TIMEOUT_MS = 45000;
+const DEFAULT_SIMULATION_TIMEOUT_MS = 20000;
 
 /**
  * Normalize model IDs like "gemini-4-hydrogen-low" -> "gemini-4-hydrogen"
@@ -57,22 +83,131 @@ function normalizeBaseModel(model: string): string {
   return m.replace(/-(low|medium|high|xhigh)$/i, '');
 }
 
+function extractEffortSuffix(modelId: string | undefined): string | undefined {
+  if (!modelId) return undefined;
+  const match = modelId.trim().match(/-(low|medium|high|xhigh)$/i);
+  return match ? match[1].toLowerCase() : undefined;
+}
+
+function extractConfigOptions(res: Record<string, unknown> | undefined): AcpConfigOption[] {
+  if (!res || !Array.isArray(res.configOptions)) return [];
+  const out: AcpConfigOption[] = [];
+  for (const raw of res.configOptions) {
+    if (!raw || typeof raw !== 'object') continue;
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
+    const rawOpts = Array.isArray(rec.options) ? rec.options : undefined;
+    const options: AcpConfigOptionChoice[] | undefined = rawOpts
+      ? rawOpts
+          .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === 'object'))
+          .map((o) => ({
+            value: String(o.value ?? o.id ?? '').trim(),
+            name: typeof o.name === 'string' ? o.name : undefined,
+            description: typeof o.description === 'string' ? o.description : undefined,
+          }))
+          .filter((o) => Boolean(o.value))
+      : undefined;
+    out.push({
+      id: rec.id.trim(),
+      name: typeof rec.name === 'string' ? rec.name : undefined,
+      category: typeof rec.category === 'string' ? rec.category : undefined,
+      type: typeof rec.type === 'string' ? rec.type : undefined,
+      currentValue: typeof rec.currentValue === 'string' ? rec.currentValue : undefined,
+      options,
+    });
+  }
+  return out;
+}
+
+function findModelConfigOption(options: AcpConfigOption[]): AcpConfigOption | undefined {
+  return (
+    options.find((opt) => opt.category === 'model' || opt.id === 'model') ||
+    options.find((opt) => /^model/i.test(opt.id))
+  );
+}
+
+function findEffortConfigOption(options: AcpConfigOption[]): AcpConfigOption | undefined {
+  return (
+    options.find(
+      (opt) =>
+        opt.category === 'thought_level' ||
+        opt.category === 'reasoning_effort' ||
+        opt.category === 'effort' ||
+        /^(thought_level|thinking_level|effort|reasoning_effort|thinking)$/i.test(opt.id)
+    ) ||
+    options.find((opt) => /thought|effort|reason|think/i.test(`${opt.id} ${opt.category || ''}`))
+  );
+}
+
+function resolveModelOptionValue(requestedModel: string, modelOpt?: AcpConfigOption): string {
+  const trimmed = requestedModel.trim();
+  const baseModel = normalizeBaseModel(trimmed || DEFAULT_FAST_ACP_MODEL);
+  const choices = modelOpt?.options || [];
+  if (choices.length === 0) return baseModel;
+
+  const exactRaw = choices.find((c) => c.value.toLowerCase() === trimmed.toLowerCase());
+  if (exactRaw) return exactRaw.value;
+
+  const exactBase = choices.find((c) => c.value.toLowerCase() === baseModel.toLowerCase());
+  if (exactBase) return exactBase.value;
+
+  const prefixMatch = choices.find(
+    (c) =>
+      c.value.toLowerCase().startsWith(`${baseModel.toLowerCase()}-`) ||
+      baseModel.toLowerCase().startsWith(`${c.value.toLowerCase()}-`)
+  );
+  if (prefixMatch) return prefixMatch.value;
+
+  return baseModel;
+}
+
+function resolveClosestEffortValue(desired: 'low' | 'medium' | 'high', allowedValues: string[]): string {
+  if (allowedValues.length === 0) return desired;
+
+  const lowerToActual = new Map<string, string>();
+  for (const val of allowedValues) {
+    lowerToActual.set(val.toLowerCase(), val);
+  }
+
+  const exact = lowerToActual.get(desired.toLowerCase());
+  if (exact) return exact;
+
+  const preferenceOrder: Record<'low' | 'medium' | 'high', string[]> = {
+    low: ['low', 'minimal', 'none', 'off', 'fast', 'medium', 'normal', 'default', 'high', 'xhigh', 'max'],
+    medium: ['medium', 'normal', 'default', 'balanced', 'low', 'high', 'minimal', 'xhigh', 'max'],
+    high: ['high', 'xhigh', 'extra', 'max', 'medium', 'normal', 'low'],
+  };
+
+  for (const candidate of preferenceOrder[desired]) {
+    const found = lowerToActual.get(candidate);
+    if (found) return found;
+  }
+
+  return allowedValues[0];
+}
+
 /**
  * AntigravityAcpClient
  *
  * Production-grade Agent Client Protocol (ACP) JSON-RPC 2.0 stdio client:
  * - Launches `agy acp --stdio --disable-telemetry --sandbox --include-default-customizations=false`
  *   to eliminate 24KB skill overhead and achieve ~2-3s cognitive turn latency.
- * - Uses DUAL-LANE sessions (`interactive` vs `simulation`) with per-session streaming
+ * - Uses DUAL-LANE queues (`interactive` vs `simulation`) with per-session streaming
  *   collectors so user interviews, Oracle Q&A, player chat, and reports NEVER wait
  *   behind background simulation ticks!
- * - Applies fast model + thinking level (`gemini-4-hydrogen` + `low` by default,
- *   configurable by user via `session/set_config_option`) and cleanly cancels & rotates
- *   sessions on timeout or every 10 turns to prevent context bloat.
+ * - Dynamically inspects `session/new` & `session/set_config_option` `configOptions`
+ *   to apply `model` and thinking level (`thought_level` / `effort` / `reasoning_effort`)
+ *   in separate `try/catch` blocks with closest-effort fallback and honest telemetry.
+ * - Opens a fresh clean session (~12-14ms warm) per cognitive prompt outside the
+ *   `session/prompt` timeout timer and closes it asynchronously after each turn,
+ *   completely eliminating context bloat and cross-NPC secret bleed.
+ * - Defaults `priority: 'simulation'` ticks to `low` thinking effort while honoring
+ *   the user's chosen model & effort on `priority: 'interactive'` turns.
  * - Bridges `agy acp --login` directly into the Web UI (returns Google OAuth URL & accepts code).
  */
 export class AntigravityAcpClient {
   private proc: ChildProcessWithoutNullStreams | null = null;
+  private startPromise: Promise<void> | null = null;
   private loginProc: ChildProcessWithoutNullStreams | null = null;
   private loginOutput = '';
   private loginTimer: NodeJS.Timeout | null = null;
@@ -82,13 +217,17 @@ export class AntigravityAcpClient {
   private initialized = false;
   private options: AntigravityAcpOptions;
 
+  private consecutiveFailures = 0;
+  private lastFailureMessage?: string;
+  private lastFailureAt?: number;
+
   private lanes: Record<'interactive' | 'simulation', LaneState> = {
-    interactive: { sessionId: null, turnCount: 0, queue: Promise.resolve() },
-    simulation: { sessionId: null, turnCount: 0, queue: Promise.resolve() },
+    interactive: { queue: Promise.resolve() },
+    simulation: { queue: Promise.resolve() },
   };
   private collectors = new Map<string, ActiveTurnCollector>();
 
-  private info: AntigravityAcpInfo = {
+  private info: ExtendedAntigravityAcpInfo = {
     binaryFound: false,
     binaryPath: 'agy',
     connected: false,
@@ -116,23 +255,52 @@ export class AntigravityAcpClient {
     this.info.binaryPath = this.options.binaryPath || 'agy';
 
     if (needsRestart) {
+      this.clearFailureState();
       this.dispose();
-    } else if (modelChanged && this.initialized) {
-      // Apply updated model/effort to open lane sessions cleanly
-      for (const lane of Object.values(this.lanes)) {
-        if (lane.sessionId) {
-          this.applySessionConfig(lane.sessionId).catch(() => {});
-        }
-      }
+    } else if (modelChanged) {
+      this.clearFailureState();
+      const baseModel = normalizeBaseModel(this.options.model || DEFAULT_FAST_ACP_MODEL);
+      const effort = this.options.effort || 'low';
+      this.info.currentModelId = `${baseModel}-${effort}`;
+      this.info.currentEffort = effort;
     }
   }
 
-  public getInfo(): AntigravityAcpInfo {
+  public getInfo(): ExtendedAntigravityAcpInfo {
     return {
       ...this.info,
       availableModels: this.info.availableModels ? [...this.info.availableModels] : [],
       authMethods: [...this.info.authMethods],
     };
+  }
+
+  private clearFailureState(): void {
+    this.consecutiveFailures = 0;
+    this.lastFailureMessage = undefined;
+    this.lastFailureAt = undefined;
+    this.info.lastError = undefined;
+  }
+
+  private recordFailure(err: unknown, timeoutMs: number, activeModelLabel: string): void {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    this.consecutiveFailures += 1;
+    this.lastFailureAt = Date.now();
+
+    const isTimeout = /timed?\s*out|timeout|abort/i.test(rawMsg);
+    if (isTimeout) {
+      const sec = Math.max(1, Math.round(timeoutMs / 1000));
+      const prefix =
+        this.consecutiveFailures > 1 ? `最近连续 ${this.consecutiveFailures} 次 ACP 响应超时` : 'ACP 响应超时';
+      this.lastFailureMessage = `${prefix}（${sec}s，模型 ${activeModelLabel}），建议切换 gemini-4-hydrogen 或「快速」思考度`;
+    } else if (/auth|login|unauthenticated|sign in|credential/i.test(rawMsg)) {
+      this.info.authenticated = false;
+      this.lastFailureMessage = `ACP 认证失败：${rawMsg.slice(0, 180)}`;
+    } else {
+      const countTag = this.consecutiveFailures > 1 ? `（连续 ${this.consecutiveFailures} 次）` : '';
+      this.lastFailureMessage = `ACP 调用失败${countTag}：${rawMsg.slice(0, 180)}`;
+    }
+
+    this.info.lastError = this.lastFailureMessage;
   }
 
   private resolveBinary(): { found: boolean; resolvedPath: string } {
@@ -166,7 +334,17 @@ export class AntigravityAcpClient {
     if (this.proc && !this.proc.killed && this.initialized) {
       return;
     }
+    if (this.startPromise) {
+      return this.startPromise;
+    }
 
+    this.startPromise = this.spawnAndInitializeProcess().finally(() => {
+      this.startPromise = null;
+    });
+    return this.startPromise;
+  }
+
+  private async spawnAndInitializeProcess(): Promise<void> {
     const bin = this.resolveBinary();
     this.info.binaryFound = bin.found;
     this.info.binaryPath = bin.resolvedPath;
@@ -194,8 +372,6 @@ export class AntigravityAcpClient {
 
     this.proc = proc;
     this.initialized = false;
-    this.lanes.interactive.sessionId = null;
-    this.lanes.simulation.sessionId = null;
     this.collectors.clear();
 
     const rl = readline.createInterface({ input: proc.stdout });
@@ -214,15 +390,17 @@ export class AntigravityAcpClient {
 
     proc.stderr.on('data', (chunk) => {
       const errText = chunk.toString('utf8').trim();
-      if (errText && !errText.includes('telemetry')) {
+      if (
+        errText &&
+        !errText.includes('telemetry') &&
+        (!this.initialized || /error|failed|auth|unauthenticated|panic|fatal/i.test(errText))
+      ) {
         this.info.lastError = errText.slice(0, 260);
       }
     });
 
     proc.on('exit', () => {
       this.initialized = false;
-      this.lanes.interactive.sessionId = null;
-      this.lanes.simulation.sessionId = null;
       this.collectors.clear();
       this.info.connected = false;
       for (const [id, p] of this.pending.entries()) {
@@ -248,7 +426,9 @@ export class AntigravityAcpClient {
 
     this.initialized = true;
     this.info.connected = true;
-    this.info.lastError = undefined;
+    if (this.consecutiveFailures === 0) {
+      this.info.lastError = undefined;
+    }
     this.info.protocolVersion = Number(initRes.protocolVersion ?? 1);
     const agentInfo = (initRes.agentInfo as Record<string, unknown>) || {};
     this.info.agentName = String(agentInfo.name || 'Antigravity ACP Server');
@@ -266,32 +446,50 @@ export class AntigravityAcpClient {
     });
   }
 
-  private async openConfiguredSession(): Promise<string> {
+  private closeSessionQuietly(sessionId: string): void {
+    if (!sessionId || !this.proc || this.proc.killed || !this.initialized) return;
+    this.sendRequest('session/close', { sessionId }, 3000).catch(() => {});
+  }
+
+  private async openConfiguredSession(overrides?: {
+    model?: string;
+    effort?: 'low' | 'medium' | 'high';
+    ephemeral?: boolean;
+  }): Promise<ConfiguredSession> {
     const sess = await this.sendRequest(
       'session/new',
       {
         cwd: this.options.cwd || process.cwd(),
         mcpServers: [],
       },
-      12000
+      15000
     );
     const sessionId = typeof sess.sessionId === 'string' ? sess.sessionId : '';
     if (!sessionId) {
       throw new Error('ACP session/new did not return a sessionId');
     }
 
+    const configOptions = extractConfigOptions(sess);
+    const modelOpt = findModelConfigOption(configOptions);
+
     // Parse available models & Google AI tier from session/new response
     const modelsObj = sess.models as
       | { availableModels?: Array<{ modelId?: string; name?: string }>; currentModelId?: string }
       | undefined;
-    if (modelsObj?.availableModels && Array.isArray(modelsObj.availableModels)) {
+    if (modelsObj?.availableModels && Array.isArray(modelsObj.availableModels) && modelsObj.availableModels.length > 0) {
       this.info.availableModels = modelsObj.availableModels
         .filter((m) => m.modelId)
         .map((m) => ({
           modelId: String(m.modelId),
           name: String(m.name || m.modelId),
         }));
+    } else if (modelOpt?.options && modelOpt.options.length > 0) {
+      this.info.availableModels = modelOpt.options.map((o) => ({
+        modelId: o.value,
+        name: o.name || o.value,
+      }));
     }
+
     const metaAgy = (sess._meta as Record<string, unknown> | undefined)?.antigravity as
       | { tier?: { name?: string } }
       | undefined;
@@ -300,31 +498,125 @@ export class AntigravityAcpClient {
     }
 
     this.info.authenticated = true;
-    this.info.lastError = undefined;
+    if (this.consecutiveFailures === 0) {
+      this.info.lastError = undefined;
+    }
 
-    await this.applySessionConfig(sessionId);
-    return sessionId;
+    const applied = await this.applySessionConfig(sessionId, configOptions, modelsObj?.currentModelId, overrides);
+    const displayModelId =
+      applied.activeEffort && !applied.activeModel.toLowerCase().endsWith(`-${applied.activeEffort.toLowerCase()}`)
+        ? `${applied.activeModel}-${applied.activeEffort}`
+        : applied.activeModel;
+
+    if (!overrides?.ephemeral || !this.info.currentModelId) {
+      this.info.currentModelId = displayModelId;
+      this.info.currentEffort = applied.activeEffort;
+    }
+
+    return {
+      sessionId,
+      activeModel: applied.activeModel,
+      activeEffort: applied.activeEffort,
+      displayModelId,
+    };
   }
 
-  private async applySessionConfig(sessionId: string): Promise<void> {
-    const targetModel = normalizeBaseModel(this.options.model || DEFAULT_FAST_ACP_MODEL);
-    const targetEffort = this.options.effort || 'low';
-    try {
-      await this.sendRequest(
-        'session/set_config_option',
-        { sessionId, configId: 'model', value: targetModel },
-        4000
-      );
-      await this.sendRequest(
-        'session/set_config_option',
-        { sessionId, configId: 'thought_level', value: targetEffort },
-        4000
-      );
-      this.info.currentModelId = `${targetModel}-${targetEffort}`;
-    } catch {
-      // Non-fatal if an older ACP build uses default model
-      this.info.currentModelId = targetModel;
+  private async applySessionConfig(
+    sessionId: string,
+    initialConfigOptions: AcpConfigOption[],
+    fallbackCurrentModelId?: string,
+    overrides?: { model?: string; effort?: 'low' | 'medium' | 'high' }
+  ): Promise<{ activeModel: string; activeEffort?: string }> {
+    const requestedModel = overrides?.model || this.options.model || DEFAULT_FAST_ACP_MODEL;
+    const requestedEffort: 'low' | 'medium' | 'high' = overrides?.effort || this.options.effort || 'low';
+
+    let latestOptions = initialConfigOptions;
+    const initialModelOpt = findModelConfigOption(latestOptions);
+    const initialEffortOpt = findEffortConfigOption(latestOptions);
+
+    let activeModel =
+      initialModelOpt?.currentValue ||
+      normalizeBaseModel(fallbackCurrentModelId || requestedModel);
+    let activeEffort: string | undefined =
+      initialEffortOpt?.currentValue || extractEffortSuffix(fallbackCurrentModelId);
+
+    // 1. Apply model config option in its own try/catch so a model error never aborts effort setup
+    const modelConfigId = initialModelOpt?.id || 'model';
+    const targetModel = resolveModelOptionValue(requestedModel, initialModelOpt);
+    if (targetModel && targetModel !== initialModelOpt?.currentValue) {
+      try {
+        const modelRes = await this.sendRequest(
+          'session/set_config_option',
+          { sessionId, configId: modelConfigId, value: targetModel },
+          5000
+        );
+        const updatedOpts = extractConfigOptions(modelRes);
+        if (updatedOpts.length > 0) {
+          latestOptions = updatedOpts;
+        }
+        const refreshedModelOpt = findModelConfigOption(latestOptions);
+        activeModel = refreshedModelOpt?.currentValue || targetModel;
+        const refreshedEffortOpt = findEffortConfigOption(latestOptions);
+        activeEffort = refreshedEffortOpt?.currentValue ?? (latestOptions.length > 0 ? undefined : activeEffort);
+      } catch (err) {
+        console.warn(
+          `[Worldloom ACP] Failed to set config '${modelConfigId}'='${targetModel}':`,
+          err instanceof Error ? err.message : String(err)
+        );
+        activeModel = findModelConfigOption(latestOptions)?.currentValue || activeModel;
+      }
+    } else if (initialModelOpt?.currentValue) {
+      activeModel = initialModelOpt.currentValue;
     }
+
+    // 2. Apply thought_level / effort config option in a SEPARATE try/catch using latest per-model options!
+    const effortOpt = findEffortConfigOption(latestOptions);
+    const hasConfigSchema = latestOptions.length > 0;
+
+    if (effortOpt || !hasConfigSchema) {
+      const effortConfigId = effortOpt?.id || 'thought_level';
+      const allowedEfforts = (effortOpt?.options || []).map((o) => o.value).filter(Boolean);
+      const resolvedEffort = resolveClosestEffortValue(requestedEffort, allowedEfforts);
+
+      if (allowedEfforts.length > 0 && resolvedEffort.toLowerCase() !== requestedEffort.toLowerCase()) {
+        console.warn(
+          `[Worldloom ACP] Effort '${requestedEffort}' not offered for model '${activeModel}' (allowed: ${allowedEfforts.join(', ')}); using closest '${resolvedEffort}'`
+        );
+      }
+
+      if (resolvedEffort && resolvedEffort !== effortOpt?.currentValue) {
+        try {
+          const effortRes = await this.sendRequest(
+            'session/set_config_option',
+            { sessionId, configId: effortConfigId, value: resolvedEffort },
+            5000
+          );
+          const updatedOpts = extractConfigOptions(effortRes);
+          if (updatedOpts.length > 0) {
+            latestOptions = updatedOpts;
+          }
+          const refreshedEffortOpt = findEffortConfigOption(latestOptions);
+          activeEffort = refreshedEffortOpt?.currentValue || resolvedEffort;
+          const refreshedModelOpt = findModelConfigOption(latestOptions);
+          if (refreshedModelOpt?.currentValue) {
+            activeModel = refreshedModelOpt.currentValue;
+          }
+        } catch (err) {
+          console.warn(
+            `[Worldloom ACP] Failed to set config '${effortConfigId}'='${resolvedEffort}' for model '${activeModel}':`,
+            err instanceof Error ? err.message : String(err)
+          );
+          activeEffort = findEffortConfigOption(latestOptions)?.currentValue || activeEffort;
+        }
+      } else if (effortOpt?.currentValue) {
+        activeEffort = effortOpt.currentValue;
+      }
+    } else {
+      // Server explicitly exposes configOptions and this model has no thought/effort option (e.g. orchestrator models)
+      activeEffort = undefined;
+    }
+
+    return { activeModel, activeEffort };
   }
 
   private handleIncoming(msg: JsonRpcResponse): void {
@@ -355,6 +647,15 @@ export class AntigravityAcpClient {
 
       const extractText = (obj: Record<string, unknown>): string => {
         if (typeof obj.text === 'string') return obj.text;
+        if (Array.isArray(obj.content)) {
+          return obj.content
+            .map((part) =>
+              part && typeof part === 'object' && typeof (part as Record<string, unknown>).text === 'string'
+                ? String((part as Record<string, unknown>).text)
+                : ''
+            )
+            .join('');
+        }
         const content = obj.content as Record<string, unknown> | undefined;
         if (content && typeof content.text === 'string') return content.text;
         if (typeof obj.delta === 'string') return obj.delta;
@@ -425,23 +726,19 @@ export class AntigravityAcpClient {
     });
   }
 
-  public async probe(): Promise<AntigravityAcpInfo> {
+  public async probe(): Promise<ExtendedAntigravityAcpInfo> {
     try {
       await this.ensureProcess();
-      if (!this.lanes.interactive.sessionId) {
-        try {
-          this.lanes.interactive.sessionId = await this.openConfiguredSession();
-          this.lanes.interactive.turnCount = 0;
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          this.info.authenticated = false;
-          this.info.lastError =
-            msg.includes('auth') || msg.includes('login') || msg.includes('sign in')
-              ? 'Antigravity ACP 已连接，但当前配置目录尚未登录账号。可点击「获取 Google 授权链接」登录。'
-              : msg;
-        }
-      } else {
-        this.info.authenticated = true;
+      try {
+        const configured = await this.openConfiguredSession();
+        this.closeSessionQuietly(configured.sessionId);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.info.authenticated = false;
+        this.info.lastError =
+          msg.includes('auth') || msg.includes('login') || msg.includes('sign in')
+            ? 'Antigravity ACP 已连接，但当前配置目录尚未登录账号。可点击「获取 Google 授权链接」登录。'
+            : msg;
       }
     } catch (err) {
       this.info.connected = false;
@@ -535,7 +832,7 @@ export class AntigravityAcpClient {
 
       await this.ensureProcess();
       await this.sendRequest('authenticate', { methodId }, 15000);
-      this.lanes.interactive.sessionId = null;
+      this.clearFailureState();
       await this.probe();
       return { started: true, message: `认证方式 ${methodId} 已提交。` };
     } catch (err) {
@@ -570,6 +867,7 @@ export class AntigravityAcpClient {
         clearTimeout(timer);
         this.cleanupLoginProc();
         if (code === 0) {
+          this.clearFailureState();
           this.dispose();
           const info = await this.probe();
           if (info.authenticated) {
@@ -624,26 +922,38 @@ export class AntigravityAcpClient {
    * Executes a cognitive prompt on either the dedicated `interactive` lane (for
    * live player chats, NPC interviews, Oracle Q&A, reports) or the `simulation`
    * lane (for background ticks), preventing queue head-of-line blocking!
+   *
+   * Opens a fresh clean ACP session (~12-14ms warm) OUTSIDE the `session/prompt`
+   * timeout timer and closes it asynchronously after the turn completes, eliminating
+   * multi-NPC context bloat and cross-NPC secret leakage.
    */
   public async generate(req: CognitiveRequest): Promise<CognitiveResponse> {
     const laneKey: 'interactive' | 'simulation' = req.priority === 'simulation' ? 'simulation' : 'interactive';
     const lane = this.lanes[laneKey];
+    const configuredEffort: 'low' | 'medium' | 'high' = this.options.effort || 'low';
+    const effectiveEffort: 'low' | 'medium' | 'high' =
+      req.effortOverride ?? (laneKey === 'simulation' ? 'low' : configuredEffort);
+    const isEphemeralEffort = effectiveEffort !== configuredEffort;
+    const timeoutMs =
+      req.timeoutMs || (laneKey === 'interactive' ? DEFAULT_INTERACTIVE_TIMEOUT_MS : DEFAULT_SIMULATION_TIMEOUT_MS);
 
     const task = async (): Promise<CognitiveResponse> => {
       const started = Date.now();
-      await this.ensureProcess();
-
-      // Rotate session every 10 turns so history never bloats latency
-      if (!lane.sessionId || lane.turnCount >= 10) {
-        const oldSid = lane.sessionId;
-        lane.sessionId = await this.openConfiguredSession();
-        lane.turnCount = 0;
-        if (oldSid) {
-          this.sendRequest('session/close', { sessionId: oldSid }, 3000).catch(() => {});
-        }
+      let configured: ConfiguredSession;
+      try {
+        await this.ensureProcess();
+        // Session creation & config application stay completely OUTSIDE the session/prompt timeout timer!
+        configured = await this.openConfiguredSession({
+          effort: effectiveEffort,
+          ephemeral: isEphemeralEffort,
+        });
+      } catch (err) {
+        const fallbackModel = this.info.currentModelId || this.options.model || DEFAULT_FAST_ACP_MODEL;
+        this.recordFailure(err, 15000, fallbackModel);
+        throw err;
       }
 
-      const sid = lane.sessionId;
+      const sid = configured.sessionId;
       const collector: ActiveTurnCollector = {
         messages: '',
         thoughts: '',
@@ -658,8 +968,6 @@ export class AntigravityAcpClient {
         req.userPrompt,
       ].join('\n\n');
 
-      const timeoutMs = req.timeoutMs || (laneKey === 'interactive' ? 20000 : 12000);
-
       try {
         await this.sendRequest(
           'session/prompt',
@@ -669,24 +977,32 @@ export class AntigravityAcpClient {
           },
           timeoutMs
         );
-        lane.turnCount += 1;
+
+        const text = collector.messages.trim();
+        if (!text) {
+          throw new Error('ACP session/prompt returned empty response');
+        }
+
+        this.clearFailureState();
+        this.closeSessionQuietly(sid);
+
+        return {
+          text,
+          thoughts: collector.thoughts.trim() || undefined,
+          engineUsed: 'system2_acp',
+          latencyMs: Date.now() - started,
+          model: configured.displayModelId || this.info.currentModelId || DEFAULT_FAST_ACP_MODEL,
+        };
       } catch (err) {
-        // Cleanly cancel stuck turn and drop wedged session so next call is fresh!
-        this.sendRequest('session/cancel', { sessionId: sid }, 2000).catch(() => {});
-        lane.sessionId = null;
-        lane.turnCount = 0;
+        this.recordFailure(err, timeoutMs, configured.displayModelId);
+        // Cleanly cancel stuck turn and close session asynchronously so it never leaks or blocks!
+        this.sendRequest('session/cancel', { sessionId: sid }, 2000)
+          .catch(() => {})
+          .finally(() => this.closeSessionQuietly(sid));
         throw err;
       } finally {
         this.collectors.delete(sid);
       }
-
-      return {
-        text: collector.messages.trim(),
-        thoughts: collector.thoughts.trim() || undefined,
-        engineUsed: 'system2_acp',
-        latencyMs: Date.now() - started,
-        model: this.info.currentModelId || DEFAULT_FAST_ACP_MODEL,
-      };
     };
 
     const queued = lane.queue.then(task, task);
@@ -708,8 +1024,7 @@ export class AntigravityAcpClient {
   public dispose(): void {
     this.cleanupLoginProc();
     this.initialized = false;
-    this.lanes.interactive.sessionId = null;
-    this.lanes.simulation.sessionId = null;
+    this.startPromise = null;
     this.collectors.clear();
     this.info.connected = false;
     this.info.authenticated = false;

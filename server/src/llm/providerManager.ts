@@ -50,6 +50,9 @@ export class ProviderManager {
     totalLatencyMs: 0,
   };
 
+  private lastFallbackReason?: string;
+  private lastFallbackAt?: number;
+
   constructor() {
     const explicitProvider = process.env.WORLDLOOM_PROVIDER as ProviderKind | undefined;
     const envHasLlm = Boolean(process.env.LLM_API_KEY?.trim() && process.env.LLM_BASE_URL?.trim());
@@ -161,6 +164,8 @@ export class ProviderManager {
     if (res.ok && this.acpClient.getInfo().authenticated) {
       this.config.activeProvider = 'antigravity_acp';
       this.userLockedProvider = true;
+      this.lastFallbackReason = undefined;
+      this.lastFallbackAt = undefined;
       if (this.config.cognitionMode === 'local') {
         this.config.cognitionMode = 'hybrid';
       }
@@ -172,8 +177,24 @@ export class ProviderManager {
     return this.acpClient.launchTerminalLogin();
   }
 
+  public getLastFallbackReason(): string | undefined {
+    return this.lastFallbackReason;
+  }
+
+  public getLastFallbackAt(): number | undefined {
+    return this.lastFallbackAt;
+  }
+
   public getStatus(): ProviderStatusResponse {
     const acp = this.acpClient.getInfo();
+    if (
+      this.config.activeProvider === 'antigravity_acp' &&
+      !acp.lastError &&
+      this.lastFallbackReason &&
+      /(超时|失败)/.test(this.lastFallbackReason)
+    ) {
+      acp.lastError = this.lastFallbackReason;
+    }
     return {
       config: {
         activeProvider: this.config.activeProvider,
@@ -197,9 +218,15 @@ export class ProviderManager {
     }
     const acp = this.acpClient.getInfo();
     if (this.config.activeProvider === 'antigravity_acp') {
-      return acp.authenticated
-        ? `🟢 Antigravity ACP (${acp.currentModelId || this.config.antigravity.model || 'gemini-4-hydrogen'})`
-        : '⚡ 本地认知引擎（ACP 可选接入）';
+      if (!acp.authenticated) {
+        return '⚡ 本地认知引擎（ACP 可选接入）';
+      }
+      const modelLabel = acp.currentModelId || this.config.antigravity.model || 'gemini-4-hydrogen';
+      const activeErr = acp.lastError || this.lastFallbackReason;
+      if (activeErr && /(超时|失败)/.test(activeErr)) {
+        return `🟡 Antigravity ACP (${modelLabel} · 最近降级)`;
+      }
+      return `🟢 Antigravity ACP (${modelLabel})`;
     }
     if (this.config.activeProvider === 'antigravity_cli') {
       return `Antigravity CLI (${this.config.antigravity.model || 'default'})`;
@@ -261,6 +288,9 @@ export class ProviderManager {
       this.openaiAdapter.updateOptions(this.config.openaiCompat);
     }
 
+    this.lastFallbackReason = undefined;
+    this.lastFallbackAt = undefined;
+
     return this.getStatus();
   }
 
@@ -300,12 +330,81 @@ export class ProviderManager {
     };
   }
 
+  private describeUnavailableReason(): string {
+    if (this.config.cognitionMode === 'local' || this.config.activeProvider === 'local_cognitive') {
+      return '当前为本地离线模式';
+    }
+    if (this.config.activeProvider === 'antigravity_acp') {
+      const acpInfo = this.acpClient.getInfo();
+      if (!acpInfo.binaryFound) {
+        return '未检测到本机 agy CLI，当前为本地离线模式';
+      }
+      return 'Antigravity ACP 尚未登录授权，当前为本地离线模式';
+    }
+    if (this.config.activeProvider === 'openai_compat') {
+      return '尚未配置外部大模型接口，当前为本地离线模式';
+    }
+    return '当前未检测到可用外部大模型，使用本地离线推演';
+  }
+
+  private formatProviderError(err: unknown, req: CognitiveRequest): string {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const provider = this.config.activeProvider;
+    const providerName =
+      provider === 'antigravity_acp'
+        ? 'Antigravity ACP'
+        : provider === 'antigravity_cli'
+          ? 'Antigravity CLI'
+          : provider === 'claude_cli'
+            ? 'Claude CLI'
+            : provider === 'codex_cli'
+              ? 'Codex CLI'
+              : '外部大模型';
+
+    if (/timed?\s*out|timeout|abort/i.test(rawMsg)) {
+      const msMatch = rawMsg.match(/after\s+(\d+)\s*ms/i);
+      const timeoutMs = msMatch
+        ? Number(msMatch[1])
+        : req.timeoutMs || (req.priority === 'simulation' ? 20000 : 45000);
+      const sec = Math.max(1, Math.round(timeoutMs / 1000));
+      if (provider === 'antigravity_acp') {
+        return `Antigravity ACP 响应超时 (${sec}s)，建议在引擎设置切换 gemini-4-hydrogen 或「快速」思考度`;
+      }
+      return `${providerName} 响应超时 (${sec}s)，请检查网络或切换更快模型`;
+    }
+
+    if (/auth|login|unauthenticated|sign in|401|403|api key/i.test(rawMsg)) {
+      if (provider === 'antigravity_acp') {
+        return 'Antigravity ACP 认证失败，请在引擎设置重新登录授权';
+      }
+      return `${providerName} 认证失败，请检查接口密钥或登录状态`;
+    }
+
+    if (/empty response|返回空/i.test(rawMsg)) {
+      return `${providerName} 返回空内容，调用失败`;
+    }
+
+    if (/exited|not writable|spawn|ENOENT/i.test(rawMsg)) {
+      return `${providerName} 进程连接失败：${rawMsg.slice(0, 120)}`;
+    }
+
+    return `${providerName} 调用失败：${rawMsg.slice(0, 120)}`;
+  }
+
   /**
-   * Raw text/JSON generation via active external provider (Antigravity ACP / CLI / OpenAI-compat).
-   * Returns null if local-only mode or provider unavailable so callers gracefully use LocalCognitiveEngine.
+   * Raw text/JSON generation via active external provider with structured fallback metadata.
+   * Always returns `{ response, fallbackReason }` so interactive callers and UI can report
+   * honest fallback reasons instead of silently degrading to local synthesis.
    */
-  public async tryExternalGenerate(req: CognitiveRequest): Promise<CognitiveResponse | null> {
-    if (!this.canUseExternalAi()) return null;
+  public async tryExternalGenerateWithMeta(
+    req: CognitiveRequest
+  ): Promise<{ response: CognitiveResponse | null; fallbackReason?: string }> {
+    if (!this.canUseExternalAi()) {
+      const reason = this.describeUnavailableReason();
+      this.lastFallbackReason = reason;
+      this.lastFallbackAt = Date.now();
+      return { response: null, fallbackReason: reason };
+    }
 
     try {
       let res: CognitiveResponse;
@@ -322,19 +421,40 @@ export class ProviderManager {
       } else if (this.config.activeProvider === 'openai_compat') {
         res = await this.openaiAdapter.generate(req);
       } else {
-        return null;
+        const reason = this.describeUnavailableReason();
+        this.lastFallbackReason = reason;
+        this.lastFallbackAt = Date.now();
+        return { response: null, fallbackReason: reason };
+      }
+
+      if (!res.text || !res.text.trim()) {
+        throw new Error('外部模型返回空响应');
       }
 
       this.stats.system2Calls += 1;
       this.stats.totalLatencyMs += res.latencyMs;
-      return res;
+      this.lastFallbackReason = undefined;
+      this.lastFallbackAt = undefined;
+      return { response: res };
     } catch (err) {
+      const reason = this.formatProviderError(err, req);
+      this.lastFallbackReason = reason;
+      this.lastFallbackAt = Date.now();
       console.warn(
-        `[Worldloom] External AI (${this.config.activeProvider}) fallback to local:`,
+        `[Worldloom] External AI (${this.config.activeProvider}, priority=${req.priority || 'interactive'}) fallback to local:`,
         err instanceof Error ? err.message : String(err)
       );
-      return null;
+      return { response: null, fallbackReason: reason };
     }
+  }
+
+  /**
+   * Raw text/JSON generation via active external provider (Antigravity ACP / CLI / OpenAI-compat).
+   * Returns null if local-only mode or provider unavailable so callers gracefully use LocalCognitiveEngine.
+   */
+  public async tryExternalGenerate(req: CognitiveRequest): Promise<CognitiveResponse | null> {
+    const { response } = await this.tryExternalGenerateWithMeta(req);
+    return response;
   }
 
   /**
@@ -375,7 +495,9 @@ export class ProviderManager {
         userPrompt,
         jsonMode: true,
         maxTokens: 520,
-        timeoutMs: 22000,
+        timeoutMs: ctx.playerMessage ? 45000 : 20000,
+        priority: ctx.playerMessage ? 'interactive' : 'simulation',
+        sessionKey: ctx.playerMessage ? `chat:${ctx.npc.id}` : `sim:${ctx.npc.id}`,
         onDelta,
       });
 

@@ -162,8 +162,21 @@ export const api = {
         request<{
           world: WorldState;
           feedback: string;
-          npcReply?: { npcName: string; reply: string; innerMonologue: string; isDeceptive: boolean };
+          npcReply?: {
+            npcName: string;
+            reply: string;
+            innerMonologue: string;
+            isDeceptive: boolean;
+            engineUsed?: string;
+            fallbackReason?: string;
+            latencyMs?: number;
+            moodShiftNote?: string;
+          };
           discoveredClue?: ClueItem;
+          engineUsed?: string;
+          fallbackReason?: string;
+          latencyMs?: number;
+          moodShiftNote?: string;
         }>(`/api/worlds/${worldId}/intervene`, {
           method: 'POST',
           body: JSON.stringify(payload),
@@ -308,7 +321,14 @@ export const api = {
     callApi(
       (b) => b.interviewNpc(worldId, npcId, question),
       () =>
-        request<{ reply: string; innerThought: string; engineUsed: string }>(
+        request<{
+          reply: string;
+          innerThought: string;
+          engineUsed: string;
+          fallbackReason?: string;
+          latencyMs?: number;
+          moodShiftNote?: string;
+        }>(
           `/api/worlds/${worldId}/npcs/${npcId}/interview`,
           {
             method: 'POST',

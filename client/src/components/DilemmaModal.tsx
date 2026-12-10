@@ -37,6 +37,9 @@ export const DilemmaModal: React.FC<Props> = ({ world, dilemma, onResolve, onMin
   const ownedClueIds = new Set((world.clues || []).map((c) => c.id));
 
   const isCritical = dilemma.urgency === 'critical';
+  const isSelfSpeaker =
+    world.playerPersona?.mode === 'role' &&
+    world.playerPersona.npcId === dilemma.speakerNpcId;
 
   const getChoiceEligibility = (choice: DilemmaChoice) => {
     const hasClue = choice.requiredClueId ? ownedClueIds.has(choice.requiredClueId) : false;
@@ -98,16 +101,39 @@ export const DilemmaModal: React.FC<Props> = ({ world, dilemma, onResolve, onMin
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
             <span
               className="pill"
+              data-testid="dilemma-header-badge"
               style={{
-                borderColor: isCritical ? '#E05A47' : '#D4A359',
-                background: isCritical ? 'rgba(224, 90, 71, 0.2)' : 'rgba(212, 163, 89, 0.16)',
-                color: isCritical ? '#FF9B8D' : '#F2CF88',
+                borderColor: isSelfSpeaker ? '#E8BE76' : isCritical ? '#E05A47' : '#D4A359',
+                background: isSelfSpeaker
+                  ? 'rgba(212, 163, 89, 0.22)'
+                  : isCritical
+                    ? 'rgba(224, 90, 71, 0.2)'
+                    : 'rgba(212, 163, 89, 0.16)',
+                color: isSelfSpeaker ? '#F9DF9F' : isCritical ? '#FF9B8D' : '#F2CF88',
                 fontWeight: 700,
               }}
             >
               <AlertTriangle size={12} />
-              {isCritical ? '临界危机抉择 · 推演已暂停' : '关键命运抉择 · 推演已暂停'}
+              {isSelfSpeaker
+                ? `你的生死拍板 · 作为 ${dilemma.speakerName}`
+                : isCritical
+                  ? '临界危机抉择 · 推演已暂停'
+                  : '关键命运抉择 · 推演已暂停'}
             </span>
+            {isSelfSpeaker && (
+              <span
+                className="pill"
+                style={{
+                  borderColor: 'rgba(224, 90, 71, 0.45)',
+                  background: 'rgba(224, 90, 71, 0.14)',
+                  color: '#FFA598',
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                }}
+              >
+                推演已暂停
+              </span>
+            )}
             <span className="pill mono" style={{ fontSize: 10.5, color: '#B7C0D0' }}>
               <Clock size={11} />
               {world.environment.clockLabel} · 第{dilemma.triggeredAtTick ?? world.environment.tick}刻
@@ -171,8 +197,34 @@ export const DilemmaModal: React.FC<Props> = ({ world, dilemma, onResolve, onMin
                 showVipBadge
                 showMoodBadge
               />
-              <div style={{ textAlign: 'center', maxWidth: 112 }}>
-                <div style={{ fontWeight: 700, fontSize: 13, color: '#F3EAD7' }}>{dilemma.speakerName}</div>
+              <div style={{ textAlign: 'center', maxWidth: 118 }}>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                    fontWeight: 700,
+                    fontSize: 13,
+                    color: '#F3EAD7',
+                  }}
+                >
+                  <span>{dilemma.speakerName}</span>
+                  {isSelfSpeaker && (
+                    <span
+                      style={{
+                        fontSize: 9.5,
+                        fontWeight: 800,
+                        padding: '1px 5px',
+                        borderRadius: 99,
+                        background: 'linear-gradient(135deg, #F5D68E, #D49E48)',
+                        color: '#140E06',
+                      }}
+                    >
+                      你
+                    </span>
+                  )}
+                </div>
                 <div style={{ fontSize: 10.5, color: '#8F9BB0', lineHeight: 1.3 }}>{dilemma.speakerRole}</div>
               </div>
             </div>
@@ -234,7 +286,9 @@ export const DilemmaModal: React.FC<Props> = ({ world, dilemma, onResolve, onMin
             <div className="section-title" style={{ marginBottom: 10 }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Scale size={13} />
-                做出你的裁决（每项抉择均将触发即时后果与后续因果余波）
+                {isSelfSpeaker
+                  ? `以「${dilemma.speakerName}」身份拍板（每项抉择均将触发即时后果与后续因果余波）`
+                  : '做出你的裁决（每项抉择均将触发即时后果与后续因果余波）'}
               </span>
             </div>
 

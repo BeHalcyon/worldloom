@@ -618,6 +618,7 @@ export class SimulationEngine {
           if (patch.playerPersona.npcId) {
             const roleNpc = world.npcs.find((n) => n.id === patch.playerPersona!.npcId);
             if (roleNpc) {
+              roleNpc.currentActivity = '由你亲自掌控行动';
               SpatialEngine.movePlayer(world, undefined, roleNpc.zoneId);
             }
           }
@@ -638,8 +639,9 @@ export class SimulationEngine {
   }
 
   /**
-   * Records a 1-on-1 NPC interview exchange onto the live WorldState (Story Drama Feed,
-   * NPC bubble, conversation history, and WorldEvent) and broadcasts the update immediately.
+   * Records a 1-on-1 NPC interview exchange onto the live WorldState (private conversation history,
+   * NPC bubble, and player_action WorldEvent — cleanly separated from public world.posts)
+   * and broadcasts the update immediately.
    */
   public recordInterviewDialogue(
     worldId: string,
@@ -647,7 +649,13 @@ export class SimulationEngine {
     question: string,
     reply: string,
     innerThought: string,
-    engineUsed: string
+    engineUsed: string,
+    meta?: {
+      fallbackReason?: string;
+      latencyMs?: number;
+      moodShiftNote?: string;
+      isDeceptive?: boolean;
+    }
   ): WorldState | undefined {
     const managed = this.ensureManaged(worldId);
     if (!managed) return undefined;
@@ -663,30 +671,12 @@ export class SimulationEngine {
     const persona = world.playerPersona;
     const isRoleSpeaker = Boolean(persona && persona.mode === 'role' && persona.npcId !== npc.id);
     const speakerName = isRoleSpeaker ? persona!.roleName : world.player.name;
-    const speakerRole = isRoleSpeaker ? persona!.title : world.player.role;
-    const speakerId = isRoleSpeaker && persona?.npcId ? persona.npcId : 'player';
 
     if (isRoleSpeaker && zone) {
       SpatialEngine.movePlayer(world, undefined, zone.id);
     }
 
     world.player.lastStatement = question;
-
-    if (!npc.playerConversationHistory) npc.playerConversationHistory = [];
-    npc.playerConversationHistory.push({
-      tick,
-      playerText: question,
-      npcReply: reply,
-    });
-    if (npc.playerConversationHistory.length > 12) {
-      npc.playerConversationHistory.shift();
-    }
-
-    npc.currentBubble = {
-      text: reply.slice(0, 42) + (reply.length > 42 ? '…' : ''),
-      kind: 'speech',
-      tick,
-    };
 
     const stamp = Date.now().toString(36);
     const mappedEngine: 'system1_local' | 'system2_acp' | 'system2_llm' | 'system2_local' =
@@ -696,46 +686,27 @@ export class SimulationEngine {
           ? 'system2_local'
           : 'system2_llm';
 
-    // Record player's line first, then NPC's spoken response above it (unshift = newest first)
-    world.posts.unshift({
-      id: `post_int_q_${tick}_${stamp}`,
+    if (!npc.playerConversationHistory) npc.playerConversationHistory = [];
+    npc.playerConversationHistory.push({
       tick,
-      clockLabel: world.environment.clockLabel,
-      authorId: speakerId,
-      authorName: speakerName,
-      authorRole: speakerRole,
-      authorFactionId: 'player',
-      channel: 'player_voice',
-      content: `对 ${npc.name} 说：「${question}」`,
-      sentiment: 0,
-      likes: 1,
-      reposts: 0,
-      replies: [],
-      zoneId: npc.zoneId,
-      tags: [zoneName, '你的介入'],
-      engineUsed: 'system1_local',
-    });
-
-    world.posts.unshift({
-      id: `post_int_a_${tick}_${stamp}`,
-      tick,
-      clockLabel: world.environment.clockLabel,
-      authorId: npc.id,
-      authorName: npc.name,
-      authorRole: npc.role,
-      authorFactionId: npc.factionId,
-      channel: 'insider_channel',
-      content: reply,
-      innerSubtext: innerThought,
-      sentiment: 0,
-      likes: Math.max(2, npc.influence),
-      reposts: 0,
-      replies: [],
-      zoneId: npc.zoneId,
-      tags: [zoneName, `回应${speakerName}`],
+      playerText: question,
+      npcReply: reply,
+      innerMonologue: innerThought || undefined,
       engineUsed: mappedEngine,
+      fallbackReason: meta?.fallbackReason,
+      latencyMs: meta?.latencyMs,
+      moodShiftNote: meta?.moodShiftNote || `${npc.name}记下了你的追问`,
+      isDeceptive: meta?.isDeceptive,
     });
-    while (world.posts.length > 80) world.posts.pop();
+    if (npc.playerConversationHistory.length > 24) {
+      npc.playerConversationHistory.shift();
+    }
+
+    npc.currentBubble = {
+      text: reply.slice(0, 42) + (reply.length > 42 ? '…' : ''),
+      kind: 'speech',
+      tick,
+    };
 
     const ev: WorldEvent = {
       id: `ev_int_${tick}_${stamp}`,
@@ -892,13 +863,17 @@ export class SimulationEngine {
           if (world.status === 'running') {
             world.status = 'paused';
           }
+          const isSelfDilemma =
+            world.playerPersona?.mode === 'role' && world.playerPersona.npcId === triggered.speakerNpcId;
           const dEvent: WorldEvent = {
             id: `ev_dil_trig_${world.environment.tick}_${Date.now().toString(36)}`,
             tick: world.environment.tick,
             clockLabel: world.environment.clockLabel,
             kind: 'dilemma',
             title: `危机抉择降临：${triggered.title}`,
-            description: `${triggered.speakerName}（${triggered.speakerRole}）请求你立刻拍板！`,
+            description: isSelfDilemma
+              ? `轮到你（${triggered.speakerName}）拍板：${triggered.title}`
+              : `${triggered.speakerName}（${triggered.speakerRole}）请求你立刻拍板！`,
             zoneId: triggered.zoneId,
             actorIds: [triggered.speakerNpcId],
             impact: {},
@@ -911,7 +886,9 @@ export class SimulationEngine {
           this.callbacks.onNotification(world.worldId, {
             level: 'crisis',
             title: `危机抉择：${triggered.title}`,
-            message: `${triggered.speakerName}正在等待你的决定，推演已自动暂停！`,
+            message: isSelfDilemma
+              ? `局势已至临界，轮到你（${triggered.speakerName}）亲自拍板，推演已自动暂停！`
+              : `${triggered.speakerName}正在等待你的决定，推演已自动暂停！`,
           });
         }
       }
@@ -1558,8 +1535,21 @@ export class SimulationEngine {
   ): Promise<{
     world: WorldState;
     feedback: string;
-    npcReply?: { npcName: string; reply: string; innerMonologue: string; isDeceptive: boolean };
+    npcReply?: {
+      npcName: string;
+      reply: string;
+      innerMonologue: string;
+      isDeceptive: boolean;
+      engineUsed?: string;
+      fallbackReason?: string;
+      latencyMs?: number;
+      moodShiftNote?: string;
+    };
     discoveredClue?: ClueItem;
+    engineUsed?: string;
+    fallbackReason?: string;
+    latencyMs?: number;
+    moodShiftNote?: string;
   }> {
     const managed = this.ensureManaged(worldId);
     if (!managed) throw new Error(`World ${worldId} not found`);
@@ -1569,8 +1559,23 @@ export class SimulationEngine {
     const tick = world.environment.tick;
     const budget = world.fateBudget!;
     let feedback = '已应用世界干预';
-    let npcReply: { npcName: string; reply: string; innerMonologue: string; isDeceptive: boolean } | undefined;
+    let npcReply:
+      | {
+          npcName: string;
+          reply: string;
+          innerMonologue: string;
+          isDeceptive: boolean;
+          engineUsed?: string;
+          fallbackReason?: string;
+          latencyMs?: number;
+          moodShiftNote?: string;
+        }
+      | undefined;
     let discoveredClue: ClueItem | undefined;
+    let engineUsed: string | undefined;
+    let fallbackReason: string | undefined;
+    let latencyMs: number | undefined;
+    let moodShiftNote: string | undefined;
 
     if (payload.kind === 'rule_update' && payload.rules) {
       const r = world.environment.rules;
@@ -1639,11 +1644,19 @@ export class SimulationEngine {
         // Move player close to target NPC's zone
         SpatialEngine.movePlayer(world, undefined, targetNpc.zoneId);
         const res = await this.core.processDirectDialogue(world, targetNpc, msg, this.callbacks.onThoughtStream);
+        engineUsed = res.engineUsed;
+        fallbackReason = res.fallbackReason;
+        latencyMs = res.latencyMs;
+        moodShiftNote = res.moodShiftNote;
         npcReply = {
           npcName: targetNpc.name,
           reply: res.reply,
           innerMonologue: res.innerMonologue,
           isDeceptive: res.isDeceptive,
+          engineUsed: res.engineUsed,
+          fallbackReason: res.fallbackReason,
+          latencyMs: res.latencyMs,
+          moodShiftNote: res.moodShiftNote,
         };
 
         // Reward investigative dialogue by unlocking NPC's secret clue if matched!
@@ -1658,6 +1671,10 @@ export class SimulationEngine {
         );
         if (matchedClue) {
           discoveredClue = this.addClueToDossier(world, matchedClue, tick);
+          const hist = targetNpc.playerConversationHistory;
+          if (hist && hist.length > 0) {
+            hist[hist.length - 1].discoveredClueTitle = matchedClue.title;
+          }
           feedback = `${targetNpc.name} 回应了你，并在交谈中吐露了关键线索《${matchedClue.title}》！`;
         } else {
           feedback = `${targetNpc.name} 回应了你的话，并已写入其记忆与图谱。`;
@@ -1852,7 +1869,7 @@ export class SimulationEngine {
     this.syncBranchMeta(managed);
     this.store.saveWorld(world);
     this.callbacks.onWorldUpdate(world, 'world_state');
-    return { world, feedback, npcReply, discoveredClue };
+    return { world, feedback, npcReply, discoveredClue, engineUsed, fallbackReason, latencyMs, moodShiftNote };
   }
 
   /**
@@ -2209,12 +2226,16 @@ export class SimulationEngine {
     // 3. New Crisis Dilemma triggered this tick
     if (world.activeDilemma && world.activeDilemma.triggeredAtTick === tick) {
       const dil = world.activeDilemma;
+      const isSelfDil =
+        world.playerPersona?.mode === 'role' && world.playerPersona.npcId === dil.speakerNpcId;
       pushChange(
         {
           tag: '抉择',
-          actorName: dil.speakerName,
+          actorName: isSelfDil ? `你（${dil.speakerName}）` : dil.speakerName,
           zoneName: zoneNameById(dil.zoneId),
-          summary: `${dil.speakerName}等你拍板：${sanitizeEventTitleForSpeech(dil.title)}`,
+          summary: isSelfDil
+            ? `轮到你（${dil.speakerName}）拍板：${sanitizeEventTitleForSpeech(dil.title)}`
+            : `${dil.speakerName}等你拍板：${sanitizeEventTitleForSpeech(dil.title)}`,
           tone: 'crisis',
         },
         [dil.speakerNpcId]

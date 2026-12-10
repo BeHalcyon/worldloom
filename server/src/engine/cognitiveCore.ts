@@ -32,17 +32,145 @@ function makeId(prefix: string, tick: number, salt: number): string {
 }
 
 function extractJsonObject(raw: string): Record<string, unknown> | null {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const withoutThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const fenced =
+    withoutThink.match(/```(?:json)?\s*([\s\S]*?)```/i) ||
+    withoutThink.match(/```(?:json)?\s*([\s\S]*)$/i);
+  const candidate = fenced ? fenced[1].trim() : withoutThink;
   const start = candidate.indexOf('{');
   const end = candidate.lastIndexOf('}');
-  if (start === -1 || end === -1 || end <= start) return null;
+  const slice = start !== -1 && end > start ? candidate.slice(start, end + 1) : start !== -1 ? candidate.slice(start) : '';
+  if (!slice) return null;
+
   try {
-    return JSON.parse(candidate.slice(start, end + 1)) as Record<string, unknown>;
+    return JSON.parse(slice) as Record<string, unknown>;
   } catch {
-    return null;
+    // Attempt gentle repair: strip trailing commas & escape literal newlines inside JSON string values
+    try {
+      let inStr = false;
+      let escaped = false;
+      let repaired = '';
+      for (let i = 0; i < slice.length; i++) {
+        const ch = slice[i];
+        if (escaped) {
+          repaired += ch;
+          escaped = false;
+          continue;
+        }
+        if (ch === '\\') {
+          repaired += ch;
+          escaped = true;
+          continue;
+        }
+        if (ch === '"') {
+          inStr = !inStr;
+          repaired += ch;
+          continue;
+        }
+        if (inStr && ch === '\n') {
+          repaired += '\\n';
+          continue;
+        }
+        if (inStr && ch === '\r') continue;
+        repaired += ch;
+      }
+      repaired = repaired.replace(/,\s*([}\]])/g, '$1');
+      return JSON.parse(repaired) as Record<string, unknown>;
+    } catch {
+      // Regex field rescue for partial JSON or unescaped inner straight quotes
+      const extractStrField = (key: string): string | undefined => {
+        const m = slice.match(
+          new RegExp(`"${key}"\\s*:\\s*"([\\s\\S]*?)"(?=\\s*,\\s*"[a-zA-Z_]+"\\s*:|\\s*\\}|\\s*$)`)
+        );
+        if (!m?.[1]) return undefined;
+        return m[1].replace(/\\"/g, '"').replace(/\\n/g, ' ').trim();
+      };
+      const publicSpeech = extractStrField('publicSpeech') || extractStrField('reply');
+      const innerMonologue = extractStrField('innerMonologue') || extractStrField('innerThought');
+      if (!publicSpeech && !innerMonologue) return null;
+
+      const out: Record<string, unknown> = {};
+      if (publicSpeech) out.publicSpeech = publicSpeech;
+      if (innerMonologue) out.innerMonologue = innerMonologue;
+      const obs = extractStrField('observation');
+      if (obs) out.observation = obs;
+      const act = extractStrField('chosenAction');
+      if (act) out.chosenAction = act;
+      const decMatch = slice.match(/"isDeceptive"\s*:\s*(true|false)/i);
+      if (decMatch) out.isDeceptive = decMatch[1].toLowerCase() === 'true';
+
+      const moodDelta: Record<string, number> = {};
+      for (const mk of ['fear', 'anger', 'hope', 'trust', 'stress']) {
+        const mm = slice.match(new RegExp(`"${mk}"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)`));
+        if (mm) moodDelta[mk] = Number(mm[1]);
+      }
+      if (Object.keys(moodDelta).length > 0) out.moodDelta = moodDelta;
+      return out;
+    }
   }
+}
+
+function cleanPlainTextLlmReply(raw: string, npcName: string): string {
+  const noThink = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const noFence = noThink.replace(/```(?:json|text|markdown)?/gi, '').replace(/```/g, '').trim();
+  // Do not treat raw JSON syntax blobs as plain speech
+  if (/^\s*\{[\s\S]*"(?:observation|causalChain|chosenAction|moodDelta|publicSpeech|innerMonologue)"/.test(noFence)) {
+    return '';
+  }
+  const escapedName = npcName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return noFence
+    .replace(new RegExp(`^【?${escapedName}】?[：:\\s]+`), '')
+    .replace(/^[“"「]+|[”"」]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatDialogueMoodShiftNote(params: {
+  npcName: string;
+  dFear: number;
+  dAnger: number;
+  dHope: number;
+  dTrust: number;
+  dStress: number;
+  isDeceptive: boolean;
+  chosenAction: string;
+  contradictionDetected: boolean;
+}): string {
+  const { npcName, dFear, dAnger, dHope, dTrust, dStress, isDeceptive, chosenAction, contradictionDetected } = params;
+  const fmt = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+
+  if (contradictionDetected) {
+    return `${npcName}当面识破你的前后矛盾（愤怒${fmt(dAnger)}${dTrust !== 0 ? ` · 信任${fmt(dTrust)}` : ''}）· 对你彻底起疑`;
+  }
+  if (dStress >= 10 || dFear >= 10) {
+    const parts = [dStress > 0 ? `压力${fmt(dStress)}` : '', dFear > 0 ? `恐惧${fmt(dFear)}` : ''].filter(Boolean).join(' · ');
+    return `${npcName}明显慌了（${parts || '情绪震动'}）· 下一幕可能失控或露怯`;
+  }
+  if (dAnger >= 9) {
+    const parts = [`愤怒${fmt(dAnger)}`, dTrust < 0 ? `信任${fmt(dTrust)}` : ''].filter(Boolean).join(' · ');
+    return `${npcName}动了真怒（${parts}）· 局势火药味加重`;
+  }
+  if (dTrust >= 5) {
+    const parts = [`信任${fmt(dTrust)}`, dHope > 0 ? `希望${fmt(dHope)}` : ''].filter(Boolean).join(' · ');
+    return `${npcName}对你略有松口（${parts}）· ${chosenAction === 'mediate' ? '倾向出面稳局' : '有望争取站队'}`;
+  }
+  if (dTrust <= -6) {
+    const parts = [`信任${fmt(dTrust)}`, dStress > 0 ? `压力${fmt(dStress)}` : ''].filter(Boolean).join(' · ');
+    return `${npcName}戒心大增（${parts}）· 防线明显收紧`;
+  }
+  if (dHope >= 6) {
+    return `${npcName}神色稍缓（希望${fmt(dHope)}${dStress < 0 ? ` · 压力${fmt(dStress)}` : ''}）· 正在重新权衡立场`;
+  }
+  if (chosenAction === 'spread_rumor') {
+    return `${npcName}神色一变 · 正准备把风声向周围扩散`;
+  }
+  if (isDeceptive) {
+    return `${npcName}面不改色暗藏后手 · 已把你的试探记入心底`;
+  }
+  if (dStress > 0) {
+    return `${npcName}神色微紧（压力${fmt(dStress)}）· 下一幕行动将受此影响`;
+  }
+  return `${npcName}记下了你的表态 · 下一幕将据此调整行动`;
 }
 
 export function formatClockLabel(day: number, hourOfDay: number): string {
@@ -88,6 +216,10 @@ export class CognitiveCore {
   private aiDirectorRunning = new Set<string>();
 
   constructor(private readonly providerManager: ProviderManager) {}
+
+  private getPlayedNpcId(world: WorldState): string | undefined {
+    return world.playerPersona?.mode === 'role' ? world.playerPersona.npcId : undefined;
+  }
 
   public async advanceTick(
     world: WorldState,
@@ -288,6 +420,13 @@ export class CognitiveCore {
       this.applyNpcActionConsequences(world, npc, result, nearbyNpcs, tick, newPosts, newEvents, i, hadWhisper);
     }
 
+    // Ensure played-role character is NEVER autonomously puppeted by AI during tick evolution
+    const playedNpcId = this.getPlayedNpcId(world);
+    const playedNpc = playedNpcId ? world.npcs.find((n) => n.id === playedNpcId) : undefined;
+    if (playedNpc) {
+      playedNpc.currentActivity = '由你亲自掌控行动';
+    }
+
     // ------------------------------------------------------------------------
     // PHASE 2.5: Character Breaking Points & Live Multi-Turn Confrontations
     // ------------------------------------------------------------------------
@@ -316,14 +455,43 @@ export class CognitiveCore {
       return chosen;
     };
 
-    CausalPlotEngine.evaluateBreakingPoints(world, tick, newEvents, newPosts, uniquifySpeech);
-    const confrontation = CausalPlotEngine.evaluateAndRunConfrontation(
-      world,
-      tick,
-      newEvents,
-      newPosts,
-      uniquifySpeech
-    );
+    if (playedNpc) {
+      const savedBp = playedNpc.breakingPointTriggered;
+      playedNpc.breakingPointTriggered = true;
+      try {
+        CausalPlotEngine.evaluateBreakingPoints(world, tick, newEvents, newPosts, uniquifySpeech);
+      } finally {
+        playedNpc.breakingPointTriggered = savedBp;
+      }
+    } else {
+      CausalPlotEngine.evaluateBreakingPoints(world, tick, newEvents, newPosts, uniquifySpeech);
+    }
+
+    let confrontation: ConfrontationScene | null = null;
+    if (playedNpc) {
+      const savedZoneId = playedNpc.zoneId;
+      playedNpc.zoneId = '__player_controlled__';
+      try {
+        confrontation = CausalPlotEngine.evaluateAndRunConfrontation(
+          world,
+          tick,
+          newEvents,
+          newPosts,
+          uniquifySpeech
+        );
+      } finally {
+        playedNpc.zoneId = savedZoneId;
+        playedNpc.currentActivity = '由你亲自掌控行动';
+      }
+    } else {
+      confrontation = CausalPlotEngine.evaluateAndRunConfrontation(
+        world,
+        tick,
+        newEvents,
+        newPosts,
+        uniquifySpeech
+      );
+    }
     if (confrontation) {
       newConfrontations.push(confrontation);
     }
@@ -392,6 +560,9 @@ export class CognitiveCore {
     innerMonologue: string;
     isDeceptive: boolean;
     engineUsed: string;
+    fallbackReason?: string;
+    latencyMs?: number;
+    moodShiftNote?: string;
     contradictionDetected?: boolean;
     credibilityDelta?: number;
   }> {
@@ -450,6 +621,12 @@ export class CognitiveCore {
       priority: 'interactive',
     });
 
+    const fearBefore = npc.emotions.fear;
+    const angerBefore = npc.emotions.anger;
+    const hopeBefore = npc.emotions.hope;
+    const trustBefore = npc.emotions.trust;
+    const stressBefore = npc.emotions.stress;
+
     npc.emotions.fear = safeClamp(npc.emotions.fear + (res.moodDelta.fear ?? 0), 0, 100, npc.emotions.fear);
     npc.emotions.anger = safeClamp(npc.emotions.anger + (res.moodDelta.anger ?? 0), 0, 100, npc.emotions.anger);
     npc.emotions.hope = safeClamp(npc.emotions.hope + (res.moodDelta.hope ?? 0), 0, 100, npc.emotions.hope);
@@ -457,12 +634,24 @@ export class CognitiveCore {
     npc.emotions.stress = safeClamp(npc.emotions.stress + (res.moodDelta.stress ?? 0), 0, 100, npc.emotions.stress);
     npc.dominantMood = res.dominantMoodHint || this.computeMood(npc, res.isDeceptive);
 
+    const moodShiftNote = formatDialogueMoodShiftNote({
+      npcName: npc.name,
+      dFear: Math.round(npc.emotions.fear - fearBefore),
+      dAnger: Math.round(npc.emotions.anger - angerBefore),
+      dHope: Math.round(npc.emotions.hope - hopeBefore),
+      dTrust: Math.round(npc.emotions.trust - trustBefore),
+      dStress: Math.round(npc.emotions.stress - stressBefore),
+      isDeceptive: res.isDeceptive,
+      chosenAction: res.chosenAction,
+      contradictionDetected: Boolean(contradiction),
+    });
+
     // Reward consistent helpful dialogue gently; contradictions already penalized credibility
     if (!contradiction && (res.moodDelta.trust ?? 0) > 0) {
       world.player.credibility = safeClamp(world.player.credibility + 2, 0, 100, world.player.credibility);
     }
 
-    // Record multi-turn history & structured episodic memory!
+    // Record multi-turn history with FULL rich metadata & structured episodic memory!
     MemoryEngine.recordPlayerDialogueTurn(
       world,
       npc,
@@ -471,7 +660,16 @@ export class CognitiveCore {
       res.publicSpeech,
       res.innerMonologue,
       claims,
-      options?.presentedClue?.title
+      options?.presentedClue?.title,
+      {
+        innerMonologue: res.innerMonologue,
+        engineUsed: res.engineUsed,
+        fallbackReason: res.fallbackReason,
+        latencyMs: res.latencyMs,
+        moodShiftNote,
+        discoveredClueTitle: options?.presentedClue?.title,
+        isDeceptive: res.isDeceptive,
+      }
     );
 
     // Record epistemic provenance strictly for this zone
@@ -509,34 +707,13 @@ export class CognitiveCore {
     const newPosts: SocialPost[] = [];
     const newEvents: WorldEvent[] = [];
 
-    // Record the player's own spoken line so the Story Drama Feed displays the live exchange immediately
     const playerSpeakerName = playerAddr.isRoleMode
       ? world.playerPersona?.roleName || world.player.name
       : world.player.name;
-    const playerSpeakerRole = playerAddr.isRoleMode
-      ? world.playerPersona?.title || world.player.role
-      : world.player.role;
-    world.posts.unshift({
-      id: makeId('post_pl', tick, npc.avatarSeed),
-      tick,
-      clockLabel: world.environment.clockLabel,
-      authorId: playerAddr.roleNpcId || 'player',
-      authorName: playerSpeakerName,
-      authorRole: playerSpeakerRole,
-      authorFactionId: 'player',
-      channel: 'player_voice',
-      content: `对 ${npc.name} 说：「${message}」`,
-      sentiment: 0,
-      likes: 1,
-      reposts: 0,
-      replies: [],
-      zoneId: zone.id,
-      tags: [zone.name, '你的介入'],
-      engineUsed: 'system1_local',
-    });
-    if (world.posts.length > 80) world.posts.pop();
 
-    this.applyNpcActionConsequences(world, npc, res, nearbyNpcs, tick, newPosts, newEvents, 99, false);
+    // Keep private 1-on-1 chat cleanly inside npc.playerConversationHistory —
+    // ONLY push to public world.posts if the NPC explicitly chose spread_rumor or broadcast_post!
+    this.applyNpcActionConsequences(world, npc, res, nearbyNpcs, tick, newPosts, newEvents, 99, false, true);
 
     if (contradiction) {
       world.events.push({
@@ -545,7 +722,7 @@ export class CognitiveCore {
         clockLabel: world.environment.clockLabel,
         kind: 'conflict',
         title: `谎言穿帮：${npc.name}当面拆穿前后矛盾`,
-        description: `${contradiction.summary}（潜行者公信力降至 ${Math.round(world.player.credibility)}）`,
+        description: `${contradiction.summary}（公信力降至 ${Math.round(world.player.credibility)}）`,
         zoneId: zone.id,
         actorIds: contradiction.otherNpcId ? [npc.id, contradiction.otherNpcId] : [npc.id],
         impact: { trust: -4, panic: 3 },
@@ -559,8 +736,8 @@ export class CognitiveCore {
         kind: 'player_action',
         title: options?.presentedClue
           ? `出示证据质询 ${npc.name}（${options.presentedClue.title}）`
-          : `潜行者与 ${npc.name} 密谈`,
-        description: `${world.player.name}在【${zone.name}】对${npc.name}说：“${message.slice(0, 48)}”，引发对方深层博弈思考。`,
+          : `${playerSpeakerName}与 ${npc.name} 密谈`,
+        description: `${playerSpeakerName}在【${zone.name}】与${npc.name}私下交谈：${moodShiftNote}`,
         zoneId: zone.id,
         actorIds: [npc.id],
         impact: {},
@@ -576,6 +753,9 @@ export class CognitiveCore {
       innerMonologue: res.innerMonologue,
       isDeceptive: res.isDeceptive,
       engineUsed: res.engineUsed,
+      fallbackReason: res.fallbackReason,
+      latencyMs: res.latencyMs,
+      moodShiftNote,
       contradictionDetected: Boolean(contradiction),
       credibilityDelta: Math.round(world.player.credibility - credBefore),
     };
@@ -596,6 +776,9 @@ export class CognitiveCore {
     routing?: { allowExternalAi?: boolean; priority?: 'interactive' | 'simulation' }
   ): Promise<LocalDeliberationResult> {
     const allowExternal = routing?.allowExternalAi !== false;
+    const isInteractivePlayerChat = Boolean(ctx.playerMessage);
+    let fallbackReason: string | undefined;
+
     if (allowExternal && this.providerManager.canUseExternalAi()) {
       const voice = getVoiceFingerprint(ctx.npc, ctx.theme);
       const bannedOpenings = (extras.recentWorldUtterances || [])
@@ -604,8 +787,11 @@ export class CognitiveCore {
         .filter((s) => s.length >= 5);
 
       const priorDialogue = (ctx.npc.playerConversationHistory || [])
-        .slice(-3)
-        .map((t, idx) => `第${idx + 1}回对方说：“${t.playerText}” -> 你当时答：“${t.npcReply.slice(0, 36)}”`)
+        .slice(-6)
+        .map(
+          (t, idx) =>
+            `第${idx + 1}回对方说：“${t.playerText.slice(0, 140)}” -> 你当时答：“${t.npcReply.slice(0, 140)}”`
+        )
         .join('\n');
 
       const nearbyBondNotes = (ctx.npc.bonds || [])
@@ -620,10 +806,10 @@ export class CognitiveCore {
         `说话腔调与习惯：${ctx.npc.speakingStyle}；贴合时代与身份的常用词：${voice.lexicon.join('、')}。`,
         `你此刻藏在心底、绝不轻易对敌手摊牌的私心：${ctx.npc.secretAgenda}`,
         `【拟人铁律 — 严禁 AI 味】：像电影或小说里站在现场的真人一样开口说话——允许停顿、冷笑、反问、叹气、话留半句、顾左右而言他。绝对禁止出现任何游戏系统词、数字指标或 AI 书面腔（如“观察者”“公信力”“互信”“紧张度”“最优解”“权衡利弊”“底层逻辑”“暗线”“局势演化”“情绪海啸”“第X刻”“确信XX%”），也不要把你的人设原文生硬复述出来！古风/历史世界严禁使用现代金融或互联网词汇。`,
-        `【信息边界】：你只能知道下方“同区在场的人 / 你亲耳听到的传闻 / 你的记忆”中的事，不能未卜先知。`,
-        `【禁止复读】：严禁套用陈词滥调，禁止使用这些近期出现过的开头：${bannedOpenings.join(' / ') || '无'}。`,
+        `【信息边界】：你只能知道下方“同区在场的人 / 你亲耳听到的传闻 / 你的记忆 / 眼前对话者刚问你的话”中的事，不能未卜先知。`,
+        `【禁止复读】：严禁套用陈词滥调，禁止把对方的原话放进引号里机械复述，禁止使用这些近期出现过的开头：${bannedOpenings.join(' / ') || '无'}。`,
         `请严格输出单个合法 JSON 对象：`,
-        `{ "observation": "一句你眼前看到的画面", "causalChain": { "observedFact": "亲眼所见", "motiveEval": "心里盘算", "strategicChoice": "打算怎么做" }, "innerMonologue": "50-100字极具人味的内心真念头（像真人私下自言自语）", "chosenAction": "move|converse|broadcast_post|spread_rumor|investigate|rally|hoard|mediate|sabotage|reflect|work", "publicSpeech": "30-80字自然口语台词（表里不一或直抒胸臆）", "isDeceptive": true/false, "moodDelta": {"fear": -10..15, "anger": -10..15, "hope": -10..15, "trust": -10..15, "stress": -10..15} }`,
+        `{ "observation": "一句你眼前看到的画面", "causalChain": { "observedFact": "亲眼所见", "motiveEval": "心里盘算", "strategicChoice": "打算怎么做" }, "innerMonologue": "50-100字极具人味的内心真念头（像真人私下自言自语）", "chosenAction": "move|converse|broadcast_post|spread_rumor|investigate|rally|hoard|mediate|sabotage|reflect|work", "publicSpeech": "30-90字自然口语台词（表里不一或直抒胸臆）", "isDeceptive": true/false, "moodDelta": {"fear": -10..15, "anger": -10..15, "hope": -10..15, "trust": -10..15, "stress": -10..15} }`,
       ]
         .filter(Boolean)
         .join('\n');
@@ -656,53 +842,71 @@ export class CognitiveCore {
         .filter(Boolean)
         .join('\n');
 
-      const external = await this.providerManager.tryExternalGenerate({
-        systemPrompt,
-        userPrompt,
-        jsonMode: true,
-        maxTokens: routing?.priority === 'interactive' ? 480 : 360,
-        timeoutMs: routing?.priority === 'interactive' ? 18000 : 9500,
-        priority: routing?.priority || 'simulation',
-        onDelta: onThoughtStream
-          ? (delta, kind) =>
-              onThoughtStream({
-                worldId: world.worldId,
-                npcId: ctx.npc.id,
-                npcName: ctx.npc.name,
-                delta,
-                kind,
-              })
-          : undefined,
-      });
+      const { response: external, fallbackReason: extFallbackReason } =
+        await this.providerManager.tryExternalGenerateWithMeta({
+          systemPrompt,
+          userPrompt,
+          jsonMode: true,
+          maxTokens: routing?.priority === 'interactive' ? 600 : 380,
+          timeoutMs: routing?.priority === 'interactive' ? 45000 : 18000,
+          priority: routing?.priority || 'simulation',
+          sessionKey: ctx.playerMessage ? `chat:${ctx.npc.id}` : `sim:${ctx.npc.id}`,
+          onDelta: onThoughtStream
+            ? (delta, kind) =>
+                onThoughtStream({
+                  worldId: world.worldId,
+                  npcId: ctx.npc.id,
+                  npcName: ctx.npc.name,
+                  delta,
+                  kind,
+                })
+            : undefined,
+        });
 
       if (external) {
         const parsed = extractJsonObject(external.text);
-        if (parsed && typeof parsed.innerMonologue === 'string' && typeof parsed.publicSpeech === 'string') {
-          const speech = String(parsed.publicSpeech).trim();
-          const mono = String(parsed.innerMonologue).trim();
-          const leaksSecret =
-            CausalPlotEngine.textLeaksForeignSecret(world, ctx.npc, speech) ||
-            CausalPlotEngine.textLeaksForeignSecret(world, ctx.npc, mono);
-          const repeatsWorld = AntiRepetitionGuard.isDuplicateOrTooSimilar(
-            speech,
-            extras.recentWorldUtterances || [],
-            ctx.npc.thoughtHistory.map((t) => t.publicSpeech || '').filter(Boolean)
-          );
+        const validActions = new Set([
+          'move',
+          'converse',
+          'broadcast_post',
+          'spread_rumor',
+          'investigate',
+          'rally',
+          'hoard',
+          'mediate',
+          'sabotage',
+          'reflect',
+          'work',
+        ]);
 
-          if (!leaksSecret && !repeatsWorld && speech.length >= 10) {
-            const validActions = new Set([
-              'move',
-              'converse',
-              'broadcast_post',
-              'spread_rumor',
-              'investigate',
-              'rally',
-              'hoard',
-              'mediate',
-              'sabotage',
-              'reflect',
-              'work',
-            ]);
+        const playerMsgText = ctx.playerMessage?.text || '';
+        const leaksOtherVerbatimSecret = (text: string): boolean =>
+          world.npcs.some((other) => {
+            if (other.id === ctx.npc.id) return false;
+            const agenda = (other.secretAgenda || '').trim();
+            if (agenda.length < 16) return false;
+            const probe = agenda.slice(0, Math.min(20, agenda.length));
+            return text.includes(probe) && !playerMsgText.includes(probe);
+          });
+
+        if (parsed && typeof parsed.publicSpeech === 'string' && parsed.publicSpeech.trim().length >= 8) {
+          const speech = String(parsed.publicSpeech).trim();
+          const mono =
+            typeof parsed.innerMonologue === 'string' && parsed.innerMonologue.trim().length >= 6
+              ? String(parsed.innerMonologue).trim()
+              : external.thoughts?.trim().slice(0, 140) || `心里紧绷着：${ctx.npc.secretAgenda.slice(0, 48)}`;
+
+          const rejected = isInteractivePlayerChat
+            ? leaksOtherVerbatimSecret(speech)
+            : CausalPlotEngine.textLeaksForeignSecret(world, ctx.npc, speech) ||
+              CausalPlotEngine.textLeaksForeignSecret(world, ctx.npc, mono) ||
+              AntiRepetitionGuard.isDuplicateOrTooSimilar(
+                speech,
+                extras.recentWorldUtterances || [],
+                ctx.npc.thoughtHistory.map((t) => t.publicSpeech || '').filter(Boolean)
+              );
+
+          if (!rejected && speech.length >= 8) {
             const rawAction = String(parsed.chosenAction || 'converse');
             const chosenAction = (validActions.has(rawAction) ? rawAction : 'converse') as LocalDeliberationResult['chosenAction'];
             const rawMood = (parsed.moodDelta as Record<string, unknown>) || {};
@@ -733,12 +937,40 @@ export class CognitiveCore {
               latencyMs: external.latencyMs,
             };
           }
+        } else if (isInteractivePlayerChat) {
+          // Plain-text rescue: NEVER discard a real LLM character reply just because it omitted JSON braces!
+          const plainSpeech = cleanPlainTextLlmReply(external.text, ctx.npc.name);
+          if (plainSpeech.length >= 12 && !leaksOtherVerbatimSecret(plainSpeech)) {
+            return {
+              observation: `在【${ctx.zone.name}】与${ctx.playerMessage?.senderName || '来客'}当面交谈`,
+              innerMonologue:
+                external.thoughts?.trim().slice(0, 140) ||
+                `心里快速盘算着：${ctx.npc.secretAgenda.slice(0, 56)}`,
+              chosenAction: 'converse',
+              publicSpeech: plainSpeech.slice(0, 260),
+              isDeceptive: ctx.npc.traits.agreeableness < 0.42,
+              moodDelta: { stress: 2 },
+              engineUsed: external.engineUsed,
+              latencyMs: external.latencyMs,
+            };
+          }
         }
+        fallbackReason = '外部大模型输出格式解析失败，已由本地引擎兜底';
+      } else {
+        fallbackReason =
+          extFallbackReason ||
+          this.providerManager.getLastFallbackReason() ||
+          '外部大模型暂未响应，调用失败并已切换本地兜底';
       }
+    } else if (isInteractivePlayerChat) {
+      fallbackReason = this.providerManager.getLastFallbackReason() || '未配置外部大模型，当前为本地离线推演';
     }
 
     // Fast, zero-stutter, epistemically isolated Local BDI-OCEAN V2 synthesis
     const localRes = this.providerManager.localEngine.deliberate(ctx, extras);
+    if (fallbackReason) {
+      localRes.fallbackReason = fallbackReason;
+    }
     this.localSystem2Calls += 1;
     this.localTotalLatencyMs += localRes.latencyMs;
     return localRes;
@@ -769,10 +1001,17 @@ export class CognitiveCore {
       zoneGroups.set(npc.zoneId, arr);
     }
 
+    const playedNpcId = this.getPlayedNpcId(world);
+
     for (const npc of world.npcs) {
       // Clear stale bubbles (>2 ticks old)
       if (npc.currentBubble && tick - npc.currentBubble.tick >= 2) {
         npc.currentBubble = undefined;
+      }
+
+      if (playedNpcId && npc.id === playedNpcId) {
+        npc.currentActivity = '由你亲自掌控行动';
+        continue;
       }
 
       const peers = (zoneGroups.get(npc.zoneId) || []).filter((p) => p.id !== npc.id);
@@ -938,7 +1177,7 @@ export class CognitiveCore {
     const newlyCaughtLies = MemoryEngine.propagatePlayerClaimsAndDetectLies(world, tick);
     for (const det of newlyCaughtLies) {
       const accuser = world.npcs.find((n) => n.id === det.accuserNpcId);
-      if (!accuser) continue;
+      if (!accuser || (playedNpcId && accuser.id === playedNpcId)) continue;
       const calloutText = this.providerManager.localEngine.composeContradictionCallout(
         world,
         accuser,
@@ -1040,13 +1279,16 @@ export class CognitiveCore {
   }
 
   private selectSpotlightNpcs(world: WorldState, count: number): NpcAgent[] {
-    const scored = world.npcs.map((npc) => {
-      const whisperBonus = npc.pendingWhispers.length > 0 ? 1000 : 0;
-      const freshness = (world.environment.tick - npc.lastSystem2Tick) * 9;
-      const emotionalUrgency = npc.emotions.fear * 0.4 + npc.emotions.anger * 0.45 + npc.emotions.stress * 0.25;
-      const influenceBonus = npc.influence * 4;
-      return { npc, score: whisperBonus + freshness + emotionalUrgency + influenceBonus };
-    });
+    const playedNpcId = this.getPlayedNpcId(world);
+    const scored = world.npcs
+      .filter((npc) => !playedNpcId || npc.id !== playedNpcId)
+      .map((npc) => {
+        const whisperBonus = npc.pendingWhispers.length > 0 ? 1000 : 0;
+        const freshness = (world.environment.tick - npc.lastSystem2Tick) * 9;
+        const emotionalUrgency = npc.emotions.fear * 0.4 + npc.emotions.anger * 0.45 + npc.emotions.stress * 0.25;
+        const influenceBonus = npc.influence * 4;
+        return { npc, score: whisperBonus + freshness + emotionalUrgency + influenceBonus };
+      });
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, Math.min(count, scored.length)).map((s) => s.npc);
   }
@@ -1060,7 +1302,8 @@ export class CognitiveCore {
     newPosts: SocialPost[],
     newEvents: WorldEvent[],
     salt: number,
-    fromWhisper: boolean
+    fromWhisper: boolean,
+    isPrivateDialogue = false
   ): void {
     const v = world.environment.vitals;
 
@@ -1255,6 +1498,10 @@ export class CognitiveCore {
     }
 
     // Emit social feed post (with character-voiced, Anti-Repetition-Guarded peer replies!)
+    // During private 1-on-1 chat, ONLY emit a public SocialPost if the NPC chose spread_rumor or broadcast_post!
+    const shouldEmitPublicPost =
+      !isPrivateDialogue || result.chosenAction === 'spread_rumor' || result.chosenAction === 'broadcast_post';
+
     const channel: SocialPost['channel'] =
       fromWhisper || result.chosenAction === 'spread_rumor'
         ? 'street_gossip'
@@ -1272,56 +1519,64 @@ export class CognitiveCore {
           : (npc.emotions.hope - npc.emotions.fear) / 100;
 
     const zoneName = SpatialEngine.findZoneById(world, npc.zoneId)?.name || '现场';
-    const replies: SocialPost['replies'] = [];
-    if (targetPeer && (channel === 'public_square' || channel === 'street_gossip')) {
-      const peerReply = this.providerManager.localEngine.composePeerReply({
-        world,
-        author: npc,
-        replier: targetPeer,
-        postContent: result.publicSpeech,
-        zoneName,
+    const playedNpcId = this.getPlayedNpcId(world);
+    const replyPeer =
+      targetPeer && (!playedNpcId || targetPeer.id !== playedNpcId)
+        ? targetPeer
+        : nearbyNpcs.find((n) => !playedNpcId || n.id !== playedNpcId);
+
+    if (shouldEmitPublicPost) {
+      const replies: SocialPost['replies'] = [];
+      if (replyPeer && (channel === 'public_square' || channel === 'street_gossip')) {
+        const peerReply = this.providerManager.localEngine.composePeerReply({
+          world,
+          author: npc,
+          replier: replyPeer,
+          postContent: result.publicSpeech,
+          zoneName,
+          tick,
+          recentWorldUtterances: this.collectWorldUtterances(world),
+        });
+        replies.push({
+          id: makeId('rep', tick, salt),
+          authorId: replyPeer.id,
+          authorName: replyPeer.name,
+          content: peerReply.content,
+          sentiment: peerReply.sentiment,
+        });
+      }
+
+      const post: SocialPost = {
+        id: makeId('post', tick, salt),
         tick,
-        recentWorldUtterances: this.collectWorldUtterances(world),
-      });
-      replies.push({
-        id: makeId('rep', tick, salt),
-        authorId: targetPeer.id,
-        authorName: targetPeer.name,
-        content: peerReply.content,
-        sentiment: peerReply.sentiment,
-      });
+        clockLabel: world.environment.clockLabel,
+        authorId: npc.id,
+        authorName: npc.name,
+        authorRole: npc.role,
+        authorFactionId: npc.factionId,
+        channel,
+        content: result.publicSpeech,
+        innerSubtext: result.isDeceptive ? `【表里不一 · 真实想法】${result.innerMonologue.slice(0, 68)}` : undefined,
+        sentiment: Number(safeClamp(sentiment, -1, 1, 0).toFixed(2)),
+        likes: Math.max(1, Math.round(npc.influence * 2.4 + Math.abs(sentiment) * 14)),
+        reposts:
+          result.chosenAction === 'spread_rumor' || result.chosenAction === 'rally'
+            ? Math.round(npc.influence * 1.9 + 4)
+            : Math.round(npc.influence * 0.7),
+        replies,
+        zoneId: npc.zoneId,
+        rumorId: spawnedRumorId,
+        tags: [
+          zoneName,
+          result.isDeceptive ? '表里不一' : result.chosenAction === 'spread_rumor' ? '暗流谣言' : '群体表态',
+        ],
+        engineUsed: result.engineUsed,
+      };
+
+      world.posts.unshift(post);
+      if (world.posts.length > 80) world.posts.pop();
+      newPosts.push(post);
     }
-
-    const post: SocialPost = {
-      id: makeId('post', tick, salt),
-      tick,
-      clockLabel: world.environment.clockLabel,
-      authorId: npc.id,
-      authorName: npc.name,
-      authorRole: npc.role,
-      authorFactionId: npc.factionId,
-      channel,
-      content: result.publicSpeech,
-      innerSubtext: result.isDeceptive ? `【表里不一 · 真实想法】${result.innerMonologue.slice(0, 68)}` : undefined,
-      sentiment: Number(safeClamp(sentiment, -1, 1, 0).toFixed(2)),
-      likes: Math.max(1, Math.round(npc.influence * 2.4 + Math.abs(sentiment) * 14)),
-      reposts:
-        result.chosenAction === 'spread_rumor' || result.chosenAction === 'rally'
-          ? Math.round(npc.influence * 1.9 + 4)
-          : Math.round(npc.influence * 0.7),
-      replies,
-      zoneId: npc.zoneId,
-      rumorId: spawnedRumorId,
-      tags: [
-        zoneName,
-        result.isDeceptive ? '表里不一' : result.chosenAction === 'spread_rumor' ? '暗流谣言' : '群体表态',
-      ],
-      engineUsed: result.engineUsed,
-    };
-
-    world.posts.unshift(post);
-    if (world.posts.length > 80) world.posts.pop();
-    newPosts.push(post);
 
     MemoryEngine.recordEpisode(world, npc, {
       tick,
@@ -1469,9 +1724,10 @@ export class CognitiveCore {
         '请给出紧接其后的真实连锁演化 JSON。',
       ].join('\n'),
       jsonMode: true,
-      maxTokens: 240,
-      timeoutMs: 9500,
+      maxTokens: 280,
+      timeoutMs: 18000,
       priority: 'simulation',
+      sessionKey: `director:${world.worldId}`,
     });
 
     if (!aiRes) return false;

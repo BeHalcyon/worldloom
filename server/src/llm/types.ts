@@ -17,6 +17,8 @@ export interface CognitiveRequest {
   maxTokens?: number;
   timeoutMs?: number;
   priority?: 'interactive' | 'simulation';
+  sessionKey?: string;
+  effortOverride?: 'low' | 'medium' | 'high';
   onDelta?: (delta: string, kind: 'thought' | 'message') => void;
 }
 

@@ -98,6 +98,8 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
     acpCalls: 0,
     totalLatencyMs: 0,
   };
+  private lastFallbackReason?: string;
+  private lastFallbackAt?: number;
 
   constructor() {
     this.config = this.loadInitialConfig();
@@ -210,6 +212,14 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
     };
   }
 
+  public getLastFallbackReason(): string | undefined {
+    return this.lastFallbackReason;
+  }
+
+  public getLastFallbackAt(): number | undefined {
+    return this.lastFallbackAt;
+  }
+
   public getStatus(): ProviderStatusResponse {
     return {
       config: {
@@ -271,6 +281,8 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
       this.openaiAdapter.updateOptions(this.config.openaiCompat);
     }
 
+    this.lastFallbackReason = undefined;
+    this.lastFallbackAt = undefined;
     this.persistConfig();
     return this.getStatus();
   }
@@ -296,21 +308,41 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
     };
   }
 
-  public async tryExternalGenerate(req: CognitiveRequest): Promise<CognitiveResponse | null> {
-    if (!this.canUseExternalAi()) return null;
+  public async tryExternalGenerateWithMeta(
+    req: CognitiveRequest
+  ): Promise<{ response: CognitiveResponse | null; fallbackReason?: string }> {
+    if (!this.canUseExternalAi()) {
+      const reason = '当前为本地离线模式';
+      this.lastFallbackReason = reason;
+      this.lastFallbackAt = Date.now();
+      return { response: null, fallbackReason: reason };
+    }
 
     try {
       const res = await this.openaiAdapter.generate(req);
+      if (!res.text || !res.text.trim()) {
+        throw new Error('外部模型返回空响应');
+      }
       this.stats.system2Calls += 1;
       this.stats.totalLatencyMs += res.latencyMs;
-      return res;
+      this.lastFallbackReason = undefined;
+      this.lastFallbackAt = undefined;
+      return { response: res };
     } catch (err) {
-      console.warn(
-        '[Worldloom Browser] External AI fallback to local:',
-        err instanceof Error ? err.message : String(err)
-      );
-      return null;
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      const reason = /timed?\s*out|timeout|abort/i.test(rawMsg)
+        ? `外部大模型响应超时 (${Math.max(1, Math.round((req.timeoutMs || 45000) / 1000))}s)`
+        : `外部大模型调用失败：${rawMsg.slice(0, 120)}`;
+      this.lastFallbackReason = reason;
+      this.lastFallbackAt = Date.now();
+      console.warn('[Worldloom Browser] External AI fallback to local:', rawMsg);
+      return { response: null, fallbackReason: reason };
     }
+  }
+
+  public async tryExternalGenerate(req: CognitiveRequest): Promise<CognitiveResponse | null> {
+    const { response } = await this.tryExternalGenerateWithMeta(req);
+    return response;
   }
 
   /**

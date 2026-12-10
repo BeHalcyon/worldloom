@@ -65,7 +65,7 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
     expect(updatedSettings.player.name).toBe('沈昭华');
     expect(updatedSettings.player.zoneId).toBe('zone_phoenix_hall');
 
-    // Interview 周济川 as 沈昭华 -> he addresses you as 皇后娘娘 and dialogue is recorded in posts & events!
+    // Interview 周济川 as 沈昭华 -> he addresses you as 皇后娘娘 and private Q&A is saved in playerConversationHistory (NOT dumped to public world.posts!)
     const physician = updatedSettings.npcs.find((n) => n.id === 'npc_physician')!;
     const intRes = await oracle.interviewNpc(updatedSettings, physician, '昨夜御药房到底动过谁的茶盏，你心里真没数？');
     expect(intRes.reply).toContain('皇后娘娘');
@@ -75,11 +75,21 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
       '昨夜御药房到底动过谁的茶盏，你心里真没数？',
       intRes.reply,
       intRes.innerThought,
-      intRes.engineUsed
+      intRes.engineUsed,
+      {
+        fallbackReason: intRes.fallbackReason,
+        latencyMs: intRes.latencyMs,
+        moodShiftNote: intRes.moodShiftNote,
+      }
     );
     const afterInterview = engine.getWorld(world.worldId)!;
-    expect(afterInterview.posts.some((p) => p.channel === 'player_voice' && p.authorName === '沈昭华')).toBe(true);
-    expect(afterInterview.posts.some((p) => p.authorId === 'npc_physician' && p.content === intRes.reply)).toBe(true);
+    const physicianAfter = afterInterview.npcs.find((n) => n.id === 'npc_physician')!;
+    expect(physicianAfter.playerConversationHistory?.length).toBe(1);
+    expect(physicianAfter.playerConversationHistory?.[0].npcReply).toBe(intRes.reply);
+    expect(physicianAfter.playerConversationHistory?.[0].innerMonologue).toBe(intRes.innerThought);
+    expect(physicianAfter.playerConversationHistory?.[0].engineUsed).toBeTruthy();
+    expect(afterInterview.posts.some((p) => p.channel === 'player_voice')).toBe(false);
+    expect(afterInterview.events.some((e) => e.kind === 'player_action' && e.actorIds.includes('npc_physician'))).toBe(true);
 
     // Step through full 8-tick starter arc, resolving dilemmas at tick 2 & tick 5
     const dilemmaTicks: number[] = [];
@@ -250,6 +260,119 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
 
     const oracleAns = await oracle.queryOracle(engine.getWorld(world.worldId)!, '当前最大的风险点在哪里？');
     expect(oracleAns.answer).toContain('先知研判');
+    engine.disposeAll();
+  });
+
+  it('fixes forensic dialogue bugs: zero parrot echoing, zero false evidence triggers, secret-hit panic, non-puppeting played role, and clean private chat history', async () => {
+    const { engine } = createTestHarness();
+    const scandal = getScenarioById('celebrity_scandal')!;
+    const world = engine.createWorldFromScenario(scandal);
+
+    // Play as 程岚 (npc_agent)
+    const agentRole = world.playableRoles!.find((r) => r.npcId === 'npc_agent')!;
+    engine.updateSettings(world.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: agentRole.mode,
+        roleId: agentRole.id,
+        npcId: agentRole.npcId,
+        roleName: agentRole.roleName,
+        title: agentRole.title,
+        goalSummary: agentRole.goalSummary,
+      },
+    });
+
+    const agentInitial = engine.getWorld(world.worldId)!.npcs.find((n) => n.id === 'npc_agent')!;
+    expect(agentInitial.currentActivity).toBe('由你亲自掌控行动');
+
+    const starId = 'npc_star'; // 顾言
+    const brandId = 'npc_brand'; // 陆明轩
+
+    // 1. Pressure question mentioning 18s audio (MUST NOT hallucinate that player handed over evidence!)
+    const g1 = await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: starId,
+      message: '顾言，那段 18 秒录音背后还有没放出来的原件吧？给我交个底。',
+    });
+    expect(g1.npcReply?.reply).toBeTruthy();
+    expect(g1.npcReply?.reply).not.toMatch(/居然真让你查到了|你提到的“|上回你跟我提过的那茬/);
+    expect(g1.engineUsed).toBe('system2_local');
+    expect(g1.moodShiftNote).toBeTruthy();
+
+    // 2. Direct secret / soft-spot hit on 顾言 (林初夏 + 泼脏水 + 聊天记录 + 骂粉丝)
+    const starBeforeSecret = structuredClone(
+      engine.getWorld(world.worldId)!.npcs.find((n) => n.id === starId)!
+    );
+    const g2 = await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: starId,
+      message: '林初夏手里真攥着当年泼脏水那段旧聊天记录，还有我私下骂粉丝那几句 这是什么？',
+    });
+    const starAfterSecret = engine.getWorld(world.worldId)!.npcs.find((n) => n.id === starId)!;
+    expect(g2.npcReply?.reply).not.toMatch(/你提到的“|上回你跟我提过的那茬|居然真让你查到了/);
+    expect(g2.npcReply?.reply).toMatch(/怎么会知道|小点声|别让人听见|旧事|漏出去|闭嘴/);
+    expect(starAfterSecret.emotions.fear).toBeGreaterThanOrEqual(starBeforeSecret.emotions.fear + 10);
+    expect(starAfterSecret.emotions.stress).toBeGreaterThanOrEqual(starBeforeSecret.emotions.stress + 8);
+
+    // 3. Bribe / money deal negotiation on 顾言
+    const g3 = await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: starId,
+      message: '你多给我100w，我给你处理掉',
+    });
+    expect(g3.npcReply?.reply).not.toMatch(/你提到的“|上回你跟我提过的那茬|居然真让你查到了/);
+    expect(g3.npcReply?.reply).toMatch(/钱|破财|违约金|按死|摆平|压下去|热搜/);
+
+    // 4. Ultimatum threat to 陆明轩 containing "实锤" (MUST NOT trigger false evidence hallucination!)
+    const b1 = await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: brandId,
+      message: '陆明轩，别跟我打公关太极了，再不给准话，下一波实锤直接挂热搜。',
+    });
+    expect(b1.npcReply?.reply).not.toMatch(/居然真让你查到了|这份关于.*实据|你提到的“/);
+    expect(b1.npcReply?.reply).toMatch(/底线|解约函|压我没用|威胁/);
+
+    // 5. Accusation to 陆明轩 ("是你操盘的吗？")
+    const b2 = await engine.applyIntervention(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: brandId,
+      message: '整个事件，是你操盘的吗？',
+    });
+    expect(b2.npcReply?.reply).not.toMatch(/你提到的“|上回你跟我提过的那茬|居然真让你查到了/);
+    expect(b2.npcReply?.reply).toMatch(/操盘|品牌|陪葬|王克|荒谬|好处/);
+
+    // Verify full multi-turn private chat history persisted with metadata, and public world.posts NOT spammed!
+    const wAfterChats = engine.getWorld(world.worldId)!;
+    const starHist = wAfterChats.npcs.find((n) => n.id === starId)!.playerConversationHistory || [];
+    const brandHist = wAfterChats.npcs.find((n) => n.id === brandId)!.playerConversationHistory || [];
+    expect(starHist.length).toBe(3);
+    expect(brandHist.length).toBe(2);
+    for (const turn of [...starHist, ...brandHist]) {
+      expect(turn.innerMonologue).toBeTruthy();
+      expect(turn.engineUsed).toBe('system2_local');
+      expect(turn.moodShiftNote).toBeTruthy();
+      expect(typeof turn.latencyMs).toBe('number');
+    }
+    expect(wAfterChats.posts.some((p) => p.channel === 'player_voice')).toBe(false);
+    expect(wAfterChats.posts.length).toBe(0);
+
+    // 6. Advance Tick 1 & Tick 2: verify played character 程岚 (npc_agent) is NEVER puppeted by AI,
+    // AND self-dilemma at Tick 2 says "轮到你（程岚）拍板" instead of "程岚请求你立刻拍板！"
+    await engine.stepOnce(world.worldId);
+    await engine.stepOnce(world.worldId);
+
+    const wTick2 = engine.getWorld(world.worldId)!;
+    const agentAfterTick2 = wTick2.npcs.find((n) => n.id === 'npc_agent')!;
+    expect(agentAfterTick2.currentActivity).toBe('由你亲自掌控行动');
+    expect(wTick2.posts.some((p) => p.authorId === 'npc_agent')).toBe(false);
+    expect(wTick2.posts.some((p) => p.replies.some((r) => r.authorId === 'npc_agent'))).toBe(false);
+    expect(agentAfterTick2.thoughtHistory.length).toBe(0);
+
+    expect(wTick2.activeDilemma?.speakerNpcId).toBe('npc_agent');
+    const dilEvent = wTick2.events.find((e) => e.kind === 'dilemma');
+    expect(dilEvent?.description).toContain('轮到你（程岚）拍板');
+    expect(dilEvent?.description).not.toContain('请求你立刻拍板');
+
     engine.disposeAll();
   });
 

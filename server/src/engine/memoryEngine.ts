@@ -1,4 +1,4 @@
-import type { NpcAgent, WorldState } from '@worldloom/shared';
+import type { NpcAgent, PlayerDialogueTurn, WorldState } from '@worldloom/shared';
 
 export type ClaimTopic =
   | 'layoff'
@@ -508,7 +508,8 @@ export class MemoryEngine {
     npcReply: string,
     innerMonologue: string,
     claims: ExtractedClaim[],
-    presentedClueTitle?: string
+    presentedClueTitle?: string,
+    meta?: Partial<Omit<PlayerDialogueTurn, 'tick' | 'playerText' | 'npcReply' | 'claimSummary'>>
   ): void {
     const state = this.ensureInitialized(world);
     const cleanText = playerText.trim();
@@ -522,13 +523,21 @@ export class MemoryEngine {
         : cleanText.slice(0, 36);
 
     if (!npc.playerConversationHistory) npc.playerConversationHistory = [];
-    npc.playerConversationHistory.push({
+    const turnRecord: PlayerDialogueTurn = {
       tick,
       playerText: cleanText,
       npcReply,
       claimSummary,
-    });
-    if (npc.playerConversationHistory.length > 16) {
+      innerMonologue: meta?.innerMonologue ?? (innerMonologue || undefined),
+      engineUsed: meta?.engineUsed,
+      fallbackReason: meta?.fallbackReason,
+      latencyMs: meta?.latencyMs,
+      moodShiftNote: meta?.moodShiftNote,
+      discoveredClueTitle: meta?.discoveredClueTitle ?? presentedClueTitle,
+      isDeceptive: meta?.isDeceptive,
+    };
+    npc.playerConversationHistory.push(turnRecord);
+    if (npc.playerConversationHistory.length > 24) {
       npc.playerConversationHistory.shift();
     }
 

@@ -208,6 +208,20 @@ export interface NpcBond {
   story: string;
 }
 
+export interface PlayerDialogueTurn {
+  tick: number;
+  playerText: string;
+  npcReply: string;
+  claimSummary?: string;
+  innerMonologue?: string;
+  engineUsed?: string;
+  fallbackReason?: string;
+  latencyMs?: number;
+  moodShiftNote?: string;
+  discoveredClueTitle?: string;
+  isDeceptive?: boolean;
+}
+
 export interface NpcAgent {
   id: string;
   name: string;
@@ -262,12 +276,7 @@ export interface NpcAgent {
   breakingPointTriggered?: boolean;
   breakingPointLabel?: string;
   /** Multi-turn player dialogue history for memory retention & contradiction detection */
-  playerConversationHistory?: Array<{
-    tick: number;
-    playerText: string;
-    npcReply: string;
-    claimSummary?: string;
-  }>;
+  playerConversationHistory?: PlayerDialogueTurn[];
   /** Optional explicit portrait asset identifier */
   portraitId?: string;
 }

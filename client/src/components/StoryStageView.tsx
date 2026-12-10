@@ -1,15 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Crown,
   Eye,
   EyeOff,
   GitBranch,
   Loader2,
-  MessageCircle,
+  MapPin,
   Play,
-  Search,
+  RotateCcw,
   Send,
   Sparkles,
   Swords,
@@ -43,15 +45,28 @@ export interface StoryDialogueResult {
   attitudeNote?: string;
 }
 
-interface DialogueExchange {
-  npcId: string;
+interface ChatTurnEntry {
   tick: number;
   playerText: string;
   npcReply: string;
-  innerThought?: string;
-  isDeceptive?: boolean;
+  claimSummary?: string;
+  innerMonologue?: string;
+  engineUsed?: string;
+  fallbackReason?: string;
+  latencyMs?: number;
+  moodShiftNote?: string;
   discoveredClueTitle?: string;
+  isDeceptive?: boolean;
+  /** Local fallback attitude note from StoryDialogueResult when moodShiftNote is absent */
   attitudeNote?: string;
+}
+
+interface PendingTurnState {
+  npcId: string;
+  tick: number;
+  playerText: string;
+  startedAt: number;
+  initialToastText: string;
 }
 
 interface Props {
@@ -76,7 +91,7 @@ interface Props {
   onReopenDilemma: () => void;
 }
 
-type RightTab = 'feed' | 'cast' | 'timeline';
+type RightTab = 'chat' | 'feed' | 'timeline';
 
 const FALLBACK_QUICK_REPLIES: QuickReplyChip[] = [
   {
@@ -129,17 +144,19 @@ const POST_CHANNEL_BADGE: Record<
   public_square: { label: '当众发言', color: '#E8BE76', bg: 'rgba(212,163,89,0.14)' },
   official_bulletin: { label: '公开表态', color: '#8EE0D8', bg: 'rgba(75,163,155,0.15)' },
   street_gossip: { label: '暗中放风', color: '#FF9C8B', bg: 'rgba(224,90,71,0.15)' },
-  insider_channel: { label: '私下密谈', color: '#C8BCFF', bg: 'rgba(139,127,214,0.16)' },
-  player_voice: { label: '你的介入', color: '#F7D78C', bg: 'rgba(232,190,118,0.2)' },
+  insider_channel: { label: '圈内传闻', color: '#C8BCFF', bg: 'rgba(139,127,214,0.16)' },
+  player_voice: { label: '公开介入', color: '#F7D78C', bg: 'rgba(232,190,118,0.2)' },
 };
 
 const EVENT_KIND_BADGE: Record<string, { label: string; color: string; bg: string }> = {
   dilemma: { label: '危机拍板', color: '#FF9A8B', bg: 'rgba(224,90,71,0.16)' },
-  intervention: { label: '你的介入', color: '#F3D28B', bg: 'rgba(212,163,89,0.18)' },
+  intervention: { label: '剧情出招', color: '#F3D28B', bg: 'rgba(212,163,89,0.18)' },
   breaking_point: { label: '心态崩溃', color: '#FF8675', bg: 'rgba(224,90,71,0.2)' },
   clue_found: { label: '发现线索', color: '#8EE0D8', bg: 'rgba(75,163,155,0.18)' },
   ending: { label: '终局落定', color: '#F5D896', bg: 'rgba(212,163,89,0.22)' },
   turning_point: { label: '局势转折', color: '#CFC5FF', bg: 'rgba(139,127,214,0.18)' },
+  rumor_outbreak: { label: '流言发酵', color: '#FFAC9A', bg: 'rgba(224,90,71,0.15)' },
+  crisis: { label: '危机爆发', color: '#FF9282', bg: 'rgba(224,90,71,0.18)' },
 };
 
 type DramaFeedEntry =
@@ -210,6 +227,74 @@ function getNpcRelationsSummary(world: WorldState, npc: NpcAgent) {
   return tags;
 }
 
+function getRelationToPlayer(
+  world: WorldState,
+  npc: NpcAgent,
+  playedNpcId?: string
+): { label: string; story?: string; tone: 'ally' | 'rival' | 'complex' } {
+  if (playedNpcId) {
+    const playedNpc = world.npcs.find((n) => n.id === playedNpcId);
+    const directBond = npc.bonds?.find((b) => b.targetId === playedNpcId);
+    if (directBond) {
+      return {
+        label: `与你：${directBond.relationTag}`,
+        story: directBond.story,
+        tone: directBond.sentiment,
+      };
+    }
+    const reverseBond = playedNpc?.bonds?.find((b) => b.targetId === npc.id);
+    if (reverseBond) {
+      return {
+        label: `与你：${reverseBond.relationTag}`,
+        story: reverseBond.story,
+        tone: reverseBond.sentiment,
+      };
+    }
+    const score = Math.round(npc.relationships[playedNpcId] ?? 0);
+    if (score >= 30) return { label: '与你：信任度较高', tone: 'ally' };
+    if (score >= 12) return { label: '与你：偏向合作', tone: 'ally' };
+    if (score <= -30) return { label: '与你：关系紧张对立', tone: 'rival' };
+    if (score <= -12) return { label: '与你：心存戒备', tone: 'rival' };
+    return { label: '与你：立场微妙 · 可试探', tone: 'complex' };
+  }
+
+  const topBond = npc.bonds?.[0];
+  if (topBond) {
+    const other = world.npcs.find((n) => n.id === topBond.targetId);
+    const otherName = topBond.targetName || other?.name;
+    return {
+      label: otherName ? `与 ${otherName}：${topBond.relationTag}` : topBond.relationTag,
+      story: topBond.story,
+      tone: topBond.sentiment,
+    };
+  }
+  const fac = world.factions.find((f) => f.id === npc.factionId);
+  return {
+    label: fac ? `阵营：${fac.name}` : '独立角色',
+    tone: 'complex',
+  };
+}
+
+function isRealExternalEngine(engineUsed?: string): boolean {
+  return engineUsed === 'system2_acp' || engineUsed === 'system2_llm';
+}
+
+function isFallbackWarningReason(reason?: string): boolean {
+  if (!reason) return false;
+  return /超时|失败|fallback|timeout|error|断开|异常|不可用|降级|未响应|重试|拒绝|中断/i.test(reason);
+}
+
+function formatActDividerLabel(tick: number, clockLabel: string, matchedBeat?: TurnBeat): string {
+  if (tick === 0) return `序幕 · ${clockLabel}`;
+  if (matchedBeat?.actTitle) {
+    if (matchedBeat.actTitle.includes(`第 ${tick} 幕`) || matchedBeat.actTitle.includes(`第${tick}幕`)) {
+      return matchedBeat.actTitle;
+    }
+    return `第 ${tick} 幕 · ${matchedBeat.actTitle}`;
+  }
+  return `第 ${tick} 幕 · ${clockLabel}`;
+}
+
 export const StoryStageView: React.FC<Props> = ({
   world,
   selectedNpcId,
@@ -231,38 +316,121 @@ export const StoryStageView: React.FC<Props> = ({
   onOpenStoryBriefing,
   onReopenDilemma,
 }) => {
-  const [rightTab, setRightTab] = useState<RightTab>('feed');
+  const [rightTab, setRightTab] = useState<RightTab>('chat');
+  const [hasUnreadFeed, setHasUnreadFeed] = useState(false);
   const [showCardsPopover, setShowCardsPopover] = useState(false);
   const [revealedSubtexts, setRevealedSubtexts] = useState<Record<string, boolean>>({});
+  const [monologueOverrides, setMonologueOverrides] = useState<Record<string, boolean>>({});
+
   const [chatInput, setChatInput] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
-  const [chatError, setChatError] = useState<string | null>(null);
-  const [exchangesByNpc, setExchangesByNpc] = useState<Record<string, DialogueExchange>>({});
+  const [pendingTurn, setPendingTurn] = useState<PendingTurnState | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [lastFailedChat, setLastFailedChat] = useState<{
+    npcId: string;
+    text: string;
+    error: string;
+  } | null>(null);
+  const [turnEnrichments, setTurnEnrichments] = useState<
+    Record<
+      string,
+      {
+        attitudeNote?: string;
+        innerThought?: string;
+        discoveredClueTitle?: string;
+        isDeceptive?: boolean;
+      }
+    >
+  >({});
+  const [fallbackTurnByNpc, setFallbackTurnByNpc] = useState<
+    Record<string, { expectedIndex: number; turn: ChatTurnEntry }>
+  >({});
+
+  const [actedInTick, setActedInTick] = useState<number | null>(null);
+  const [lastActionRipple, setLastActionRipple] = useState<{
+    tick: number;
+    summary: string;
+  } | null>(null);
   const [investigating, setInvestigating] = useState(false);
   const [forking, setForking] = useState(false);
 
   const feedScrollRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
   const lastWorldIdRef = useRef<string>(world.worldId);
+  const lastSeenFeedTickRef = useRef<number>(world.environment.tick);
+  const prevSelectedNpcIdRef = useRef<string | null>(selectedNpcId);
 
-  // Reset local transient UI state when switching to a brand-new world
+  // Unified helper: clicking any NPC anywhere selects them AND switches to Tab 1 Chat
+  const handleSelectNpcAndChat = (npcId: string | null) => {
+    onSelectNpc(npcId);
+    if (npcId) {
+      setRightTab('chat');
+    }
+  };
+
+  // Reset transient UI state when switching to a brand-new world
   useEffect(() => {
     if (lastWorldIdRef.current !== world.worldId) {
       lastWorldIdRef.current = world.worldId;
-      setExchangesByNpc({});
+      lastSeenFeedTickRef.current = world.environment.tick;
+      setHasUnreadFeed(false);
       setRevealedSubtexts({});
+      setMonologueOverrides({});
       setShowCardsPopover(false);
       setChatInput('');
-      setChatError(null);
-      setRightTab('feed');
+      setPendingTurn(null);
+      setLastFailedChat(null);
+      setTurnEnrichments({});
+      setFallbackTurnByNpc({});
+      setActedInTick(null);
+      setLastActionRipple(null);
+      setRightTab('chat');
     }
-  }, [world.worldId]);
+  }, [world.worldId, world.environment.tick]);
 
-  // Smoothly return drama feed scroll to top (newest act) when a new turn lands
+  // Automatically switch to Tab 1 Chat whenever external selection changes to an NPC
   useEffect(() => {
-    if (rightTab === 'feed' && feedScrollRef.current) {
-      feedScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    if (selectedNpcId && selectedNpcId !== prevSelectedNpcIdRef.current) {
+      setRightTab('chat');
+    }
+    prevSelectedNpcIdRef.current = selectedNpcId;
+  }, [selectedNpcId]);
+
+  // Show unread dot on Tab 2 ("📰 全场动态") whenever tick advances while not viewing Feed
+  useEffect(() => {
+    if (world.environment.tick > lastSeenFeedTickRef.current) {
+      if (rightTab === 'feed') {
+        lastSeenFeedTickRef.current = world.environment.tick;
+        setHasUnreadFeed(false);
+      } else {
+        setHasUnreadFeed(true);
+      }
     }
   }, [world.environment.tick, rightTab]);
+
+  // Clear unread dot when user opens Tab 2
+  useEffect(() => {
+    if (rightTab === 'feed') {
+      lastSeenFeedTickRef.current = world.environment.tick;
+      setHasUnreadFeed(false);
+      if (feedScrollRef.current) {
+        feedScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  }, [rightTab, world.environment.tick]);
+
+  // Live elapsed-seconds ticker while waiting for LLM / dialogue response
+  useEffect(() => {
+    if (!sendingChat || !pendingTurn) {
+      setElapsedSec(0);
+      return;
+    }
+    setElapsedSec(Math.max(0, Math.floor((Date.now() - pendingTurn.startedAt) / 1000)));
+    const timer = window.setInterval(() => {
+      setElapsedSec(Math.max(1, Math.floor((Date.now() - pendingTurn.startedAt) / 1000)));
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [sendingChat, pendingTurn]);
 
   const guide = useMemo(
     () => getScenarioGuide(world.scenarioId, world.title),
@@ -293,24 +461,68 @@ export const StoryStageView: React.FC<Props> = ({
 
   const selectedNpc = selectedNpcId ? npcById.get(selectedNpcId) || null : null;
   const isSelectedSelf = Boolean(selectedNpc && playedNpcId && selectedNpc.id === playedNpcId);
-  const firstTalkableNpc = useMemo(
-    () => world.npcs.find((n) => n.id !== playedNpcId) || world.npcs[0] || null,
+  const playedNpc = playedNpcId ? npcById.get(playedNpcId) || null : null;
+  const talkableNpcs = useMemo(
+    () => world.npcs.filter((n) => n.id !== playedNpcId),
     [world.npcs, playedNpcId]
   );
 
   // Quick reply chips for current scenario (max 3 crisp buttons)
   const quickReplies: QuickReplyChip[] = useMemo(() => {
-    const raw = guide.quickReplies && guide.quickReplies.length > 0 ? guide.quickReplies : FALLBACK_QUICK_REPLIES;
+    const raw =
+      guide.quickReplies && guide.quickReplies.length > 0
+        ? guide.quickReplies
+        : FALLBACK_QUICK_REPLIES;
     return raw.slice(0, 3);
   }, [guide]);
 
-  // Build Act-grouped Drama Feed (newest act on top so the player sees what just happened immediately)
+  // Full multi-turn conversation history for the selected NPC (oldest -> newest)
+  const chatTurns: ChatTurnEntry[] = useMemo(() => {
+    if (!selectedNpc || isSelectedSelf) return [];
+    const rawHistory = (selectedNpc.playerConversationHistory || []) as ChatTurnEntry[];
+    const merged: ChatTurnEntry[] = rawHistory.map((item, idx) => {
+      const enrich = turnEnrichments[`${selectedNpc.id}:${idx}`];
+      return {
+        ...item,
+        innerMonologue: item.innerMonologue || enrich?.innerThought,
+        discoveredClueTitle: item.discoveredClueTitle || enrich?.discoveredClueTitle,
+        isDeceptive: item.isDeceptive ?? enrich?.isDeceptive,
+        attitudeNote: enrich?.attitudeNote,
+      };
+    });
+    const fallback = fallbackTurnByNpc[selectedNpc.id];
+    if (fallback && merged.length <= fallback.expectedIndex) {
+      merged.push(fallback.turn);
+    }
+    return merged;
+  }, [selectedNpc, isSelectedSelf, turnEnrichments, fallbackTurnByNpc]);
+
+  const isSendingForSelected = Boolean(
+    sendingChat && pendingTurn && selectedNpc && pendingTurn.npcId === selectedNpc.id
+  );
+
+  // Auto-scroll multi-turn chat history to bottom whenever new turns or live streaming arrive
+  useEffect(() => {
+    if (rightTab !== 'chat' || !selectedNpc || isSelectedSelf) return;
+    const el = chatScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [
+    rightTab,
+    selectedNpc?.id,
+    isSelectedSelf,
+    chatTurns.length,
+    isSendingForSelected,
+    liveThoughtToast?.text,
+  ]);
+
+  // Build clean Public World Evolution Feed grouped by Act (newest act first, ZERO private 1-on-1 chat spam)
   const dramaActGroups = useMemo(() => {
     const entries: DramaFeedEntry[] = [];
     const normalizeForDedup = (s: string) =>
       s.replace(/[\s“”"'「」『』【】《》：:]/g, '');
 
-    const recentConfrontations = (world.confrontations || []).slice(-10);
+    const recentConfrontations = (world.confrontations || []).slice(-12);
     const confrontationPrefixesByTick = new Map<number, string[]>();
     for (const scene of recentConfrontations) {
       entries.push({
@@ -328,7 +540,11 @@ export const StoryStageView: React.FC<Props> = ({
       confrontationPrefixesByTick.set(scene.tick, prefixes);
     }
 
-    for (const post of world.posts.slice(0, 42)) {
+    for (const post of world.posts.slice(0, 48)) {
+      // Strictly exclude raw private 1-on-1 player_voice chat clutter from Public Feed
+      if (post.channel === 'player_voice') continue;
+      if (/^对[^：:]{1,12}说[：:]/.test(post.content.trim())) continue;
+
       const tickPrefixes = confrontationPrefixesByTick.get(post.tick);
       if (tickPrefixes && tickPrefixes.length > 0) {
         const normPost = normalizeForDedup(post.content);
@@ -350,6 +566,7 @@ export const StoryStageView: React.FC<Props> = ({
       });
     }
 
+    // Only public world evolution events (explicitly excludes player_action & private dialogue)
     const featuredKinds = new Set([
       'dilemma',
       'intervention',
@@ -357,9 +574,12 @@ export const StoryStageView: React.FC<Props> = ({
       'clue_found',
       'ending',
       'turning_point',
+      'rumor_outbreak',
+      'crisis',
     ]);
-    for (const ev of world.events.slice(-28)) {
+    for (const ev of world.events.slice(-32)) {
       if (!featuredKinds.has(ev.kind)) continue;
+      if (ev.kind === 'intervention' && /私聊|一对一|交谈/.test(ev.title)) continue;
       entries.push({
         id: `ev_${ev.id}`,
         tick: ev.tick,
@@ -381,11 +601,10 @@ export const StoryStageView: React.FC<Props> = ({
 
     return ticksDesc.map((tick) => {
       const items = byTick.get(tick) || [];
-      // Put confrontations & player voices first within each act so highlights pop
       items.sort((a, b) => {
         const prio = (e: DramaFeedEntry) => {
-          if (e.kind === 'post' && e.post.channel === 'player_voice') return 0;
-          if (e.kind === 'confrontation') return 1;
+          if (e.kind === 'confrontation') return 0;
+          if (e.kind === 'event' && (e.event.kind === 'breaking_point' || e.event.kind === 'dilemma')) return 1;
           if (e.kind === 'event') return 2;
           return 3;
         };
@@ -393,14 +612,10 @@ export const StoryStageView: React.FC<Props> = ({
       });
       const matchedBeat = beatByTick.get(tick);
       const fallbackClock = items[0]?.clockLabel || world.environment.clockLabel;
-      const actLabel =
-        tick === 0
-          ? `序幕 · ${fallbackClock}`
-          : matchedBeat?.actTitle || `第 ${tick} 幕 · ${fallbackClock}`;
       return {
         tick,
-        actLabel,
-        items: items.slice(0, 8),
+        actLabel: formatActDividerLabel(tick, fallbackClock, matchedBeat),
+        items: items.slice(0, 10),
       };
     });
   }, [world.posts, world.confrontations, world.events, turnBeats, world.environment.clockLabel]);
@@ -409,36 +624,75 @@ export const StoryStageView: React.FC<Props> = ({
     if (!selectedNpc || isSelectedSelf || !rawText.trim() || sendingChat) return;
     const text = rawText.trim();
     const targetId = selectedNpc.id;
+    const targetName = selectedNpc.name;
+    const currentTick = world.environment.tick;
+    const prevLen = selectedNpc.playerConversationHistory?.length || 0;
+
     setChatInput('');
-    setChatError(null);
+    setLastFailedChat(null);
     setSendingChat(true);
+    setPendingTurn({
+      npcId: targetId,
+      tick: currentTick,
+      playerText: text,
+      startedAt: Date.now(),
+      initialToastText:
+        liveThoughtToast && liveThoughtToast.npcName === targetName ? liveThoughtToast.text : '',
+    });
+
     try {
       const res = await onSpeakToNpc(targetId, text);
+      setActedInTick(currentTick);
+      setLastActionRipple({
+        tick: currentTick,
+        summary: `你刚与 ${targetName} 交锋已写入本幕记忆`,
+      });
       if (res) {
-        setExchangesByNpc((prev) => ({
+        setTurnEnrichments((prev) => ({
+          ...prev,
+          [`${targetId}:${prevLen}`]: {
+            attitudeNote: res.attitudeNote,
+            innerThought: res.innerThought,
+            discoveredClueTitle: res.discoveredClueTitle,
+            isDeceptive: res.isDeceptive,
+          },
+        }));
+        setFallbackTurnByNpc((prev) => ({
           ...prev,
           [targetId]: {
-            npcId: targetId,
-            tick: world.environment.tick,
-            playerText: text,
-            npcReply: res.reply,
-            innerThought: res.innerThought,
-            isDeceptive: res.isDeceptive,
-            discoveredClueTitle: res.discoveredClueTitle,
-            attitudeNote: res.attitudeNote,
+            expectedIndex: prevLen,
+            turn: {
+              tick: currentTick,
+              playerText: text,
+              npcReply: res.reply,
+              innerMonologue: res.innerThought,
+              isDeceptive: res.isDeceptive,
+              discoveredClueTitle: res.discoveredClueTitle,
+              attitudeNote: res.attitudeNote,
+            },
           },
         }));
       }
     } catch (err) {
-      setChatError(err instanceof Error ? err.message : String(err));
+      setLastFailedChat({
+        npcId: targetId,
+        text,
+        error: err instanceof Error ? err.message : String(err),
+      });
     } finally {
+      setPendingTurn(null);
       setSendingChat(false);
     }
   };
 
-  const handlePlayCard = async (cardId: string) => {
+  const handlePlayCard = async (cardId: string, cardTitle: string) => {
     setShowCardsPopover(false);
     await onIntervene({ kind: 'fate_card', cardId });
+    setActedInTick(world.environment.tick);
+    setLastActionRipple({
+      tick: world.environment.tick,
+      summary: `已打出剧情牌《${cardTitle}》`,
+    });
   };
 
   const handleInvestigate = async () => {
@@ -446,6 +700,11 @@ export const StoryStageView: React.FC<Props> = ({
     setInvestigating(true);
     try {
       await onInvestigateClue(selectedZoneId || world.player.zoneId);
+      setActedInTick(world.environment.tick);
+      setLastActionRipple({
+        tick: world.environment.tick,
+        summary: '已完成现场暗访搜证',
+      });
     } finally {
       setInvestigating(false);
     }
@@ -457,7 +716,7 @@ export const StoryStageView: React.FC<Props> = ({
     try {
       await onForkBranch(
         undefined,
-        `在第 ${world.environment.tick} 幕重演平行世界线`
+        `在第 ${world.environment.tick} 幕分裂另一条结局线`
       );
     } finally {
       setForking(false);
@@ -467,33 +726,47 @@ export const StoryStageView: React.FC<Props> = ({
   const topFateCards = world.fateCards.slice(0, 3);
   const clues = world.clues || [];
   const budget = world.fateBudget;
-  const isRoleMode = persona?.mode === 'role' || world.playMode === 'player';
   const mySpeakerLabel =
     persona?.mode === 'role' ? persona.roleName : '幕后导演';
 
-  // Resolve latest exchange for the selected NPC (session state first, else persisted history)
-  const latestExchange: DialogueExchange | null = useMemo(() => {
-    if (!selectedNpc || isSelectedSelf) return null;
-    if (exchangesByNpc[selectedNpc.id]) return exchangesByNpc[selectedNpc.id];
-    const hist = selectedNpc.playerConversationHistory;
-    if (hist && hist.length > 0) {
-      const last = hist[hist.length - 1];
-      return {
-        npcId: selectedNpc.id,
-        tick: last.tick,
-        playerText: last.playerText,
-        npcReply: last.npcReply,
-      };
-    }
-    return null;
-  }, [selectedNpc, isSelectedSelf, exchangesByNpc]);
+  // Detect whether player has interacted (chatted / played card / investigated) during the current tick
+  const chattedThisTick = useMemo(
+    () =>
+      world.npcs.some((n) =>
+        (n.playerConversationHistory || []).some((t) => t.tick === world.environment.tick)
+      ),
+    [world.npcs, world.environment.tick]
+  );
+  const hasActedThisTick = chattedThisTick || actedInTick === world.environment.tick;
+  const activeRippleForTick =
+    lastActionRipple && lastActionRipple.tick === world.environment.tick ? lastActionRipple : null;
 
   const beatDeltaPills = latestBeat ? formatVitalDeltaPills(latestBeat.vitalDeltas) : [];
+  const selectedRelation =
+    selectedNpc && !isSelectedSelf
+      ? getRelationToPlayer(world, selectedNpc, playedNpcId)
+      : null;
+  const selectedZone = selectedNpc ? zoneById.get(selectedNpc.zoneId) : undefined;
+  const selectedFaction = selectedNpc ? factionById.get(selectedNpc.factionId) : undefined;
+  const selectedMoodSpec = selectedNpc
+    ? MOOD_VISUALS[selectedNpc.dominantMood] || MOOD_VISUALS.calm
+    : MOOD_VISUALS.calm;
+
+  const liveStreamTextForSelected =
+    isSendingForSelected &&
+    pendingTurn &&
+    liveThoughtToast &&
+    selectedNpc &&
+    liveThoughtToast.npcName === selectedNpc.name &&
+    liveThoughtToast.text &&
+    liveThoughtToast.text !== pendingTurn.initialToastText
+      ? liveThoughtToast.text
+      : '';
 
   return (
     <main className="story-stage-layout" data-testid="story-stage-view">
       {/* ====================================================================
-          LEFT COLUMN (58%): Turn Beat Card + 2.5D Theater + Tactile Action Dock
+          LEFT COLUMN (58%): Turn Beat Card + 2.5D Theater + Clean Action Dock
           ==================================================================== */}
       <section className="story-left-stage">
         {/* A. 「本幕变故播报卡」 */}
@@ -527,13 +800,15 @@ export const StoryStageView: React.FC<Props> = ({
                 </span>
                 <span
                   style={{
-                    fontSize: 13,
+                    fontSize: 12.8,
                     fontWeight: 600,
                     color: '#F3EBDC',
                     lineHeight: 1.45,
                   }}
                 >
-                  序幕已拉开 · 你可以先点任意角色聊一句，或直接按下方「推进第 1 幕」看变故发生！
+                  {hasActedThisTick
+                    ? `✓ ${activeRippleForTick?.summary || '你已先手落子'} — 可继续找别人聊，或按下方「推进第 1 幕 · 看连锁反应」看全员接招！`
+                    : '序幕已开 · 先在右侧选人私聊套话或打一张剧情牌，再点下方「推进第 1 幕」看你的行动引爆连锁反应！'}
                 </span>
               </div>
 
@@ -641,7 +916,7 @@ export const StoryStageView: React.FC<Props> = ({
             <div
               className="serif"
               style={{
-                fontSize: 15,
+                fontSize: 14.5,
                 fontWeight: 800,
                 color: '#FAF3E3',
                 lineHeight: 1.38,
@@ -660,18 +935,18 @@ export const StoryStageView: React.FC<Props> = ({
                     <div
                       key={`${latestBeat.tick}_chg_${idx}`}
                       onClick={() => {
-                        if (matchedActor) onSelectNpc(matchedActor.id);
+                        if (matchedActor) handleSelectNpcAndChat(matchedActor.id);
                       }}
                       style={{
                         display: 'flex',
                         alignItems: 'baseline',
                         gap: 7,
-                        fontSize: 12.2,
+                        fontSize: 12,
                         color: '#E5DCCB',
                         lineHeight: 1.45,
                         cursor: matchedActor ? 'pointer' : 'default',
                       }}
-                      title={matchedActor ? `点击与 ${matchedActor.name} 交谈` : undefined}
+                      title={matchedActor ? `点击与 ${matchedActor.name} 一对一对话` : undefined}
                     >
                       <span
                         style={{
@@ -703,6 +978,28 @@ export const StoryStageView: React.FC<Props> = ({
                 })}
               </div>
             )}
+
+            {/* 1-Line Vivid Sandbox Loop Feedback Cue when Player Acted in Current Tick */}
+            {hasActedThisTick && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  paddingTop: 5,
+                  borderTop: '1px dashed rgba(75, 163, 155, 0.3)',
+                  fontSize: 11.5,
+                  color: '#9BE8E0',
+                  lineHeight: 1.4,
+                }}
+              >
+                <span className="story-cta-ripple-dot" />
+                <span>
+                  {activeRippleForTick?.summary || '你本幕的私聊与干预已生效'} — 可继续找其他人试探，或点下方「推进第{' '}
+                  {world.environment.tick + 1} 幕 · 看连锁反应」看全员如何接招！
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -714,7 +1011,7 @@ export const StoryStageView: React.FC<Props> = ({
             selectedZoneId={selectedZoneId}
             liveThoughtToast={liveThoughtToast}
             compactStoryMode={true}
-            onSelectNpc={(id) => onSelectNpc(id)}
+            onSelectNpc={handleSelectNpcAndChat}
             onSelectZone={onSelectZone}
             onMovePlayer={onMovePlayer}
           />
@@ -736,7 +1033,7 @@ export const StoryStageView: React.FC<Props> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Zap size={14} color="#E8BE76" />
                   <strong style={{ fontSize: 13, color: '#F6EBD6' }}>
-                    出招 · 精选剧情牌
+                    出招 · 精选剧情牌与搜证
                   </strong>
                   {budget && !budget.unlimitedSandbox && (
                     <span
@@ -833,7 +1130,7 @@ export const StoryStageView: React.FC<Props> = ({
                       <button
                         className="btn btn-sm btn-primary"
                         disabled={disabled}
-                        onClick={() => handlePlayCard(card.id)}
+                        onClick={() => void handlePlayCard(card.id, card.title)}
                         style={{ width: '100%', padding: '5px 8px' }}
                       >
                         {cdLeft > 0 ? `冷却 ${cdLeft} 幕` : notEnoughPoints ? '命运点不足' : '打出此牌'}
@@ -843,43 +1140,42 @@ export const StoryStageView: React.FC<Props> = ({
                 })}
               </div>
 
-              {isRoleMode && (
-                <div
-                  style={{
-                    marginTop: 10,
-                    paddingTop: 9,
-                    borderTop: '1px solid rgba(232, 223, 200, 0.09)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                  }}
-                >
-                  <div style={{ fontSize: 11.5, color: '#A6B5C8' }}>
-                    {clues.length > 0 ? (
-                      <>
-                        已搜集 <strong style={{ color: '#8EE0D8' }}>{clues.length}</strong> 条线索 · 最新：
-                        <span style={{ color: '#F3E8D2' }}>《{clues[clues.length - 1].title}》</span>
-                      </>
-                    ) : (
-                      '在当前场景暗中排查，可能找到扭转局面的关键物证'
-                    )}
-                  </div>
-                  <button
-                    className="btn btn-sm btn-teal"
-                    disabled={investigating}
-                    onClick={handleInvestigate}
-                    data-testid="story-investigate-btn"
-                  >
-                    {investigating ? <Loader2 size={12} className="story-spin" /> : <Search size={12} />}
-                    🔍 搜查现场线索
-                  </button>
+              <div
+                style={{
+                  marginTop: 10,
+                  paddingTop: 9,
+                  borderTop: '1px solid rgba(232, 223, 200, 0.09)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <div style={{ fontSize: 11.5, color: '#A6B5C8', minWidth: 0 }}>
+                  {clues.length > 0 ? (
+                    <>
+                      已搜集 <strong style={{ color: '#8EE0D8' }}>{clues.length}</strong> 条线索 · 最新：
+                      <span style={{ color: '#F3E8D2' }}>《{clues[clues.length - 1].title}》</span>
+                    </>
+                  ) : (
+                    '在当前场景暗中排查，寻找能扭转局势的关键实证'
+                  )}
                 </div>
-              )}
+                <button
+                  className="btn btn-sm btn-teal"
+                  disabled={investigating}
+                  onClick={() => void handleInvestigate()}
+                  data-testid="story-investigate-btn"
+                  style={{ flexShrink: 0 }}
+                >
+                  {investigating && <Loader2 size={12} className="story-spin" />}
+                  🔍 搜证
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Top Row: Quick Cast Avatar Strip */}
+          {/* Top Row: Quick Cast Avatar Strip with Chat Count Badges */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
             <span
               style={{
@@ -890,7 +1186,7 @@ export const StoryStageView: React.FC<Props> = ({
                 flexShrink: 0,
               }}
             >
-              点头像对话
+              点头像一对一对话
             </span>
             <div className="story-cast-strip">
               {world.npcs.map((npc) => {
@@ -898,14 +1194,21 @@ export const StoryStageView: React.FC<Props> = ({
                 const isSel = selectedNpcId === npc.id;
                 const isSpot = spotlightSet.has(npc.id);
                 const fac = factionById.get(npc.factionId);
+                const chatCount = npc.playerConversationHistory?.length || 0;
                 return (
                   <button
                     key={npc.id}
                     type="button"
                     className={`story-cast-chip ${isSel ? 'active' : ''} ${isSelf ? 'self' : ''} ${isSpot ? 'spotlight' : ''}`}
-                    onClick={() => onSelectNpc(npc.id)}
+                    onClick={() => handleSelectNpcAndChat(npc.id)}
                     data-testid={`story-cast-chip-${npc.id}`}
-                    title={isSelf ? `${npc.name}（你当前扮演的角色）` : `点击与 ${npc.name}（${npc.role}）对话`}
+                    title={
+                      isSelf
+                        ? `${npc.name}（你当前扮演的角色）`
+                        : chatCount > 0
+                          ? `点击查看与 ${npc.name} 的 ${chatCount} 轮对话记录`
+                          : `点击与 ${npc.name}（${npc.role}）一对一对话`
+                    }
                   >
                     <CharacterPortrait
                       npc={npc}
@@ -932,7 +1235,16 @@ export const StoryStageView: React.FC<Props> = ({
                         你
                       </span>
                     )}
-                    {!isSelf && isSpot && (
+                    {!isSelf && chatCount > 0 && (
+                      <span
+                        className="story-cast-chat-count mono"
+                        data-testid={`cast-chat-count-${npc.id}`}
+                        title={`已对话 ${chatCount} 轮`}
+                      >
+                        💬 {chatCount}
+                      </span>
+                    )}
+                    {!isSelf && isSpot && chatCount === 0 && (
                       <span
                         style={{
                           width: 6,
@@ -950,7 +1262,7 @@ export const StoryStageView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Bottom Row: 3 Unmistakable Actions */}
+          {/* Bottom Row: ONLY 2 Unmistakable Actions */}
           <div
             style={{
               display: 'flex',
@@ -959,38 +1271,33 @@ export const StoryStageView: React.FC<Props> = ({
               gap: 10,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button
-                type="button"
-                className={`btn ${showCardsPopover ? 'btn-teal' : ''}`}
-                onClick={() => setShowCardsPopover((v) => !v)}
-                style={{
-                  borderColor: showCardsPopover ? '#4BA39B' : 'rgba(212, 163, 89, 0.36)',
-                  padding: '8px 13px',
-                }}
-                data-testid="story-cards-toggle-btn"
-              >
-                <Zap size={14} color="#E8BE76" />
-                出招 / 剧情牌
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-ghost"
-                disabled={forking}
-                onClick={handleFork}
-                style={{
-                  borderColor: 'rgba(232, 223, 200, 0.14)',
-                  padding: '8px 12px',
-                  color: '#C7D1E0',
-                }}
-                title="锁定当前这一幕分裂出平行世界线，试试完全不同的改命路径"
-                data-testid="story-fork-btn"
-              >
-                {forking ? <Loader2 size={13} className="story-spin" /> : <GitBranch size={13} color="#D4A359" />}
-                悔棋 / 平行重演
-              </button>
-            </div>
+            <button
+              type="button"
+              className={`btn ${showCardsPopover ? 'btn-teal' : ''}`}
+              onClick={() => setShowCardsPopover((v) => !v)}
+              style={{
+                borderColor: showCardsPopover ? '#4BA39B' : 'rgba(212, 163, 89, 0.38)',
+                padding: '8px 14px',
+              }}
+              data-testid="story-cards-toggle-btn"
+            >
+              ⚡ 出招 / 剧情牌
+              {clues.length > 0 && (
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: 10,
+                    padding: '1px 6px',
+                    borderRadius: 99,
+                    background: 'rgba(75, 163, 155, 0.2)',
+                    color: '#8EE6DC',
+                    marginLeft: 2,
+                  }}
+                >
+                  🔍 {clues.length}
+                </span>
+              )}
+            </button>
 
             {/* BIG GOLD PRIMARY CTA */}
             {world.status === 'completed' ? (
@@ -1001,7 +1308,7 @@ export const StoryStageView: React.FC<Props> = ({
                 data-testid="next-act-btn"
               >
                 <Trophy size={15} />
-                🏆 查看大结局
+                查看大结局
               </button>
             ) : world.activeDilemma ? (
               <button
@@ -1011,7 +1318,7 @@ export const StoryStageView: React.FC<Props> = ({
                 data-testid="next-act-btn"
               >
                 <AlertTriangle size={15} />
-                ⚡ 拍板本幕危机抉择
+                拍板本幕危机抉择
               </button>
             ) : (
               <button
@@ -1029,6 +1336,12 @@ export const StoryStageView: React.FC<Props> = ({
                     <Loader2 size={15} className="story-spin" />
                     推演第 {world.environment.tick + 1} 幕变故中…
                   </>
+                ) : hasActedThisTick ? (
+                  <>
+                    <span className="story-cta-ripple-dot story-cta-ripple-dot--dark" />
+                    <Play size={14} fill="currentColor" />
+                    推进第 {world.environment.tick + 1} 幕 · 看连锁反应
+                  </>
                 ) : (
                   <>
                     <Play size={14} fill="currentColor" />
@@ -1042,11 +1355,25 @@ export const StoryStageView: React.FC<Props> = ({
       </section>
 
       {/* ====================================================================
-          RIGHT COLUMN (42%): Clean Drama Script Feed + Inline Character Dialogue
+          RIGHT COLUMN (42%): 3 Crystal-Clear, Non-Overlapping Views
+          Tab 1: 💬 一对一对话 (Full-Height) | Tab 2: 📰 全场动态 | Tab 3: 📜 人物与回溯
           ==================================================================== */}
       <aside className="story-right-feed">
-        {/* Clean 3-Pill Header ONLY */}
+        {/* Clean 3-Tab Header */}
         <div className="story-tab-bar" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={rightTab === 'chat'}
+            className={`story-tab-pill ${rightTab === 'chat' ? 'active' : ''}`}
+            onClick={() => setRightTab('chat')}
+            data-testid="story-tab-chat"
+          >
+            <span className="story-tab-label">
+              💬 对话 · {selectedNpc && !isSelectedSelf ? selectedNpc.name : '选人开聊'}
+            </span>
+          </button>
+
           <button
             type="button"
             role="tab"
@@ -1055,20 +1382,16 @@ export const StoryStageView: React.FC<Props> = ({
             onClick={() => setRightTab('feed')}
             data-testid="story-tab-feed"
           >
-            <MessageCircle size={13} />
-            剧情实况
+            <span className="story-tab-label">📰 全场动态</span>
+            {hasUnreadFeed && (
+              <span
+                className="story-tab-unread-dot"
+                data-testid="feed-unread-dot"
+                title="有新一幕公开剧情动态"
+              />
+            )}
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={rightTab === 'cast'}
-            className={`story-tab-pill ${rightTab === 'cast' ? 'active' : ''}`}
-            onClick={() => setRightTab('cast')}
-            data-testid="story-tab-cast"
-          >
-            <Users size={13} />
-            人物与关系 ({world.npcs.length})
-          </button>
+
           <button
             type="button"
             role="tab"
@@ -1077,168 +1400,642 @@ export const StoryStageView: React.FC<Props> = ({
             onClick={() => setRightTab('timeline')}
             data-testid="story-tab-timeline"
           >
-            <Clock size={13} />
-            时间回溯 ({turnBeats.length})
+            <span className="story-tab-label">📜 人物与回溯</span>
           </button>
         </div>
 
-        {/* Tab Body Scroll Area */}
-        <div className="story-feed-scroll" ref={feedScrollRef}>
-          {/* TAB 1: 「剧情实况」 Clean Act-Grouped Drama Feed */}
-          {rightTab === 'feed' && (
-            <>
-              {dramaActGroups.length === 0 ? (
+        {/* ==================================================================
+            TAB 1: FULL-HEIGHT 「💬 一对一对话」
+            ================================================================== */}
+        {rightTab === 'chat' && (
+          <div className="story-chat-panel" data-testid="story-chat-panel">
+            {!selectedNpc || isSelectedSelf ? (
+              <div className="story-feed-scroll">
+                {/* Compact "你的角色与目标" Card */}
                 <div
-                  className="story-drama-card"
-                  style={{
-                    borderColor: 'rgba(212, 163, 89, 0.34)',
-                    background: 'linear-gradient(155deg, rgba(28,34,48,0.88), rgba(16,21,31,0.92))',
-                    padding: '16px 16px',
-                    gap: 10,
-                  }}
+                  className="story-drama-card story-drama-card--player"
+                  data-testid="story-self-goal-card"
+                  style={{ padding: '13px 14px', gap: 10 }}
                 >
-                  <div className="serif" style={{ fontSize: 16, fontWeight: 800, color: '#F6EBD6' }}>
-                    序幕 · 《{world.title}》
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                      {playedNpc ? (
+                        <CharacterPortrait
+                          npc={playedNpc}
+                          theme={world.theme}
+                          factionColor={factionById.get(playedNpc.factionId)?.color}
+                          size="sm"
+                          shape="circle"
+                          showMoodBadge={false}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: '50%',
+                            background: 'rgba(212,163,89,0.2)',
+                            border: '1px solid rgba(232,190,118,0.55)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            color: '#F5D68E',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Crown size={18} />
+                        </div>
+                      )}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <strong style={{ fontSize: 13.8, color: '#F9E1A4' }}>
+                            {persona?.mode === 'role'
+                              ? `★ 你正在扮演：${persona.roleName}`
+                              : '🎬 幕后导演模式'}
+                          </strong>
+                          {persona?.title && (
+                            <span style={{ fontSize: 11.2, color: '#B3BDCE' }}>
+                              {persona.title}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 12.2, color: '#EFE5D0', marginTop: 3, lineHeight: 1.5 }}>
+                          <strong style={{ color: '#E8BE76' }}>本局目标：</strong>
+                          {persona?.goalSummary || guide.hookOneLiner}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={onOpenStoryBriefing}
+                      style={{ flexShrink: 0, borderColor: 'rgba(232,190,118,0.4)' }}
+                    >
+                      切换身份
+                    </button>
                   </div>
-                  <div style={{ fontSize: 13, color: '#DDD3BF', lineHeight: 1.6 }}>
-                    {guide.hookOneLiner}
-                  </div>
-                  <div style={{ fontSize: 12, color: '#9BA9BD', lineHeight: 1.55 }}>
-                    点击左下角「推进第 1 幕」看人物开始博弈，或现在就点任意人物头像先探探口风。
+
+                  {/* Crystal-clear 3-step sandbox loop guide */}
+                  <div className="story-loop-guide">
+                    <span>① 选人私聊套话 / 施压</span>
+                    <span className="story-loop-arrow">→</span>
+                    <span>② 打出剧情牌 / 搜证</span>
+                    <span className="story-loop-arrow">→</span>
+                    <span>③ 点左下角推进下一幕看连锁反应</span>
                   </div>
                 </div>
-              ) : (
-                dramaActGroups.map((group) => (
-                  <div key={`act_${group.tick}`} style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-                    <div className="story-act-divider serif">{group.actLabel}</div>
 
-                    {group.items.map((entry) => {
-                      if (entry.kind === 'confrontation') {
-                        const sc = entry.scene;
-                        return (
-                          <div key={entry.id} className="story-drama-card story-drama-card--clash">
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 8,
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <Swords size={13} color="#FF8E7E" />
-                                <strong style={{ fontSize: 12.5, color: '#FFD9D1' }}>
-                                  {sc.initiatorName} × {sc.targetName}
-                                </strong>
-                                <span style={{ fontSize: 11, color: '#A5989B' }}>{sc.zoneName}</span>
-                              </div>
-                              <span
-                                style={{
-                                  fontSize: 10.5,
-                                  fontWeight: 700,
-                                  padding: '2px 7px',
-                                  borderRadius: 99,
-                                  background: 'rgba(224, 90, 71, 0.2)',
-                                  color: '#FF9A8B',
-                                }}
-                              >
-                                正面交锋
-                              </span>
-                            </div>
+                {/* Clickable Character Cards to Start Chatting Immediately */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      fontSize: 11.8,
+                      fontWeight: 700,
+                      color: '#C7B695',
+                      letterSpacing: '0.03em',
+                    }}
+                  >
+                    <span>挑一位关键人物，立刻开始一对一对话</span>
+                    <span className="mono" style={{ fontSize: 11, color: '#8391A8' }}>
+                      共 {talkableNpcs.length} 人
+                    </span>
+                  </div>
 
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                              {sc.exchanges.slice(0, 2).map((ex, i) => (
-                                <div
-                                  key={`${sc.id}_ex_${i}`}
-                                  style={{
-                                    fontSize: 12.5,
-                                    color: '#F2E9D8',
-                                    lineHeight: 1.5,
-                                  }}
-                                >
-                                  <strong style={{ color: i === 0 ? '#FFB0A0' : '#D2C7FF' }}>
-                                    {ex.speakerName}：
-                                  </strong>
-                                  “{ex.speech}”
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      }
+                  {talkableNpcs.map((npc) => {
+                    const fac = factionById.get(npc.factionId);
+                    const mood = MOOD_VISUALS[npc.dominantMood] || MOOD_VISUALS.calm;
+                    const rel = getRelationToPlayer(world, npc, playedNpcId);
+                    const zone = zoneById.get(npc.zoneId);
+                    const count = npc.playerConversationHistory?.length || 0;
+                    const lastLine =
+                      count > 0
+                        ? npc.playerConversationHistory![count - 1].npcReply
+                        : null;
 
-                      if (entry.kind === 'event') {
-                        const ev = entry.event;
-                        const badge = EVENT_KIND_BADGE[ev.kind] || {
-                          label: '剧情动态',
-                          color: '#E8BE76',
-                          bg: 'rgba(212,163,89,0.14)',
-                        };
-                        return (
+                    return (
+                      <div
+                        key={npc.id}
+                        className="story-picker-card"
+                        onClick={() => handleSelectNpcAndChat(npc.id)}
+                        data-testid={`chat-picker-card-${npc.id}`}
+                      >
+                        <CharacterPortrait
+                          npc={npc}
+                          theme={world.theme}
+                          factionColor={fac?.color}
+                          size="sm"
+                          shape="circle"
+                          showMoodBadge={false}
+                        />
+                        <div style={{ flex: 1, minWidth: 0 }}>
                           <div
-                            key={entry.id}
-                            className={`story-drama-card ${ev.kind === 'intervention' ? 'story-drama-card--player' : ''}`}
-                            style={{ padding: '9px 12px', gap: 4 }}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              flexWrap: 'wrap',
+                              marginBottom: 2,
+                            }}
                           >
+                            <strong style={{ fontSize: 13.5, color: '#F7EFE0' }}>{npc.name}</strong>
+                            <span style={{ fontSize: 11.2, color: '#97A5BC' }}>{npc.role}</span>
+                            <span
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 700,
+                                padding: '1px 6px',
+                                borderRadius: 99,
+                                border: `1px solid ${mood.color}55`,
+                                color: mood.color,
+                              }}
+                            >
+                              {mood.label}
+                            </span>
+                            {count > 0 && (
+                              <span className="story-cast-chat-count mono">已聊 {count} 轮</span>
+                            )}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 11.5,
+                              color: '#B8C4D8',
+                              lineHeight: 1.45,
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {lastLine ? `上次回复：“${lastLine}”` : `${rel.label}${zone ? ` · ${zone.name}` : ''}`}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          style={{ flexShrink: 0, padding: '5px 10px' }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectNpcAndChat(npc.id);
+                          }}
+                        >
+                          找 {npc.name} 说话
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* 1. Compact Character Header */}
+                <div className="story-chat-header" data-testid="story-chat-header">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                    <CharacterPortrait
+                      npc={selectedNpc}
+                      theme={world.theme}
+                      factionColor={selectedFaction?.color}
+                      size="sm"
+                      shape="circle"
+                      showMoodBadge={false}
+                    />
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <strong style={{ fontSize: 14, color: '#FAF3E3' }}>{selectedNpc.name}</strong>
+                        <span style={{ fontSize: 11.5, color: '#9BA9C0' }}>{selectedNpc.role}</span>
+                        <span
+                          style={{
+                            fontSize: 10.2,
+                            fontWeight: 700,
+                            padding: '1px 7px',
+                            borderRadius: 99,
+                            border: `1px solid ${selectedMoodSpec.color}66`,
+                            color: selectedMoodSpec.color,
+                            background: `${selectedMoodSpec.color}16`,
+                          }}
+                        >
+                          {selectedMoodSpec.label}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          marginTop: 3,
+                          fontSize: 11.2,
+                          color: '#B5C2D6',
+                          minWidth: 0,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        {selectedRelation && (
+                          <span
+                            style={{
+                              color:
+                                selectedRelation.tone === 'ally'
+                                  ? '#8CE3DA'
+                                  : selectedRelation.tone === 'rival'
+                                    ? '#FFA495'
+                                    : '#E9C682',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {selectedRelation.label}
+                          </span>
+                        )}
+                        {selectedZone && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                              color: '#8D9CB3',
+                            }}
+                          >
+                            <MapPin size={11} />
+                            {selectedZone.name}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    onClick={() => onSelectNpc(null)}
+                    style={{ flexShrink: 0, fontSize: 11.5, padding: '4px 8px' }}
+                    title="返回选人列表"
+                  >
+                    <Users size={12} />
+                    换人
+                  </button>
+                </div>
+
+                {/* 2. Full Scrollable Multi-Turn Chat History */}
+                <div
+                  className="story-chat-thread"
+                  ref={chatScrollRef}
+                  data-testid="story-chat-history"
+                >
+                  {chatTurns.length === 0 && !isSendingForSelected && (
+                    <div className="story-chat-opener" data-testid="story-chat-opener">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#E8BE76', fontWeight: 700, fontSize: 12 }}>
+                        <Sparkles size={13} />
+                        尚未与 {selectedNpc.name} 交谈 · 人物底细
+                      </div>
+                      <div style={{ fontSize: 12.6, color: '#EAE1CE', lineHeight: 1.58 }}>
+                        {selectedNpc.bio}
+                      </div>
+                      {selectedRelation?.story && (
+                        <div
+                          style={{
+                            fontSize: 11.8,
+                            color: '#B8C6DB',
+                            padding: '6px 9px',
+                            borderRadius: 7,
+                            background: 'rgba(212, 163, 89, 0.08)',
+                            borderLeft: '2.5px solid rgba(232, 190, 118, 0.55)',
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          {selectedRelation.story}
+                        </div>
+                      )}
+                      <div style={{ fontSize: 11.4, color: '#8F9EB5', lineHeight: 1.45 }}>
+                        点下方快捷话术立刻开场，或在输入框自由发问——TA 会记住你们聊过的每一句，并把影响带进下一幕！
+                      </div>
+                    </div>
+                  )}
+
+                  {chatTurns.map((turn, idx) => {
+                    const turnKey = `${selectedNpc.id}:${idx}`;
+                    const isLatest = idx === chatTurns.length - 1;
+                    const monologueOpen =
+                      monologueOverrides[turnKey] !== undefined
+                        ? monologueOverrides[turnKey]
+                        : isLatest;
+                    const realLlm = isRealExternalEngine(turn.engineUsed);
+                    const showFallbackWarn = !realLlm && isFallbackWarningReason(turn.fallbackReason);
+                    const impactNote = turn.moodShiftNote || turn.attitudeNote;
+
+                    return (
+                      <div
+                        key={turnKey}
+                        className="chat-turn-block"
+                        data-testid="chat-turn-item"
+                      >
+                        {/* Player Message (Right-aligned Warm Gold Bubble) */}
+                        <div className="chat-row-player">
+                          <div className="chat-bubble-player">
+                            <div className="chat-bubble-meta chat-bubble-meta--player">
+                              <span>你（{mySpeakerLabel}）</span>
+                              <span className="mono">第 {turn.tick} 幕</span>
+                            </div>
+                            <div className="chat-bubble-text">{turn.playerText}</div>
+                          </div>
+                        </div>
+
+                        {/* NPC Reply (Left-aligned Dark Glass Bubble) */}
+                        <div className="chat-row-npc">
+                          <div style={{ flexShrink: 0, marginTop: 2 }}>
+                            <CharacterPortrait
+                              npc={selectedNpc}
+                              theme={world.theme}
+                              factionColor={selectedFaction?.color}
+                              size="xs"
+                              shape="circle"
+                              showMoodBadge={false}
+                            />
+                          </div>
+
+                          <div className="chat-bubble-npc-wrap">
+                            <div className="chat-bubble-npc">
+                              <div className="chat-bubble-meta chat-bubble-meta--npc">
+                                <strong>{selectedNpc.name}</strong>
+                                <span className="mono" style={{ color: '#7F8DA5' }}>
+                                  第 {turn.tick} 幕
+                                </span>
+                              </div>
+                              <div className="chat-bubble-text">{turn.npcReply}</div>
+
+                              {/* Collapsible Inner Monologue */}
+                              {turn.innerMonologue && (
+                                <div style={{ marginTop: 6 }}>
+                                  <button
+                                    type="button"
+                                    className="chat-monologue-toggle"
+                                    onClick={() =>
+                                      setMonologueOverrides((prev) => ({
+                                        ...prev,
+                                        [turnKey]: !monologueOpen,
+                                      }))
+                                    }
+                                  >
+                                    <span>💭 TA 心里真想的是…</span>
+                                    {monologueOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                  </button>
+                                  {monologueOpen && (
+                                    <div className="chat-monologue-box">
+                                      {turn.innerMonologue}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Honest Engine Attribution + Concrete Sandbox Impact Chips */}
+                            <div className="chat-meta-footer">
+                              {realLlm ? (
+                                <span
+                                  className="chat-engine-tag chat-engine-tag--llm mono"
+                                  data-testid="chat-engine-tag"
+                                >
+                                  🟢 真实大模型
+                                  {turn.latencyMs ? ` · ${(turn.latencyMs / 1000).toFixed(1)}s` : ''}
+                                </span>
+                              ) : (
+                                <span
+                                  className="chat-engine-tag chat-engine-tag--local mono"
+                                  data-testid="chat-engine-tag"
+                                >
+                                  ⚡ 本地推演
+                                </span>
+                              )}
+
+                              {impactNote && (
+                                <span
+                                  className="chat-impact-chip chat-impact-chip--mood"
+                                  data-testid="chat-impact-chip"
+                                >
+                                  {impactNote}
+                                </span>
+                              )}
+
+                              {turn.discoveredClueTitle && (
+                                <span
+                                  className="chat-impact-chip chat-impact-chip--clue"
+                                  data-testid="chat-clue-chip"
+                                >
+                                  🔍 获线索《{turn.discoveredClueTitle}》
+                                </span>
+                              )}
+
+                              {turn.isDeceptive && (
+                                <span className="chat-impact-chip chat-impact-chip--deceptive">
+                                  🎭 话中有保留
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Unmistakable Fallback Warning Strip with 1-Click Retry */}
+                            {showFallbackWarn && (
+                              <div className="chat-fallback-warn" data-testid="chat-fallback-warn">
+                                <span style={{ flex: 1, minWidth: 0 }}>
+                                  ⚠️ 大模型暂未响应（{turn.fallbackReason}），本条为本地兜底
+                                </span>
+                                <button
+                                  type="button"
+                                  className="chat-retry-btn"
+                                  disabled={sendingChat}
+                                  onClick={() => void handleSendDialogue(turn.playerText)}
+                                >
+                                  <RotateCcw size={11} />
+                                  重试本句
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Optimistic In-Flight Turn & Live Streaming Thinking Bubble */}
+                  {isSendingForSelected && pendingTurn && (
+                    <div className="chat-turn-block" data-testid="chat-turn-pending">
+                      <div className="chat-row-player">
+                        <div className="chat-bubble-player">
+                          <div className="chat-bubble-meta chat-bubble-meta--player">
+                            <span>你（{mySpeakerLabel}）</span>
+                            <span className="mono">第 {pendingTurn.tick} 幕</span>
+                          </div>
+                          <div className="chat-bubble-text">{pendingTurn.playerText}</div>
+                        </div>
+                      </div>
+
+                      <div className="chat-row-npc">
+                        <div style={{ flexShrink: 0, marginTop: 2 }}>
+                          <CharacterPortrait
+                            npc={selectedNpc}
+                            theme={world.theme}
+                            factionColor={selectedFaction?.color}
+                            size="xs"
+                            shape="circle"
+                            showMoodBadge={false}
+                          />
+                        </div>
+                        <div className="chat-bubble-npc-wrap">
+                          <div className="chat-bubble-npc chat-bubble-npc--thinking">
                             <div
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: 8,
+                                gap: 7,
+                                fontSize: 12.2,
+                                color: '#E8BE76',
+                                fontWeight: 600,
                               }}
                             >
-                              <strong style={{ fontSize: 12.5, color: '#F5ECDA' }}>{ev.title}</strong>
-                              <span
-                                style={{
-                                  fontSize: 10,
-                                  fontWeight: 700,
-                                  padding: '2px 7px',
-                                  borderRadius: 99,
-                                  background: badge.bg,
-                                  color: badge.color,
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {badge.label}
+                              <Loader2 size={13} className="story-spin" />
+                              <span>
+                                {selectedNpc.name} 正在思考… ({elapsedSec}s)
                               </span>
                             </div>
-                            <div
-                              style={{
-                                fontSize: 12.2,
-                                color: '#C5CEDD',
-                                lineHeight: 1.5,
-                                display: '-webkit-box',
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: 'vertical',
-                                overflow: 'hidden',
-                              }}
-                            >
-                              {ev.description}
-                            </div>
+                            {liveStreamTextForSelected && (
+                              <div
+                                style={{
+                                  marginTop: 6,
+                                  fontSize: 12,
+                                  color: '#D2C8FF',
+                                  lineHeight: 1.5,
+                                  paddingTop: 6,
+                                  borderTop: '1px dashed rgba(212, 163, 89, 0.22)',
+                                }}
+                              >
+                                {liveStreamTextForSelected}
+                              </div>
+                            )}
                           </div>
-                        );
-                      }
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
-                      // Standard Drama Beat Card (SocialPost)
-                      const post = entry.post;
-                      const isPlayerPost = post.channel === 'player_voice';
-                      const directAuthorNpc = npcById.get(post.authorId);
-                      const authorNpc =
-                        directAuthorNpc ||
-                        (isPlayerPost && playedNpcId ? npcById.get(playedNpcId) : undefined);
-                      const authorFac = authorNpc ? factionById.get(authorNpc.factionId) : undefined;
-                      const zone = zoneById.get(post.zoneId);
-                      const badge =
-                        POST_CHANNEL_BADGE[post.channel] || POST_CHANNEL_BADGE.public_square;
-                      const subtextOpen = Boolean(revealedSubtexts[post.id]);
+                  {/* Hard Request Error with Retry */}
+                  {lastFailedChat && lastFailedChat.npcId === selectedNpc.id && (
+                    <div className="chat-fallback-warn">
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        ⚠️ 发送失败：{lastFailedChat.error}
+                      </span>
+                      <button
+                        type="button"
+                        className="chat-retry-btn"
+                        disabled={sendingChat}
+                        onClick={() => void handleSendDialogue(lastFailedChat.text)}
+                      >
+                        <RotateCcw size={11} />
+                        重试本句
+                      </button>
+                    </div>
+                  )}
+                </div>
 
+                {/* 3. Anchored Input Footer (Quick-Reply Chips + Free-Text Input + Send) */}
+                <div className="story-chat-footer">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {quickReplies.map((chip, idx) => {
+                      const resolvedLine = chip.template.replace(/\{name\}/g, selectedNpc.name);
                       return (
-                        <div
-                          key={entry.id}
-                          className={`story-drama-card ${isPlayerPost ? 'story-drama-card--player' : ''}`}
+                        <button
+                          key={`${chip.label}_${idx}`}
+                          type="button"
+                          disabled={sendingChat}
+                          className={`quick-reply-chip quick-reply-chip--${chip.tone}`}
+                          onClick={() => void handleSendDialogue(resolvedLine)}
+                          title={resolvedLine}
+                          data-testid="quick-reply-chip"
                         >
-                          {/* Header: Portrait + Name + Action Badge */}
+                          <Sparkles size={10} />
+                          {chip.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleSendDialogue(chatInput);
+                    }}
+                    style={{ display: 'flex', gap: 7 }}
+                  >
+                    <input
+                      className="input"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      disabled={sendingChat}
+                      placeholder={`直接对 ${selectedNpc.name} 说一句话…`}
+                      style={{ padding: '8px 11px', fontSize: 12.6 }}
+                      data-testid="story-dialogue-input"
+                    />
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={sendingChat || !chatInput.trim()}
+                      style={{ padding: '8px 14px', flexShrink: 0 }}
+                      data-testid="story-dialogue-send-btn"
+                    >
+                      <Send size={13} />
+                      发送
+                    </button>
+                  </form>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ==================================================================
+            TAB 2: 「📰 全场动态」 Public World Evolution Feed (NO Private Chat Clutter)
+            ================================================================== */}
+        {rightTab === 'feed' && (
+          <div
+            className="story-feed-scroll"
+            ref={feedScrollRef}
+            data-testid="story-public-feed"
+          >
+            {dramaActGroups.length === 0 ? (
+              <div
+                className="story-drama-card"
+                style={{
+                  borderColor: 'rgba(212, 163, 89, 0.34)',
+                  background: 'linear-gradient(155deg, rgba(28,34,48,0.88), rgba(16,21,31,0.92))',
+                  padding: '16px 16px',
+                  gap: 10,
+                }}
+              >
+                <div className="serif" style={{ fontSize: 16, fontWeight: 800, color: '#F6EBD6' }}>
+                  序幕 · 《{world.title}》
+                </div>
+                <div style={{ fontSize: 13, color: '#DDD3BF', lineHeight: 1.6 }}>
+                  {guide.hookOneLiner}
+                </div>
+                <div style={{ fontSize: 12, color: '#9BA9BD', lineHeight: 1.55 }}>
+                  这里只播报全场的公开风波：正面交锋、心态崩溃、危机拍板与公开舆论。点击左下角「推进第 1 幕」即可看到第一波变故！
+                </div>
+              </div>
+            ) : (
+              dramaActGroups.map((group) => (
+                <div key={`act_${group.tick}`} style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  <div className="story-act-divider serif">{group.actLabel}</div>
+
+                  {group.items.map((entry) => {
+                    if (entry.kind === 'confrontation') {
+                      const sc = entry.scene;
+                      return (
+                        <div key={entry.id} className="story-drama-card story-drama-card--clash">
                           <div
                             style={{
                               display: 'flex',
@@ -1247,73 +2044,76 @@ export const StoryStageView: React.FC<Props> = ({
                               gap: 8,
                             }}
                           >
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 8,
-                                minWidth: 0,
-                                cursor: authorNpc ? 'pointer' : 'default',
-                              }}
-                              onClick={() => {
-                                if (authorNpc) onSelectNpc(authorNpc.id);
-                              }}
-                              title={authorNpc ? `点击与 ${authorNpc.name} 交谈` : undefined}
-                            >
-                              {authorNpc ? (
-                                <CharacterPortrait
-                                  npc={authorNpc}
-                                  theme={world.theme}
-                                  factionColor={authorFac?.color}
-                                  size="xs"
-                                  shape="circle"
-                                  showMoodBadge={false}
-                                />
-                              ) : (
-                                <div
-                                  style={{
-                                    width: 30,
-                                    height: 30,
-                                    borderRadius: '50%',
-                                    background: 'rgba(212,163,89,0.2)',
-                                    border: '1px solid rgba(232,190,118,0.5)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    color: '#F3D28B',
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  <Crown size={14} />
-                                </div>
-                              )}
-                              <div style={{ minWidth: 0 }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                  <strong
-                                    style={{
-                                      fontSize: 13,
-                                      color: '#F7EFE0',
-                                      whiteSpace: 'nowrap',
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                    }}
-                                  >
-                                    {post.authorName}
-                                  </strong>
-                                  {zone && (
-                                    <span style={{ fontSize: 10.5, color: '#7F8CA3', whiteSpace: 'nowrap' }}>
-                                      · {zone.name}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                              <Swords size={13} color="#FF8E7E" style={{ flexShrink: 0 }} />
+                              <strong style={{ fontSize: 12.5, color: '#FFD9D1' }}>
+                                {sc.initiatorName} × {sc.targetName}
+                              </strong>
+                              <span style={{ fontSize: 11, color: '#A5989B' }}>{sc.zoneName}</span>
                             </div>
-
                             <span
                               style={{
                                 fontSize: 10.5,
                                 fontWeight: 700,
-                                padding: '2px 8px',
+                                padding: '2px 7px',
+                                borderRadius: 99,
+                                background: 'rgba(224, 90, 71, 0.2)',
+                                color: '#FF9A8B',
+                                flexShrink: 0,
+                              }}
+                            >
+                              正面交锋
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                            {sc.exchanges.slice(0, 2).map((ex, i) => (
+                              <div
+                                key={`${sc.id}_ex_${i}`}
+                                style={{
+                                  fontSize: 12.5,
+                                  color: '#F2E9D8',
+                                  lineHeight: 1.52,
+                                }}
+                              >
+                                <strong style={{ color: i === 0 ? '#FFB0A0' : '#D2C7FF' }}>
+                                  {ex.speakerName}：
+                                </strong>
+                                “{ex.speech}”
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (entry.kind === 'event') {
+                      const ev = entry.event;
+                      const badge = EVENT_KIND_BADGE[ev.kind] || {
+                        label: '剧情动态',
+                        color: '#E8BE76',
+                        bg: 'rgba(212,163,89,0.14)',
+                      };
+                      return (
+                        <div
+                          key={entry.id}
+                          className={`story-drama-card ${ev.kind === 'intervention' ? 'story-drama-card--player' : ev.kind === 'breaking_point' ? 'story-drama-card--clash' : ''}`}
+                          style={{ padding: '10px 12px', gap: 4 }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                            }}
+                          >
+                            <strong style={{ fontSize: 12.6, color: '#F5ECDA' }}>{ev.title}</strong>
+                            <span
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 700,
+                                padding: '2px 7px',
                                 borderRadius: 99,
                                 background: badge.bg,
                                 color: badge.color,
@@ -1323,86 +2123,220 @@ export const StoryStageView: React.FC<Props> = ({
                               {badge.label}
                             </span>
                           </div>
-
-                          {/* Spoken Quote */}
                           <div
                             style={{
-                              fontSize: 13,
-                              color: '#EFE6D5',
-                              lineHeight: 1.56,
+                              fontSize: 12.2,
+                              color: '#C5CEDD',
+                              lineHeight: 1.5,
+                              display: '-webkit-box',
+                              WebkitLineClamp: 3,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
                             }}
                           >
-                            {post.content}
+                            {ev.description}
                           </div>
-
-                          {/* Concise First Inline Reply */}
-                          {post.replies.length > 0 && (
-                            <div
-                              style={{
-                                paddingLeft: 10,
-                                borderLeft: '2px solid rgba(212, 163, 89, 0.36)',
-                                fontSize: 12,
-                                color: '#B6C1D4',
-                                lineHeight: 1.48,
-                              }}
-                            >
-                              <strong style={{ color: '#E8BE76' }}>{post.replies[0].authorName}：</strong>
-                              {post.replies[0].content}
-                            </div>
-                          )}
-
-                          {/* Optional Collapsed Inner Subtext Toggle */}
-                          {post.innerSubtext && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                              <div>
-                                <button
-                                  type="button"
-                                  className="btn btn-sm btn-ghost"
-                                  style={{
-                                    padding: '2px 7px',
-                                    fontSize: 11,
-                                    color: subtextOpen ? '#CFC5FF' : '#8E9BB4',
-                                  }}
-                                  onClick={() =>
-                                    setRevealedSubtexts((prev) => ({
-                                      ...prev,
-                                      [post.id]: !prev[post.id],
-                                    }))
-                                  }
-                                >
-                                  {subtextOpen ? <EyeOff size={11} /> : <Eye size={11} />}
-                                  {subtextOpen ? '收起心声' : '💭 偷看心声'}
-                                </button>
-                              </div>
-                              {subtextOpen && (
-                                <div
-                                  style={{
-                                    fontSize: 11.8,
-                                    color: '#D2C8FF',
-                                    background: 'rgba(139, 127, 214, 0.14)',
-                                    border: '1px solid rgba(139, 127, 214, 0.28)',
-                                    borderRadius: 8,
-                                    padding: '6px 9px',
-                                    lineHeight: 1.5,
-                                  }}
-                                >
-                                  💭 {post.innerSubtext}
-                                </div>
-                              )}
-                            </div>
-                          )}
                         </div>
                       );
-                    })}
-                  </div>
-                ))
-              )}
-            </>
-          )}
+                    }
 
-          {/* TAB 2: 「人物与关系」 Clean Scannable Cast Cards */}
-          {rightTab === 'cast' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    // Public SocialPost card
+                    const post = entry.post;
+                    const authorNpc = npcById.get(post.authorId);
+                    const authorFac = authorNpc ? factionById.get(authorNpc.factionId) : undefined;
+                    const zone = zoneById.get(post.zoneId);
+                    const badge =
+                      POST_CHANNEL_BADGE[post.channel] || POST_CHANNEL_BADGE.public_square;
+                    const subtextOpen = Boolean(revealedSubtexts[post.id]);
+
+                    return (
+                      <div key={entry.id} className="story-drama-card">
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 8,
+                              minWidth: 0,
+                              cursor: authorNpc ? 'pointer' : 'default',
+                            }}
+                            onClick={() => {
+                              if (authorNpc) handleSelectNpcAndChat(authorNpc.id);
+                            }}
+                            title={authorNpc ? `点击找 ${authorNpc.name} 一对一对话` : undefined}
+                          >
+                            {authorNpc ? (
+                              <CharacterPortrait
+                                npc={authorNpc}
+                                theme={world.theme}
+                                factionColor={authorFac?.color}
+                                size="xs"
+                                shape="circle"
+                                showMoodBadge={false}
+                              />
+                            ) : (
+                              <div
+                                style={{
+                                  width: 30,
+                                  height: 30,
+                                  borderRadius: '50%',
+                                  background: 'rgba(212,163,89,0.2)',
+                                  border: '1px solid rgba(232,190,118,0.5)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  color: '#F3D28B',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                <Crown size={14} />
+                              </div>
+                            )}
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                <strong
+                                  style={{
+                                    fontSize: 13,
+                                    color: '#F7EFE0',
+                                    whiteSpace: 'nowrap',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                  }}
+                                >
+                                  {post.authorName}
+                                </strong>
+                                {zone && (
+                                  <span style={{ fontSize: 10.5, color: '#7F8CA3', whiteSpace: 'nowrap' }}>
+                                    · {zone.name}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <span
+                            style={{
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: 99,
+                              background: badge.bg,
+                              color: badge.color,
+                              flexShrink: 0,
+                            }}
+                          >
+                            {badge.label}
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: 13,
+                            color: '#EFE6D5',
+                            lineHeight: 1.56,
+                            overflowWrap: 'anywhere',
+                          }}
+                        >
+                          {post.content}
+                        </div>
+
+                        {post.replies.length > 0 && (
+                          <div
+                            style={{
+                              paddingLeft: 10,
+                              borderLeft: '2px solid rgba(212, 163, 89, 0.36)',
+                              fontSize: 12,
+                              color: '#B6C1D4',
+                              lineHeight: 1.48,
+                            }}
+                          >
+                            <strong style={{ color: '#E8BE76' }}>{post.replies[0].authorName}：</strong>
+                            {post.replies[0].content}
+                          </div>
+                        )}
+
+                        {post.innerSubtext && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                            <div>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-ghost"
+                                style={{
+                                  padding: '2px 7px',
+                                  fontSize: 11,
+                                  color: subtextOpen ? '#CFC5FF' : '#8E9BB4',
+                                }}
+                                onClick={() =>
+                                  setRevealedSubtexts((prev) => ({
+                                    ...prev,
+                                    [post.id]: !prev[post.id],
+                                  }))
+                                }
+                              >
+                                {subtextOpen ? <EyeOff size={11} /> : <Eye size={11} />}
+                                {subtextOpen ? '收起心声' : '💭 偷看心声'}
+                              </button>
+                            </div>
+                            {subtextOpen && (
+                              <div
+                                style={{
+                                  fontSize: 11.8,
+                                  color: '#D2C8FF',
+                                  background: 'rgba(139, 127, 214, 0.14)',
+                                  border: '1px solid rgba(139, 127, 214, 0.28)',
+                                  borderRadius: 8,
+                                  padding: '6px 9px',
+                                  lineHeight: 1.5,
+                                }}
+                              >
+                                💭 {post.innerSubtext}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* ==================================================================
+            TAB 3: 「📜 人物与回溯」 Compact Cast Relations + Timeline + Worldline Fork
+            ================================================================== */}
+        {rightTab === 'timeline' && (
+          <div className="story-feed-scroll" data-testid="story-timeline-panel">
+            {/* Section 1: Compact Cast Relations & Chat Count Badges */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  color: '#E8BE76',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <Users size={13} />
+                  人物关系卡（{world.npcs.length} 人）
+                </span>
+                <span style={{ fontSize: 11, color: '#8A98AF', fontWeight: 500 }}>
+                  点「去对话」续聊历史
+                </span>
+              </div>
+
               {world.npcs.map((npc) => {
                 const isSelf = Boolean(playedNpcId && npc.id === playedNpcId);
                 const fac = factionById.get(npc.factionId);
@@ -1410,6 +2344,7 @@ export const StoryStageView: React.FC<Props> = ({
                 const moodSpec = MOOD_VISUALS[npc.dominantMood] || MOOD_VISUALS.calm;
                 const relTags = getNpcRelationsSummary(world, npc);
                 const isSel = selectedNpcId === npc.id;
+                const chatCount = npc.playerConversationHistory?.length || 0;
 
                 return (
                   <div
@@ -1421,10 +2356,11 @@ export const StoryStageView: React.FC<Props> = ({
                         : isSelf
                           ? 'rgba(212, 163, 89, 0.42)'
                           : 'rgba(232, 223, 200, 0.09)',
-                      padding: '12px 13px',
+                      padding: '10px 12px',
+                      gap: 6,
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 11 }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                       <CharacterPortrait
                         npc={npc}
                         theme={world.theme}
@@ -1441,17 +2377,17 @@ export const StoryStageView: React.FC<Props> = ({
                             alignItems: 'center',
                             justifyContent: 'space-between',
                             gap: 6,
-                            marginBottom: 3,
+                            marginBottom: 2,
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                            <strong style={{ fontSize: 13.5, color: '#F7EFE0' }}>{npc.name}</strong>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0, flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: 13.2, color: '#F7EFE0' }}>{npc.name}</strong>
                             {isSelf && (
                               <span
                                 style={{
-                                  fontSize: 10,
+                                  fontSize: 9.5,
                                   fontWeight: 800,
-                                  padding: '1px 6px',
+                                  padding: '1px 5px',
                                   borderRadius: 99,
                                   background: 'linear-gradient(135deg, #F5D68E, #D49E48)',
                                   color: '#140E06',
@@ -1462,8 +2398,8 @@ export const StoryStageView: React.FC<Props> = ({
                             )}
                             <span
                               style={{
-                                fontSize: 10.5,
-                                padding: '1px 7px',
+                                fontSize: 10,
+                                padding: '1px 6px',
                                 borderRadius: 99,
                                 border: `1px solid ${moodSpec.color}55`,
                                 color: moodSpec.color,
@@ -1471,6 +2407,14 @@ export const StoryStageView: React.FC<Props> = ({
                             >
                               {moodSpec.label}
                             </span>
+                            {!isSelf && chatCount > 0 && (
+                              <span
+                                className="story-cast-chat-count mono"
+                                data-testid={`timeline-chat-count-${npc.id}`}
+                              >
+                                已聊 {chatCount} 轮
+                              </span>
+                            )}
                           </div>
 
                           {isSelf ? (
@@ -1479,7 +2423,8 @@ export const StoryStageView: React.FC<Props> = ({
                               style={{
                                 borderColor: 'rgba(232, 190, 118, 0.45)',
                                 color: '#F4D799',
-                                fontSize: 10.5,
+                                fontSize: 10.2,
+                                padding: '2px 7px',
                               }}
                             >
                               当前扮演
@@ -1488,37 +2433,22 @@ export const StoryStageView: React.FC<Props> = ({
                             <button
                               type="button"
                               className="btn btn-sm btn-primary"
-                              style={{ padding: '4px 10px', fontSize: 11.5 }}
-                              onClick={() => onSelectNpc(npc.id)}
+                              style={{ padding: '3px 9px', fontSize: 11.2, flexShrink: 0 }}
+                              onClick={() => handleSelectNpcAndChat(npc.id)}
                             >
-                              找 TA 说话
+                              去对话
                             </button>
                           )}
                         </div>
 
-                        <div style={{ fontSize: 11.5, color: '#9BA8BC', marginBottom: 5 }}>
+                        <div style={{ fontSize: 11.2, color: '#9BA8BC', marginBottom: relTags.length > 0 ? 5 : 0 }}>
                           {npc.role}
-                          {zone ? ` · 现位于 ${zone.name}` : ''}
-                        </div>
-
-                        <div
-                          style={{
-                            fontSize: 12,
-                            color: '#D5CCB8',
-                            lineHeight: 1.48,
-                            marginBottom: relTags.length > 0 ? 7 : 0,
-                            display: '-webkit-box',
-                            WebkitLineClamp: 2,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                          }}
-                        >
-                          {npc.bio}
+                          {zone ? ` · ${zone.name}` : ''}
                         </div>
 
                         {relTags.length > 0 && (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                            {relTags.map((tag) => {
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                            {relTags.slice(0, 2).map((tag) => {
                               const col =
                                 tag.tone === 'ally'
                                   ? '#8CE3DA'
@@ -1535,8 +2465,8 @@ export const StoryStageView: React.FC<Props> = ({
                                 <span
                                   key={tag.id}
                                   style={{
-                                    fontSize: 10.8,
-                                    padding: '2px 7px',
+                                    fontSize: 10.5,
+                                    padding: '1.5px 6px',
                                     borderRadius: 6,
                                     background: bg,
                                     color: col,
@@ -1555,20 +2485,35 @@ export const StoryStageView: React.FC<Props> = ({
                 );
               })}
             </div>
-          )}
 
-          {/* TAB 3: 「时间回溯」 Act Timeline + Worldline Branching */}
-          {rightTab === 'timeline' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {/* Worldline Switcher (only shown if player has forked at least one parallel line) */}
+            {/* Section 2: Parallel Worldline Branching (moved cleanly here out of bottom dock!) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  color: '#E8BE76',
+                  letterSpacing: '0.04em',
+                  paddingTop: 4,
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <GitBranch size={13} />
+                  平行世界线分支
+                </span>
+                <span className="mono" style={{ fontSize: 10.8, color: '#8A98AF' }}>
+                  共 {world.branches.length} 条线
+                </span>
+              </div>
+
               {world.branches.length > 1 && (
                 <div
                   className="story-drama-card"
-                  style={{ borderColor: 'rgba(212, 163, 89, 0.35)', gap: 8 }}
+                  style={{ borderColor: 'rgba(212, 163, 89, 0.35)', gap: 7 }}
                 >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#E8BE76' }}>
-                    平行世界线（{world.branches.length} 条）
-                  </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                     {world.branches.map((b) => {
                       const active = b.id === world.activeBranchId;
@@ -1590,7 +2535,6 @@ export const StoryStageView: React.FC<Props> = ({
                 </div>
               )}
 
-              {/* Fork CTA Banner */}
               <div
                 className="story-drama-card"
                 style={{
@@ -1600,26 +2544,51 @@ export const StoryStageView: React.FC<Props> = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 10,
+                  flexWrap: 'wrap',
                 }}
               >
-                <div style={{ fontSize: 12, color: '#C6D4E3', lineHeight: 1.45 }}>
-                  想看看如果刚才走了另一条路会怎样？
+                <div style={{ fontSize: 11.8, color: '#C6D4E3', lineHeight: 1.45, flex: 1, minWidth: 160 }}>
+                  想试试在当前节点走完全相反的选择？锁定这一幕分裂平行世界线对比结局。
                 </div>
                 <button
                   type="button"
                   className="btn btn-sm btn-teal"
                   disabled={forking}
-                  onClick={handleFork}
+                  onClick={() => void handleFork()}
                   style={{ flexShrink: 0 }}
+                  data-testid="story-fork-btn"
                 >
                   {forking ? <Loader2 size={12} className="story-spin" /> : <GitBranch size={12} />}
-                  从此处分裂平行世界线
+                  从第 {world.environment.tick} 幕分裂另一条结局线
                 </button>
               </div>
+            </div>
 
-              {/* Vertical Act Timeline */}
+            {/* Section 3: Vertical TurnBeat Chronicle Timeline */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  fontSize: 11.8,
+                  fontWeight: 700,
+                  color: '#E8BE76',
+                  letterSpacing: '0.04em',
+                  paddingTop: 4,
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <Clock size={13} />
+                  逐幕史记时间轴
+                </span>
+                <span className="mono" style={{ fontSize: 10.8, color: '#8A98AF' }}>
+                  {turnBeats.length} 幕
+                </span>
+              </div>
+
               {turnBeats.length === 0 ? (
-                <div className="story-drama-card" style={{ color: '#9BA8BC', fontSize: 12.5, lineHeight: 1.6 }}>
+                <div className="story-drama-card" style={{ color: '#9BA8BC', fontSize: 12.2, lineHeight: 1.6 }}>
                   推进第 1 幕后，每一幕发生的关键变故、人物交锋与局势转折都会按时间沉淀在这里。
                 </div>
               ) : (
@@ -1630,8 +2599,9 @@ export const StoryStageView: React.FC<Props> = ({
                     borderLeft: '2px solid rgba(212, 163, 89, 0.28)',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: 12,
+                    gap: 11,
                   }}
+                  data-testid="story-turnbeat-timeline"
                 >
                   {[...turnBeats].reverse().map((beat) => {
                     const deltas = formatVitalDeltaPills(beat.vitalDeltas);
@@ -1726,292 +2696,6 @@ export const StoryStageView: React.FC<Props> = ({
                 </div>
               )}
             </div>
-          )}
-        </div>
-
-        {/* ====================================================================
-            ANCHORED BOTTOM INLINE DIALOGUE DRAWER
-            ==================================================================== */}
-        {selectedNpc && isSelectedSelf && persona ? (
-          <div className="story-dialogue-drawer" data-testid="story-self-goal-drawer">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                <CharacterPortrait
-                  npc={selectedNpc}
-                  theme={world.theme}
-                  factionColor={factionById.get(selectedNpc.factionId)?.color}
-                  size="xs"
-                  shape="circle"
-                  showMoodBadge={false}
-                />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <strong style={{ fontSize: 13, color: '#F7DF9F' }}>
-                      ★ 你正在扮演：{persona.roleName}
-                    </strong>
-                    <span style={{ fontSize: 11, color: '#9BA8BC' }}>{persona.title}</span>
-                  </div>
-                  <div style={{ fontSize: 12, color: '#E4D9C3', marginTop: 2 }}>
-                    <strong style={{ color: '#E8BE76' }}>你的目标：</strong>
-                    {persona.goalSummary}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                style={{ padding: 3 }}
-                onClick={() => onSelectNpc(null)}
-                title="收起面板"
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {firstTalkableNpc && firstTalkableNpc.id !== selectedNpc.id && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-primary"
-                  onClick={() => onSelectNpc(firstTalkableNpc.id)}
-                >
-                  <MessageCircle size={12} />
-                  找 {firstTalkableNpc.name} 聊一句
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={onOpenStoryBriefing}
-              >
-                切换扮演身份
-              </button>
-            </div>
-          </div>
-        ) : selectedNpc ? (
-          <div className="story-dialogue-drawer" data-testid="story-dialogue-drawer">
-            {/* Drawer Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                <CharacterPortrait
-                  npc={selectedNpc}
-                  theme={world.theme}
-                  factionColor={factionById.get(selectedNpc.factionId)?.color}
-                  size="xs"
-                  shape="circle"
-                  showMoodBadge={false}
-                />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <strong style={{ fontSize: 13.5, color: '#F7EFE0' }}>{selectedNpc.name}</strong>
-                    <span style={{ fontSize: 11, color: '#97A4BA' }}>{selectedNpc.role}</span>
-                    <span
-                      style={{
-                        fontSize: 10,
-                        fontWeight: 700,
-                        padding: '1px 6px',
-                        borderRadius: 99,
-                        border: `1px solid ${(MOOD_VISUALS[selectedNpc.dominantMood] || MOOD_VISUALS.calm).color}66`,
-                        color: (MOOD_VISUALS[selectedNpc.dominantMood] || MOOD_VISUALS.calm).color,
-                      }}
-                    >
-                      {(MOOD_VISUALS[selectedNpc.dominantMood] || MOOD_VISUALS.calm).label}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: '#8D9BB2',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {selectedNpc.currentActivity}
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost"
-                style={{ padding: 3 }}
-                onClick={() => onSelectNpc(null)}
-                title="收起对话"
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            {/* Latest Exchange Box */}
-            {(latestExchange || sendingChat || chatError) && (
-              <div
-                style={{
-                  borderRadius: 10,
-                  padding: '8px 11px',
-                  background: 'rgba(10, 14, 21, 0.85)',
-                  border: '1px solid rgba(232, 223, 200, 0.1)',
-                  maxHeight: 148,
-                  overflowY: 'auto',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 5,
-                }}
-                data-testid="story-dialogue-exchange"
-              >
-                {sendingChat ? (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 7,
-                      fontSize: 12,
-                      color: '#E8BE76',
-                      padding: '4px 0',
-                    }}
-                  >
-                    <Loader2 size={13} className="story-spin" />
-                    <span>{selectedNpc.name} 正在斟酌回应…</span>
-                  </div>
-                ) : chatError ? (
-                  <div style={{ fontSize: 11.8, color: '#FF9A8B' }}>对话出错：{chatError}</div>
-                ) : (
-                  latestExchange && (
-                    <>
-                      <div style={{ fontSize: 11.5, color: '#9BA8BE', lineHeight: 1.45 }}>
-                        <strong style={{ color: '#E8BE76' }}>你（{mySpeakerLabel}）：</strong>
-                        {latestExchange.playerText}
-                      </div>
-                      <div style={{ fontSize: 12.6, color: '#F6EEDB', lineHeight: 1.52 }}>
-                        <strong style={{ color: '#93E5DD' }}>{selectedNpc.name}：</strong>
-                        “{latestExchange.npcReply}”
-                      </div>
-                      {latestExchange.innerThought && (
-                        <div
-                          style={{
-                            fontSize: 11.2,
-                            color: '#C9BFFF',
-                            background: 'rgba(139, 127, 214, 0.12)',
-                            borderRadius: 6,
-                            padding: '4px 8px',
-                            lineHeight: 1.45,
-                          }}
-                        >
-                          💭 TA 心里想：{latestExchange.innerThought}
-                        </div>
-                      )}
-                      {(latestExchange.attitudeNote || latestExchange.discoveredClueTitle) && (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, paddingTop: 1 }}>
-                          {latestExchange.attitudeNote && (
-                            <span
-                              className="pill"
-                              style={{
-                                borderColor: 'rgba(232, 190, 118, 0.42)',
-                                color: '#F2CE82',
-                                fontSize: 10,
-                                padding: '1px 7px',
-                              }}
-                            >
-                              {latestExchange.attitudeNote}
-                            </span>
-                          )}
-                          {latestExchange.discoveredClueTitle && (
-                            <span
-                              className="pill"
-                              style={{
-                                borderColor: 'rgba(75, 163, 155, 0.5)',
-                                color: '#8EE6DC',
-                                fontSize: 10,
-                                padding: '1px 7px',
-                              }}
-                            >
-                              🔍 获线索《{latestExchange.discoveredClueTitle}》
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )
-                )}
-              </div>
-            )}
-
-            {/* 3 One-Click Quick-Reply Chips */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              {quickReplies.map((chip, idx) => {
-                const resolvedLine = chip.template.replace(/\{name\}/g, selectedNpc.name);
-                return (
-                  <button
-                    key={`${chip.label}_${idx}`}
-                    type="button"
-                    disabled={sendingChat}
-                    className={`quick-reply-chip quick-reply-chip--${chip.tone}`}
-                    onClick={() => void handleSendDialogue(resolvedLine)}
-                    title={resolvedLine}
-                    data-testid="quick-reply-chip"
-                  >
-                    <Sparkles size={10} />
-                    {chip.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Free-text Input Row */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void handleSendDialogue(chatInput);
-              }}
-              style={{ display: 'flex', gap: 7 }}
-            >
-              <input
-                className="input"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                disabled={sendingChat}
-                placeholder={`直接对 ${selectedNpc.name} 说一句话…`}
-                style={{ padding: '7px 10px', fontSize: 12.5 }}
-                data-testid="story-dialogue-input"
-              />
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={sendingChat || !chatInput.trim()}
-                style={{ padding: '7px 13px', flexShrink: 0 }}
-                data-testid="story-dialogue-send-btn"
-              >
-                <Send size={13} />
-                发送
-              </button>
-            </form>
-          </div>
-        ) : (
-          <div
-            style={{
-              flexShrink: 0,
-              padding: '9px 14px',
-              borderTop: '1px solid rgba(232, 223, 200, 0.08)',
-              background: 'rgba(11, 15, 22, 0.82)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              fontSize: 12,
-              color: '#8E9CB2',
-            }}
-          >
-            <span>点左侧舞台人物或底部头像，随时一对一试探、结盟或施压</span>
-            {firstTalkableNpc && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ borderColor: 'rgba(212, 163, 89, 0.36)', color: '#F2CE82' }}
-                onClick={() => onSelectNpc(firstTalkableNpc.id)}
-              >
-                找 {firstTalkableNpc.name} 说话
-              </button>
-            )}
           </div>
         )}
       </aside>

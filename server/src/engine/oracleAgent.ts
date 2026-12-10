@@ -208,8 +208,16 @@ export class OracleAgent {
     world: WorldState,
     npc: NpcAgent,
     question: string
-  ): Promise<{ reply: string; innerThought: string; engineUsed: string }> {
+  ): Promise<{
+    reply: string;
+    innerThought: string;
+    engineUsed: string;
+    fallbackReason?: string;
+    latencyMs?: number;
+    moodShiftNote?: string;
+  }> {
     const addr = resolvePlayerAddressal(world, npc);
+    let fallbackReason: string | undefined;
 
     if (this.providerManager.canUseExternalAi()) {
       const bondSummary = (npc.bonds || [])
@@ -220,41 +228,87 @@ export class OracleAgent {
             addr.bondStory ? `，并牢记你与TA之间的恩怨羁绊（${addr.relationTag}：${addr.bondStory}）` : ''
           }。`
         : '';
+      const priorHistory = (npc.playerConversationHistory || [])
+        .slice(-6)
+        .map(
+          (t, idx) =>
+            `第${idx + 1}回对方说：“${t.playerText.slice(0, 140)}” -> 你当时答：“${t.npcReply.slice(0, 140)}”`
+        )
+        .join('\n');
 
-      const aiRes = await this.providerManager.tryExternalGenerate({
-        systemPrompt: `你是《${world.title}》里的真人角色【${npc.name}】（${npc.role}）。${npc.personalStory ? `过往：${npc.personalStory}` : ''}${npc.vulnerability ? ` 软肋：${npc.vulnerability}` : ''} 说话风格：${npc.speakingStyle}。隐藏私心：${npc.secretAgenda}。${bondSummary ? `人物恩怨：${bondSummary}。` : ''}${personaPromptLine} 请像真人在现场接受私下对话一样口语化作答，严禁出现系统词、数字指标、AI书面腔或“观察者/公信力/互信”。严格输出 JSON：{ "innerThought": "40-65字你心底真正没说出口的话", "reply": "70-130字鲜活口语回答" }`,
-        userPrompt: `眼下风声：${world.environment.headline}\n你记得的事：${npc.memories
-          .slice(-5)
-          .map((m) => m.summary)
-          .join('；')}\n${addr.isRoleMode ? `${addr.displayIdentity}当面对你说` : '来客追问'}：${question}`,
+      const { response: aiRes, fallbackReason: extReason } = await this.providerManager.tryExternalGenerateWithMeta({
+        systemPrompt: `你是《${world.title}》里的真人角色【${npc.name}】（${npc.role}）。${npc.personalStory ? `过往：${npc.personalStory}` : ''}${npc.vulnerability ? ` 软肋：${npc.vulnerability}` : ''} 说话风格：${npc.speakingStyle}。隐藏私心：${npc.secretAgenda}。${bondSummary ? `人物恩怨：${bondSummary}。` : ''}${personaPromptLine} 请像真人在现场接受私下对话一样口语化作答，严禁出现系统词、数字指标、AI书面腔或“观察者/公信力/互信”，严禁机械复述对方原话。严格输出 JSON：{ "innerThought": "40-75字你心底真正没说出口的话", "reply": "60-140字鲜活口语回答" }`,
+        userPrompt: [
+          `眼下风声：${world.environment.headline}`,
+          `你记得的事：${npc.memories.slice(-5).map((m) => m.summary).join('；') || '暂无'}`,
+          priorHistory ? `此前你们聊过：\n${priorHistory}` : '',
+          `${addr.isRoleMode ? `${addr.displayIdentity}当面对你说` : '来客追问'}：${question}`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
         jsonMode: true,
-        maxTokens: 420,
-        timeoutMs: 20000,
+        maxTokens: 600,
+        timeoutMs: 45000,
         priority: 'interactive',
+        sessionKey: `interview:${npc.id}`,
       });
 
       if (aiRes) {
-        try {
-          const s = aiRes.text.indexOf('{');
-          const e = aiRes.text.lastIndexOf('}');
-          if (s !== -1 && e > s) {
-            const parsed = JSON.parse(aiRes.text.slice(s, e + 1)) as Record<string, string>;
-            if (parsed.reply) {
-              return {
-                reply: parsed.reply,
-                innerThought: parsed.innerThought || npc.secretAgenda,
-                engineUsed: aiRes.model || aiRes.engineUsed,
-              };
-            }
+        const cleaned = aiRes.text
+          .replace(/<think>[\s\S]*?<\/think>/gi, '')
+          .replace(/```(?:json)?/gi, '')
+          .replace(/```/g, '')
+          .trim();
+        let parsedReply = '';
+        let parsedInner = '';
+        const s = cleaned.indexOf('{');
+        const e = cleaned.lastIndexOf('}');
+        if (s !== -1 && e > s) {
+          const slice = cleaned.slice(s, e + 1);
+          try {
+            const parsed = JSON.parse(slice) as Record<string, string>;
+            parsedReply = String(parsed.reply || parsed.publicSpeech || '').trim();
+            parsedInner = String(parsed.innerThought || parsed.innerMonologue || '').trim();
+          } catch {
+            const rMatch = slice.match(/"(?:reply|publicSpeech)"\s*:\s*"([\s\S]*?)"(?=\s*,|\s*\})/);
+            const iMatch = slice.match(/"(?:innerThought|innerMonologue)"\s*:\s*"([\s\S]*?)"(?=\s*,|\s*\})/);
+            if (rMatch?.[1]) parsedReply = rMatch[1].replace(/\\"/g, '"').trim();
+            if (iMatch?.[1]) parsedInner = iMatch[1].replace(/\\"/g, '"').trim();
           }
-        } catch {
-          // Fall through to local
         }
+        // Plain-text rescue if external LLM returned a clean in-character reply directly
+        if (!parsedReply && cleaned.length >= 12 && !/^\s*\{[\s\S]*"(?:reply|innerThought)"/.test(cleaned)) {
+          parsedReply = cleaned.slice(0, 260);
+        }
+        if (parsedReply.length >= 8) {
+          return {
+            reply: parsedReply,
+            innerThought: parsedInner || aiRes.thoughts?.trim().slice(0, 140) || npc.secretAgenda,
+            engineUsed: aiRes.engineUsed,
+            latencyMs: aiRes.latencyMs,
+            moodShiftNote: `${npc.name}已把你的追问记入心底`,
+          };
+        }
+        fallbackReason = '外部大模型输出格式解析失败，已由本地引擎兜底';
+      } else {
+        fallbackReason =
+          extReason ||
+          this.providerManager.getLastFallbackReason() ||
+          '外部大模型暂未响应，调用失败并已切换本地兜底';
       }
+    } else {
+      fallbackReason = this.providerManager.getLastFallbackReason() || '未配置外部大模型，当前为本地离线推演';
     }
 
+    const started = Date.now();
     const local = this.providerManager.localEngine.answerInterview(world, npc, question);
-    return { ...local, engineUsed: 'Local BDI Mind' };
+    return {
+      ...local,
+      engineUsed: 'system2_local',
+      fallbackReason,
+      latencyMs: Math.max(1, Date.now() - started),
+      moodShiftNote: `${npc.name}记下了你的追问 · 下一幕行动将受此影响`,
+    };
   }
 
   public async queryOracle(world: WorldState, question: string): Promise<{ answer: string; engineUsed: string }> {

@@ -2172,6 +2172,25 @@ function buildForgedDilemma(world: WorldState, sequenceIndex: number): CrisisDil
   };
 }
 
+function personalizeDilemmaForRole(world: WorldState, dilemma: CrisisDilemma): CrisisDilemma {
+  if (world.playerPersona?.mode !== 'role' || world.playerPersona.npcId !== dilemma.speakerNpcId) {
+    return dilemma;
+  }
+  if (dilemma.id === 'dil_scandal_1_midnight_pr') {
+    return {
+      ...dilemma,
+      story:
+        '凌晨两点，公关作战室的电话快被打爆。热搜第一阅读量已经破五亿，高奢品牌总监陆明轩刚发来最后通牒，而狗仔老K 在茶室等着八位数报价，前女友林初夏则死攥着完整未剪辑聊天录屏。你（程岚）把三份拟好的公关通稿拍在桌上——再拖一小时，明天早高峰全网就定性塌房了，现在该走哪条路？',
+      quote: '“作为金牌经纪人，要么花大钱压热搜甩锅对家，要么把完整税单摊开、逼顾言低头认错——现在由你亲自拍板！”',
+    };
+  }
+  return {
+    ...dilemma,
+    story: dilemma.story.replace(dilemma.speakerName, `你（${dilemma.speakerName}）`),
+    quote: dilemma.quote.replace(/你怎么拍板|选吧/g, '现在轮到你亲自拍板'),
+  };
+}
+
 /**
  * Deterministically picks the next eligible Crisis Dilemma for this tick, if any.
  */
@@ -2194,12 +2213,12 @@ export function pickNextDilemma(world: WorldState): CrisisDilemma | null {
     const condHit = pool.find((d) => tick >= d.minTick && d.triggerCondition?.(world));
     if (condHit) {
       const { minTick: _m, triggerCondition: _t, ...dilemma } = condHit;
-      return { ...dilemma, triggeredAtTick: tick };
+      return personalizeDilemmaForRole(world, { ...dilemma, triggeredAtTick: tick });
     }
     const scheduledHit = pool.find((d) => tick >= d.minTick);
     if (scheduledHit) {
       const { minTick: _m, triggerCondition: _t, ...dilemma } = scheduledHit;
-      return { ...dilemma, triggeredAtTick: tick };
+      return personalizeDilemmaForRole(world, { ...dilemma, triggeredAtTick: tick });
     }
     return null;
   }
@@ -2208,7 +2227,7 @@ export function pickNextDilemma(world: WorldState): CrisisDilemma | null {
   const resolvedCount = (world.resolvedDilemmas || []).length;
   const forgedSchedule = [4, 10, 17];
   if (resolvedCount < forgedSchedule.length && tick >= forgedSchedule[resolvedCount]) {
-    return buildForgedDilemma(world, resolvedCount);
+    return personalizeDilemmaForRole(world, buildForgedDilemma(world, resolvedCount));
   }
   return null;
 }

@@ -467,7 +467,12 @@ export function createApiRouter(deps: {
         question,
         result.reply,
         result.innerThought,
-        result.engineUsed
+        result.engineUsed,
+        {
+          fallbackReason: result.fallbackReason,
+          latencyMs: result.latencyMs,
+          moodShiftNote: result.moodShiftNote,
+        }
       );
       res.json(result);
     } catch (err) {
