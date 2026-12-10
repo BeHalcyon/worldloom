@@ -33,6 +33,84 @@ export interface LocalDeliberationExtras {
     targetNpcId?: string;
     isExposed?: boolean;
   };
+  /** In-world addressal when the player is role-playing a named character (e.g. 皇后娘娘 / 程姐) */
+  playerAddressal?: string;
+  playerIdentityLabel?: string;
+}
+
+export interface PlayerAddressalContext {
+  isRoleMode: boolean;
+  roleNpcId?: string;
+  displayIdentity: string;
+  addressal: string;
+  bondStory?: string;
+  relationTag?: string;
+  sentiment?: 'ally' | 'rival' | 'complex';
+}
+
+/**
+ * Resolves how `targetNpc` naturally addresses the player in-character when
+ * `world.playerPersona` is in `'role'` mode.
+ */
+export function resolvePlayerAddressal(world: WorldState, targetNpc: NpcAgent): PlayerAddressalContext {
+  const persona = world.playerPersona;
+  if (!persona || persona.mode !== 'role' || (persona.npcId && persona.npcId === targetNpc.id)) {
+    return {
+      isRoleMode: false,
+      displayIdentity: world.player.name || '来客',
+      addressal: '',
+    };
+  }
+
+  const roleNpcId = persona.npcId;
+  const bond = roleNpcId ? (targetNpc.bonds || []).find((b) => b.targetId === roleNpcId) : undefined;
+  let addressal = persona.roleName;
+
+  if (roleNpcId === 'npc_empress') {
+    addressal = targetNpc.id === 'npc_concubine' ? '皇后姐姐' : '皇后娘娘';
+  } else if (roleNpcId === 'npc_newcomer') {
+    addressal =
+      targetNpc.id === 'npc_empress' || targetNpc.id === 'npc_concubine' ? '林采女' : '林小主';
+  } else if (roleNpcId === 'npc_agent') {
+    addressal = targetNpc.id === 'npc_brand' ? '程总' : '程姐';
+  } else if (roleNpcId === 'npc_ex') {
+    addressal =
+      targetNpc.id === 'npc_star'
+        ? '初夏'
+        : targetNpc.id === 'npc_fanlead'
+          ? '林初夏'
+          : '林小姐';
+  } else if (roleNpcId === 'npc_zhouyu') {
+    addressal = targetNpc.id === 'npc_sunquan' ? '公瑾' : '大都督';
+  } else if (roleNpcId === 'npc_zhugeliang') {
+    addressal = '孔明先生';
+  } else if (roleNpcId === 'npc_magistrate') {
+    addressal = '裴大人';
+  } else if (roleNpcId === 'npc_good_merchant') {
+    addressal = '林掌柜';
+  } else if (roleNpcId === 'npc_tech_lead') {
+    addressal = targetNpc.id === 'npc_vp' ? '陆燃' : '陆工';
+  } else if (roleNpcId === 'npc_hrbp') {
+    addressal = targetNpc.id === 'npc_vp' ? '苏婉' : '苏姐';
+  } else if (roleNpcId === 'npc_doctor') {
+    addressal = '白医师';
+  } else if (roleNpcId === 'npc_miner_boss') {
+    addressal = targetNpc.id === 'npc_governor' ? '雷震' : '雷哥';
+  } else if (roleNpcId === 'npc_journalist') {
+    addressal = '林记者';
+  } else if (roleNpcId === 'npc_mayor') {
+    addressal = '温镇长';
+  }
+
+  return {
+    isRoleMode: true,
+    roleNpcId,
+    displayIdentity: `${persona.roleName}（${persona.title}）`,
+    addressal,
+    bondStory: bond?.story,
+    relationTag: bond?.relationTag,
+    sentiment: bond?.sentiment,
+  };
 }
 
 export interface LocalDeliberationResult extends NpcDeliberationResult {
@@ -137,7 +215,8 @@ function extractNaturalSnippet(text: string, maxLen = 24): string {
 
 function extractCleanEvidenceTopic(
   msg: string,
-  presentedClue?: LocalDeliberationExtras['presentedClue']
+  presentedClue?: LocalDeliberationExtras['presentedClue'],
+  npcName?: string
 ): { title: string; isNamedDoc: boolean; cleanBody: string } {
   if (presentedClue?.title) {
     return {
@@ -154,13 +233,19 @@ function extractCleanEvidenceTopic(
       cleanBody: extractNaturalSnippet(msg.replace(/《[^》]+》/g, ''), 28),
     };
   }
-  const stripped = msg.replace(/【[^】]*】/g, '').trim();
+  let stripped = msg.replace(/【[^】]*】/g, '').trim();
+  if (npcName) {
+    const escaped = npcName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    stripped = stripped.replace(new RegExp(`^${escaped}[，,：:、\\s]+`), '');
+  }
+  stripped = stripped.replace(/^(?:老K|程姐|程总|周太医|苏公公|皇后娘娘|贵妃娘娘|林采女|林小姐|陆总|糖糖)[，,：:、\s]+/, '');
+
   const keywordMatch = stripped.match(
-    /(审计日志|约谈名单|裁员名单|打印机残页|排污录音|环评报告|原始母带|常平仓密账|陈米密账|官文水书|储备账本|佣金单|期权条款|权限导出记录|监控线索|备份账本)/
+    /(18\s*秒录音|阴阳合同|未剪辑录屏|原始录屏|聊天录屏|聊天记录|完税证明|税单|碎翡翠耳坠|翡翠耳坠|半枚耳坠|验毒脉案|银针验毒|鹤顶砂|碧螺春|审计日志|约谈名单|裁员名单|打印机残页|排污录音|环评报告|原始母带|常平仓密账|陈米密账|官文水书|储备账本|佣金单|期权条款|权限导出记录|监控线索|备份账本)/
   );
   if (keywordMatch) {
     return {
-      title: keywordMatch[1],
+      title: keywordMatch[1].replace(/\s+/g, ''),
       isNamedDoc: false,
       cleanBody: extractNaturalSnippet(stripped, 28),
     };
@@ -172,8 +257,28 @@ function extractCleanEvidenceTopic(
   };
 }
 
-function getTimeFlavor(hourOfDay: number, theme: ThemeStyle, idx: number): string {
+function getTimeFlavor(hourOfDay: number, theme: ThemeStyle, idx: number, scenarioId?: string): string {
   const bucket = hourOfDay < 11 ? 0 : hourOfDay < 16 ? 1 : hourOfDay < 20 ? 2 : 3;
+  const scenarioBanks: Record<string, string[][]> = {
+    palace_tea: [
+      ['宫门初启', '晨露未散', '请安时辰刚过'],
+      ['午后日影斜照', '殿前熏香渐淡', '宫廊正静'],
+      ['宫灯初上', '暮色压过琉璃瓦', '寿宴将近'],
+      ['更漏渐深', '深宫烛影摇曳', '夜色锁紧凤仪宫'],
+    ],
+    celebrity_scandal: [
+      ['早高峰舆情刚炸锅', '清晨热搜榜又翻一轮', '大清早广场沸腾'],
+      ['午后公关博弈正酣', '热搜词条又换风向', '下午舆情紧绷'],
+      ['黄金档吃瓜高峰将至', '官宣倒计时逼近', '傍晚评论区暴涨'],
+      ['凌晨热搜刷屏不止', '深夜反转将至', '夜半吃瓜人未眠'],
+    ],
+    chibi_eve: [
+      ['晨雾漫江', '军营卯时点卯', '江风初起'],
+      ['午后江面肃杀', '水寨旌旗猎猎', '晌午战鼓微鸣'],
+      ['江暮火光连岸', '残阳映红大江', '黄昏风势将变'],
+      ['夜江雾锁水寨', '更深烽火明灭', '入夜江东暗涌'],
+    ],
+  };
   const banks: Record<ThemeStyle, string[][]> = {
     corporate: [
       ['早间刚落座', '晨会未散', '一早刷完消息'],
@@ -200,7 +305,8 @@ function getTimeFlavor(hourOfDay: number, theme: ThemeStyle, idx: number): strin
       ['夜市灯火通明', '更深霜露重', '入夜长安暗涌'],
     ],
   };
-  const choices = (banks[theme] || banks.corporate)[bucket];
+  const chosenBank = (scenarioId && scenarioBanks[scenarioId]) || banks[theme] || banks.corporate;
+  const choices = chosenBank[bucket];
   return choices[Math.abs(idx) % choices.length];
 }
 
@@ -1031,6 +1137,154 @@ const CHARACTER_VOICES: Record<string, VoiceFingerprint> = {
     reasoningLens: '权衡宗族存亡与士人气节',
     toneTag: '温润持重',
   },
+
+  // ===== 6. Palace Tea (深宫毒茶：凤仪宫三日) =====
+  npc_empress: {
+    lexicon: ['中宫凤印', '碧螺春残盏', '六宫规矩', '寿宴体面', '欺君之罪'],
+    speechOpeners: ['本宫执掌凤仪宫七载，还从没见过谁敢拿半盏茶逼宫，', '妹妹既说茶里有毒，怎么反倒比本宫还急着把案子定死？', '寿宴前夜闹出这等丑事，究竟是谁盼着六宫大乱？', '清者自清固然好听，可深宫里只认拿在手里的实证，', '小桃自小在本宫跟前伺候，她的性子本宫比谁都清楚，', '若有人借一撮鹤顶砂演戏糊弄御前，本宫绝不轻饶，'],
+    monologueOpeners: ['指尖缓缓摩挲着凤印边缘，将萧令仪刚才那副楚楚可怜的做派看在眼里，', '压下胸口郁怒细算御药房和苏公公的口风，谋划如何把苦肉计反扣回去，', '惦记着冷宫偏院发抖的小桃，决意先保下人证再掀翻幕后黑手，', '盘算着今晚圣上驾临前若不能拿住铁证，中宫七年体面便要毁于一旦，'],
+    deceptiveMasks: [
+      '妹妹先安心养神，本宫已传御药房细细查验，绝不会叫凤仪宫背这口黑锅。',
+      '苏公公尽管按宫规秉公查办，本宫身正不怕影子斜，静候圣上明断。',
+      '寿宴在即，姐妹之间切莫因几句闲话伤了和气，先把下毒的奴才查清要紧。',
+    ],
+    reasoningLens: '守住中宫凤印与借势反杀宿敌',
+    toneTag: '端方带刺',
+  },
+  npc_concubine: {
+    lexicon: ['半杯毒茶', '废后大局', '圣上恩宠', '苦肉好戏', '凤仪宫旧账'],
+    speechOpeners: ['哟，皇后娘娘好端端请臣妾喝茶，怎么倒喝出半钱鹤顶砂来了？', '幸亏臣妾手抖打翻了半盏，不然明早怕是连给娘娘贺寿的命都没了！', '茶是从凤仪宫端出来的，宫女是凤仪宫的人，娘娘还想赖给谁？', '周太医这支笔怎么抖成这样，难不成有人不许您写实话？', '苏公公可都瞧见了，臣妾今儿差点折在凤仪宫正殿里！', '既然有人容不下臣妾，不如直接请皇上明晨来断个明白！'],
+    monologueOpeners: ['用帕子掩着唇角冷笑，暗算刚才那出晕倒戏把苏公公吓得不轻，', '盘算着给周太医送去的那两匣东珠够不够换一纸“剧毒险丧命”的脉案，', '冷眼扫过殿里诚惶诚恐的宫人，心里只盼皇帝天亮便收回沈昭华的凤印，', '暗自提防别让御药房走漏毒量极轻的实底，绝不能叫苦肉计穿帮，'],
+    deceptiveMasks: [
+      '臣妾福薄命浅，哪里敢攀咬中宫？只是心口实在疼得厉害，求皇上做主罢了。',
+      '姐姐莫动气，兴许真是底下奴才胆大包天呢，咱们把小桃审明白不就得了？',
+      '臣妾只盼早日查个水落石出，也好还姐姐一个清白呀。',
+    ],
+    reasoningLens: '坐实废后罪名与把控圣宠风向',
+    toneTag: '娇艳凌厉',
+  },
+  npc_newcomer: {
+    lexicon: ['姐姐旧冤', '半枚碎耳坠', '长廊换药', '深宫雪夜', '隔岸观火'],
+    speechOpeners: ['妾身位卑言轻，路过长廊时只觉得今夜风寒得紧，', '贵妃娘娘向来得宠，怎会有人胆大到在寿宴前动茶盏呢？', '冷宫偏院那股湿冷劲儿，待过一夜的人一辈子都忘不掉，', '大家都在盯着凤仪宫正殿，倒没人问问御药房西柜缺了什么，', '姐姐生前总说宫里步步是坑，如今看来当真一点不假，', '听闻小桃手里攥着什么东西，可别让人随随便便拿去诬陷好人，'],
+    monologueOpeners: ['低眉垂袖藏住微微发颤的指尖，冷眼看着沈昭华与萧令仪咬成一团，', '心头紧绷着小桃袖里那半枚碎翡翠耳坠，盘算着怎么抢在搜查前销毁隐患，', '想起三年前冷宫雪夜里姐姐僵冷的手，袖中恨意瞬间压过了所有胆怯，', '暗自观察周太医的神色，赌这位当年赠过姜汤的老人不会彻底拆穿自己，'],
+    deceptiveMasks: [
+      '奴婢愚钝胆小，平日连御花园都不敢乱走，哪里晓得各位娘娘之间的事。',
+      '娘娘明鉴，妾身今夜一直在偏殿抄经祈福，半步未曾踏足凤仪宫廊下。',
+      '哎呀，小桃妹妹看着挺老实的，怎么会摊上这等掉脑袋的大祸呢？',
+    ],
+    reasoningLens: '隐藏换药痕迹与借刀报血海旧仇',
+    toneTag: '柔怯藏锋',
+  },
+  npc_physician: {
+    lexicon: ['银针茶渣', '半钱微毒', '西柜松烟味', '脉案落笔', '保命医道'],
+    speechOpeners: ['老夫在御药房当值三十载，毒药的分量瞒不过这根银针，', '这鹤顶砂配得奇巧得很——乱人五脏有余，取人性命却还差着火候，', '脉案上多写一个“险”字还是少写一个“微”字，落的都是人头啊，', '西柜药匣今早封条松了半寸，此事非同小可，老夫不敢妄言，', '各位娘娘催得急，可医理容不得半点糊涂，容老夫再验一遍茶底，', '宫里的病从来不在脉象里，全在人心和筹码里头，'],
+    monologueOpeners: ['拈着茶渣闻出那丝极淡的西柜陈年松烟味，额角渗出一层细汗，', '掂量着贵妃送来的两匣东珠和皇后派人递来的眼色，算哪边押错了更要命，', '想起三年前冷宫那位林氏女子的眉眼，越看林采女越觉得心头一跳，', '暗自琢磨怎么跟老友苏公公透半句真话，既摘清御药房又不把两宫得罪死，'],
+    deceptiveMasks: [
+      '回娘娘的话，毒性尚在化验之中，臣必当恪守太医院规矩如实呈报，不敢偏私。',
+      '贵妃娘娘受惊过度气血逆行，先服两剂安神汤压惊，脉案容老臣细细斟酌。',
+      '御药房向来锁钥森严，许是外头沾染的杂毒，老臣这就核对出入药簿。',
+    ],
+    reasoningLens: '看准风向落笔脉案与保命摘责',
+    toneTag: '圆滑老道',
+  },
+  npc_eunuch: {
+    lexicon: ['御前圣意', '寿宴颜面', '六宫耳目', '慎刑司规矩', '体面收场'],
+    speechOpeners: ['哎哟各位主子先息雷霆之怒，寿宴鼓乐明天可就要敲响啦！', '皇上最看重后宫安稳体面，这案子要是查成糊涂账，咱家脑袋先保不住，', '御花园里风声传得比御马还快，再不收口可就真瞒不住前朝了，', '皇后娘娘端庄、贵妃娘娘金贵，咱家谁也不敢偏帮，只认实打实的证物，', '周太医，你我共事二十年，茶里到底几分毒，私底下给咱家交个底，', '真凶若是藏得太深，慎刑司的板子可不管谁冤不冤枉，'],
+    monologueOpeners: ['拂尘搭在臂弯里笑得滴水不漏，心里早就把天子今晚的脾气揣摩了三遍，', '算着御前奏报还能压住几刻钟，急着摸清皇后和贵妃究竟谁手里有硬牌，', '暗自盘算要是天亮前还找不出换药真凶，只好拿端茶宫女小桃先顶了这口锅，', '留神盯着御花园里神色过分安静的林采女，总觉得这小丫头不像表面那么怯弱，'],
+    deceptiveMasks: [
+      '奴才不过替皇上跑个腿传句关切的话，后宫是非全凭主子们明察秋毫。',
+      '贵妃娘娘宽心，皇后娘娘也莫急，圣上明鉴万里，定会给六宫一个公道。',
+      '哈哈，不过是茶房粗心闹了场虚惊，大伙儿把嘴闭严实了比什么都强。',
+    ],
+    reasoningLens: '揣摩圣意自保与体面结案',
+    toneTag: '八面玲珑',
+  },
+  npc_maid: {
+    lexicon: ['半枚碎翡翠', '暗廊撞人', '端茶托盘', '冷宫铁锁', '求饶保命'],
+    speechOpeners: ['奴婢真的没有下毒啊！那盏碧螺春端出茶房时还是好好的！', '刚才经过御花园暗廊时有人猛地撞了奴婢一下，袖口满是苦药味！', '奴婢手里死死攥着这半枚碎翡翠耳坠，求哪位贵人保奴婢一条活命！', '冷宫偏院黑得吓人，慎刑司要是真动大刑，奴婢连命都没了！', '皇后娘娘素来待奴婢恩重如山，打死奴婢也不敢攀咬中宫半分！', '那个撞翻托盘的人身形瘦弱极了，声音听着根本不是男侍卫！'],
+    monologueOpeners: ['缩在冷宫石阶后头浑身发抖，把袖口里那半枚冰凉翡翠攥出了汗，', '听见外头脚步声就吓得魂飞魄散，生怕是贵妃派来灭口的狠人，', '越回想暗廊里擦肩而过的那股松烟药香，越觉得像林采女身上的气味，', '心里拼命盼着皇后娘娘或者肯讲公道的贵人赶紧来救自己出去作证，'],
+    deceptiveMasks: [
+      '奴婢、奴婢什么都没看见！刚才太黑了奴婢摔了一跤，真的什么都不知道！',
+      '求公公饶命，奴婢只是笨手笨脚端错了茶，手里真没藏什么东西！',
+      '贵妃娘娘饶命，奴婢这就把地擦干净，千万别把奴婢送去慎刑司！',
+    ],
+    reasoningLens: '绝境保命与握紧耳坠铁证',
+    toneTag: '惊惶直白',
+  },
+
+  // ===== 7. Celebrity Scandal (顶流塌房 48 小时：热搜公关战) =====
+  npc_star: {
+    lexicon: ['四千万粉丝', '恶意剪辑录音', '高奢全球官宣', '旧聊天记录', '学霸人设'],
+    speechOpeners: ['程姐你快帮我想想办法，明天高奢巨幕广告就要全城上刊了！', '那 18 秒录音绝对是被人恶意拼接的，我什么时候签过阴阳合同？', '粉丝熬夜帮我反黑控评这么辛苦，我现在发错一个字就全完了！', '林初夏到底想要多少钱？两年前的事怎么挑在官宣前夜翻出来？', '外头骂声太难听了，我都快不敢点开热搜广场看私信了！', '只要扛过这 48 小时，大家很快就会忘掉这条黑热搜的，对吧？'],
+    monologueOpeners: ['盯着手机里不断暴跌的掉粉曲线掌心全是冷汗，根本不敢提那段吐槽粉丝的真记录，', '一边盼着程岚花钱把热搜全撤干净，一边怕林初夏把完整原录屏直接扔上广场，', '想着违约金高达八位数的天价高奢合约，急得在作战室里来回踱步，', '暗自祈祷糖糖能把百万粉圈稳住，绝不能让大粉头查出自己真撒了谎，'],
+    deceptiveMasks: [
+      '清者自清，工作室已经委托律所取证，相信一直陪着我的粉丝能看清恶意造谣。',
+      '大家凌晨早点休息别为我熬夜，我问心无愧，一切交给法律和作品说话。',
+      '我和林小姐只是多年前普通朋友，不明白为什么突然有人拿拼接音频伤害无辜。',
+    ],
+    reasoningLens: '遮掩致命旧录屏与保住顶流代言',
+    toneTag: '委屈心虚',
+  },
+  npc_agent: {
+    lexicon: ['热搜撤榜报价', '对家黑料顶包', '律所澄清函', '高奢对赌协议', '公关止血'],
+    speechOpeners: ['都别慌，内娱热搜只有七小时记忆，谁先把节奏抢回来谁就赢！', '顾言你给我说句实话——除了这 18 秒，你手里到底还藏着什么雷？', '老K 放前菜无非是想坐地起价，给他发律师函的同时把公关费备好，', '实在压不住就把助理推出来背锅，再买三条对家恋情把热搜第一盖掉！', '陆总那边只给了 24 小时观察期，今晚必须让品牌看到舆情止跌曲线！', '做公关最忌讳跟路人讲道理，要么用真税单砸死谣言，要么用更大的瓜转移视线！'],
+    monologueOpeners: ['盯着白板上倒计时 48 小时的红字飞快算账，衡量买断老K与直接弃车保帅的成本，', '直觉顾言眼神飘忽肯定还瞒着致命实锤，暗自准备第二套切割止损声明，', '盘算着怎么稳住品牌总监陆明轩，别让法务抢先发解约函引发多米诺崩盘，', '冷眼评估热搜广场的路人风向，思考这回硬压还是逼顾言低头认错更划算，'],
+    deceptiveMasks: [
+      '感谢媒体和品牌方关心，网传录音系严重拼接伪造，税务完全合规，我们随时配合核查。',
+      '陆总放心，这只是高奢官宣前典型的竞品恶意商战，明早九点前热度就能压进前二十。',
+      '我们一直非常尊重素人隐私，希望有心之人不要利用前尘往事炒作流量。',
+    ],
+    reasoningLens: '商业止损与48小时热搜控盘',
+    toneTag: '铁血凌厉',
+  },
+  npc_ex: {
+    lexicon: ['完整未剪辑录屏', '两年网暴伤痕', '公开道歉', '当年转账记录', '绝不收封口费'],
+    speechOpeners: ['两年前你们买水军骂我妄想症私生饭的时候，怎么没想过会有今天？', '把支票收回去吧程姐，我一分封口费都不要，我只要顾言公开道歉！', '网上那 18 秒阴阳合同不是我剪的，别想拿狗仔的假料往我头上泼脏水！', '我手机里存着完整的原始录屏和当年医院单据，逼急了我直接原片发广场！', '王克你别拿我的伤疤去跟公关谈价，我要的是公道不是陪你演敲诈戏！', '四千万粉丝又怎么样？真话只要发出去，捂得住一时捂不住一世！'],
+    monologueOpeners: ['摩挲着存有完整原始录屏的备用手机，想起两年前每天收上千条私信咒骂的噩梦，', '警惕着狗仔老K随时可能背着自己收钱卖料，决定绝不把原片轻易交到外人手里，', '冷冷看着热搜上水军又在带“前女友敲诈勒索”节奏，胸口压了两年的火彻底烧起，', '盘算着只要顾言肯公开认错还她清白便见好就收，否则宁可鱼死网破晒出全部原片，'],
+    deceptiveMasks: [
+      '我只是一个不想再被打扰的普通人，只要工作室停止抹黑，我没兴趣上热搜。',
+      '老K你自己发的录音自己负责，别把我牵扯进你的流量生意里。',
+      '如果你们真觉得问心无愧，又何必半夜三更找人来茶室堵我？',
+    ],
+    reasoningLens: '讨回清白公道与防范公关泼脏水',
+    toneTag: '清醒决绝',
+  },
+  npc_paparazzi: {
+    lexicon: ['下集高清大料', '八位数买断价', '凌晨爆词条', '全网直播预告', '加密硬盘'],
+    speechOpeners: ['哈哈，热搜第一挂得稳稳的，程大经纪人今晚还睡得着觉吗？', '家人们别急着散场啊，18 秒录音不过是开胃小菜，下集高清原片才叫劲爆！', '干狗仔十年我就认一条规矩：高奢官宣前 48 小时，这料值多少钱心里有数吧？', '发律师函吓唬谁呢？内娱发完律师函第二天进局子的顶流我可拍过不少！', '林小姐你光要一句道歉多亏啊，不如配合老哥明晚八点全网连麦！', '要么工作室拿诚意价码来茶室聊，要么咱们热搜广场不见不散！'],
+    monologueOpeners: ['晃着存有备用视频的加密U盘咧嘴一笑，盘算程岚最多能掏出多少公关买断费，', '心底微微虚着那段硬拼进去的“阴阳合同”剪辑痕，盘算千万别真被工作室告赢诽谤，', '琢磨怎么从林初夏嘴里再套出那段吐糟粉丝的原录屏，好把流量炒破十亿阅读，', '盯着后台暴涨的直播预约数暗喜，无论买断还是开播这波都赚得盆满钵满，'],
+    deceptiveMasks: [
+      '哎哟我就是个帮吃瓜群众核实真相的娱乐记者，哪敢敲诈大明星呀！',
+      '程姐咱们老相识了，喝杯茶聊聊天而已，什么钱不钱的多见外。',
+      '录音都是热心网友匿名投稿的，真假嘛，欢迎工作室晒出完整税单自证呗！',
+    ],
+    reasoningLens: '流量变现与借热搜坐地起价',
+    toneTag: '油滑戏谑',
+  },
+  npc_fanlead: {
+    lexicon: ['三千人反黑群', '熬夜控评', '脱粉回踩', '三年真心', '哥哥别撒谎'],
+    speechOpeners: ['姐妹们快把热搜广场前排净化起来，明显是高奢官宣前对家下黑手！', '程姐你别光让我们熬夜做数据，工作室到底有没有把实情告诉粉丝？', '我从顾言还是糊咖那年陪到现在，花钱打投从没眨过眼，就图他真心待粉！', '那个狗仔老K每次官宣前都出来咬人，今天反黑组绝不放过他的黑词条！', '丑话说在前头——如果哥哥真是被泼脏水我拼命护，要是敢骗粉丝我第一个回踩！', '林初夏手里到底有没有真录屏？广场上已经开始有路人动摇了！'],
+    monologueOpeners: ['盯着通红的双眼和三个同时刷屏的控评大群，手指在键盘上敲得发麻，', '心底突然窜起一丝不安：工作室反应越敷衍，越像当年塌房顶流的惯用套路，', '暗自发誓只要发现顾言私下真的吐槽粉丝“韭菜”，立刻关站发长文撕碎他的面具，', '盘算着怎么逼工作室拿出完整税单和正经回应，别让百万粉丝当免费挡箭牌，'],
+    deceptiveMasks: [
+      '哥哥一向清白敬业，全员不信谣不传谣，安静等待工作室正式蓝底白字声明！',
+      '路人别被剪辑音频带节奏啦，看看顾言这三年的公益和舞台实力吧！',
+      '咱们粉圈内部稳住阵脚，一切听工作室安排，先控住品牌官微评论区！',
+    ],
+    reasoningLens: '守护三年追星执念与防备真心被骗',
+    toneTag: '炽烈直率',
+  },
+  npc_brand: {
+    lexicon: ['高奢品牌调性', '天价解约函', '24小时舆情线', '税务红线', '巴黎总部'],
+    speechOpeners: ['程总，巴黎总部刚才已经来电问责，法务的解约函就压在我桌角上，', '品牌不怕艺人有八卦，怕的是税务踩红线和公关撒谎被二次打脸！', '我给你们留最后 24 小时——只要能证明阴阳合同造假且路人好感止跌，官宣照旧，', '黑红也是红没错，可若连百万核心粉丝都开始回踩，高奢绝不会陪葬，', '撤热搜治标不治本，我要看到的是经得起全网复核的税务凭证与诚意方案，', '如果明晚之前舆情曲线还在往下砸，我们只能按合同条款启动索赔切割，'],
+    monologueOpeners: ['盯着会议室大屏上实时刷新的全网负面情感曲线，手指轻叩那份八位数解约函，', '核算如果现在盲目解约而明天反转清白，前期砸下的千万巨幕物料费全得自己背锅，', '盘算着派人暗中摸清前女友林初夏到底手里握着什么料，再决定续约还是切割，', '冷眼审视程岚的公关方案，只信白纸黑字的完税证明而不信任何情绪小作文，'],
+    deceptiveMasks: [
+      '品牌方一贯尊重事实与合作伙伴，目前仍在密切关注事件进展，暂不方便对外表态。',
+      '程总的能力我们一直认可，希望贵工作室能尽快妥善化解此次舆论误会。',
+      '商业合作一切依循合同条款与品牌价值观推进，我们静候官方核实结果。',
+    ],
+    reasoningLens: '高奢风控止损与商业回报权衡',
+    toneTag: '冷静克制',
+  },
 };
 
 function synthesizeDynamicVoice(npc: NpcAgent, theme: ThemeStyle): VoiceFingerprint {
@@ -1305,7 +1559,7 @@ export class LocalCognitiveEngine {
     const softSpotShort = npc.vulnerability ? extractNaturalSnippet(npc.vulnerability, 26) : '';
     const lexA = voice.lexicon[seed % voice.lexicon.length];
     const lexB = voice.lexicon[(seed + 2) % voice.lexicon.length];
-    const timeCue = getTimeFlavor(environment.hourOfDay, theme, seed);
+    const timeCue = getTimeFlavor(environment.hourOfDay, theme, seed, ctx.scenarioId);
 
     const actionStrategyDesc: Record<NpcActionType, string> = {
       hoard: `先把自己手里的${lexA}攥牢留条后路，空口承诺可信不得`,
@@ -1345,7 +1599,7 @@ export class LocalCognitiveEngine {
       (attempt) => {
         const piv = voice.monologueOpeners[(seed + attempt + 1) % voice.monologueOpeners.length];
         const lPick = voice.lexicon[(seed + attempt) % voice.lexicon.length];
-        const tPick = getTimeFlavor(environment.hourOfDay, theme, seed + attempt + 3);
+        const tPick = getTimeFlavor(environment.hourOfDay, theme, seed + attempt + 3, ctx.scenarioId);
         const patterns = [
           `${piv}${tPick}在${zone.name}${concreteStimulus}，思及${lPick}与${agendaShort}，决定${actionStrategyDesc[chosenAction]}，${utteranceIntent}。`,
           `${tPick}，${zone.name}这边${concreteStimulus}。${lPick}这口子绝不能松，唯有先${actionStrategyDesc[chosenAction]}，对外${utteranceIntent}。`,
@@ -1372,6 +1626,7 @@ export class LocalCognitiveEngine {
       primaryBeliefStatement: primaryBelief?.statement,
       environment,
       theme,
+      scenarioId: ctx.scenarioId,
       seed,
     });
 
@@ -1393,6 +1648,7 @@ export class LocalCognitiveEngine {
           primaryBeliefStatement: primaryBelief?.statement,
           environment,
           theme,
+          scenarioId: ctx.scenarioId,
           seed,
         })
     );
@@ -1463,6 +1719,7 @@ export class LocalCognitiveEngine {
     primaryBeliefStatement?: string;
     environment: NpcDeliberationContext['environment'];
     theme: ThemeStyle;
+    scenarioId?: string;
     seed: number;
   }): string[] {
     const {
@@ -1478,6 +1735,7 @@ export class LocalCognitiveEngine {
       primaryBeliefStatement,
       environment,
       theme,
+      scenarioId,
       seed,
     } = params;
 
@@ -1488,7 +1746,7 @@ export class LocalCognitiveEngine {
     const rumorHook = topRumor ? `“${topRumor.title}”` : `${zoneName}里飘着的风声`;
     const eventHook = latestEventLabel ? `“${extractNaturalSnippet(latestEventLabel, 18)}”` : `${lex(1)}这波异动`;
     const beliefHook = primaryBeliefStatement ? extractNaturalSnippet(primaryBeliefStatement, 26) : `必须守住${lex(0)}底线`;
-    const timeCue = getTimeFlavor(environment.hourOfDay, theme, seed);
+    const timeCue = getTimeFlavor(environment.hourOfDay, theme, seed, scenarioId);
 
     if (isDeceptive) {
       const m0 = voice.deceptiveMasks[seed % voice.deceptiveMasks.length];
@@ -1587,6 +1845,7 @@ export class LocalCognitiveEngine {
     primaryBeliefStatement?: string;
     environment: NpcDeliberationContext['environment'];
     theme: ThemeStyle;
+    scenarioId?: string;
     seed: number;
   }): string {
     const {
@@ -1601,6 +1860,7 @@ export class LocalCognitiveEngine {
       primaryBeliefStatement,
       environment,
       theme,
+      scenarioId,
       seed,
     } = params;
 
@@ -1608,7 +1868,7 @@ export class LocalCognitiveEngine {
     const l1 = voice.lexicon[k % voice.lexicon.length];
     const l2 = voice.lexicon[(k + 2) % voice.lexicon.length];
     const l3 = voice.lexicon[(k + 3) % voice.lexicon.length];
-    const timeCue = getTimeFlavor(environment.hourOfDay, theme, k);
+    const timeCue = getTimeFlavor(environment.hourOfDay, theme, k, scenarioId);
     const peer = targetPeer?.name;
     const anchor = topRumor
       ? `“${topRumor.title}”`
@@ -1660,12 +1920,13 @@ export class LocalCognitiveEngine {
     theme: ThemeStyle,
     hourOfDay: number,
     worldHistory: string[],
-    selfHistory: string[]
+    selfHistory: string[],
+    scenarioId?: string
   ): string {
     return AntiRepetitionGuard.selectUnique(candidates, worldHistory, selfHistory, (attempt) => {
       const base = candidates[attempt % candidates.length] || candidates[0] || '';
       const voice = npc ? getVoiceFingerprint(npc, theme) : undefined;
-      const timeCue = getTimeFlavor(hourOfDay, theme, attempt + (npc?.avatarSeed ?? 0));
+      const timeCue = getTimeFlavor(hourOfDay, theme, attempt + (npc?.avatarSeed ?? 0), scenarioId);
       const lex = voice ? voice.lexicon[attempt % voice.lexicon.length] : '眼前局势';
       const leadIns = [
         `${timeCue}，`,
@@ -1858,7 +2119,7 @@ export class LocalCognitiveEngine {
     }
     // PRIORITY B: Clue / Hard Evidence Presented!
     else if (mentionsEvidence) {
-      const evTopic = extractCleanEvidenceTopic(msg, presentedClue);
+      const evTopic = extractCleanEvidenceTopic(msg, presentedClue, npc.name);
       const docDisplay = evTopic.isNamedDoc ? `《${evTopic.title}》` : `这份关于${evTopic.title}的实据`;
       const clueCorpus = `${presentedClue?.title || ''} ${presentedClue?.summary || ''} ${msg}`;
       const agendaMatch =
@@ -2049,11 +2310,16 @@ export class LocalCognitiveEngine {
       }
     );
 
+    const addressedSpeech =
+      extras?.playerAddressal && !publicSpeech.includes(extras.playerAddressal)
+        ? `${extras.playerAddressal}，${publicSpeech}`
+        : publicSpeech;
+
     return {
-      observation: `在【${zone.name}】与${playerMessage.senderName}当面交谈（第${priorHistory.length + 1}轮）：“${msg}”。`,
+      observation: `在【${zone.name}】与${extras?.playerIdentityLabel || playerMessage.senderName}当面交谈：“${msg}”。`,
       innerMonologue,
       chosenAction,
-      publicSpeech,
+      publicSpeech: addressedSpeech,
       isDeceptive,
       moodDelta,
       newRumor,
@@ -2119,8 +2385,9 @@ export class LocalCognitiveEngine {
       (attempt) => {
         const lA = voice.lexicon[(seed + attempt) % voice.lexicon.length];
         const lB = voice.lexicon[(seed + attempt + 2) % voice.lexicon.length];
-        const tCue = getTimeFlavor(world.environment.hourOfDay, world.theme, seed + attempt);
+        const tCue = getTimeFlavor(world.environment.hourOfDay, world.theme, seed + attempt, world.scenarioId);
         const opAlt = voice.speechOpeners[(seed + attempt + 1) % voice.speechOpeners.length];
+        const postSnip = extractNaturalSnippet(postContent, 12);
         const replyFallbacks =
           peerTrust >= 18
             ? [
@@ -2130,6 +2397,10 @@ export class LocalCognitiveEngine {
                 `${opAlt}${author.name}这回算是把${lB}摊到明面上了，我算你一份！`,
                 `在${zoneName}等了半天就等${author.name}这句实在话，${lA}绝不能再拖！`,
                 `${tCue}听${author.name}提起${lA}，我心里总算踏实半分，往后并肩盯着${lB}！`,
+                `提到“${postSnip}”，${author.name}算说到我心坎里了，${lA}这步棋咱们步调一致。`,
+                `真要讲句公道话，${author.name}在${zoneName}护住${lB}这份担当，我认！`,
+                `${tCue}局势这么乱，全靠${author.name}把“${postSnip}”点明，接下来我替你搭把手。`,
+                `冲着${author.name}刚才那句“${postSnip}”，涉及${lA}的事我一定站在你这边。`,
               ]
             : peerTrust <= -18
               ? [
@@ -2139,12 +2410,18 @@ export class LocalCognitiveEngine {
                   `${opAlt}${author.name}话倒说得漂亮，可真碰上${lB}你肯退半步吗？`,
                   `在${zoneName}放空炮谁不会？${author.name}有本事先把${lA}和${lB}摊在桌面上！`,
                   `${tCue}还在这儿拿${lA}带风向，${author.name}，大伙儿的眼睛可没瞎！`,
+                  `刚听你扯什么“${postSnip}”我都想笑——${author.name}，${lB}里的猫腻你真当没人知情？`,
+                  `休想拿“${postSnip}”把水搅浑，${author.name}！${zoneName}里这笔${lA}账可没这么好糊弄。`,
+                  `${tCue}偏偏蹦出来喊“${postSnip}”，${author.name}安的什么心，明眼人一眼便知！`,
+                  `越听你提${lA}越觉得可笑，${author.name}——真要讲理，先解释清楚“${postSnip}”背后的私心！`,
                 ]
               : [
                   `${author.name}提的${lA}值得留神，不过${tCue}风向未定，我再观望两刻。`,
                   `话不能只听一面，${author.name}——牵扯到${lB}，恐怕还有没翻开的底牌。`,
                   `${zoneName}里众说纷纭，${author.name}这番判断对不对，很快就会在${lA}上见分晓。`,
                   `记下${author.name}这句了；真要动到${lB}，到时候可没退路可走。`,
+                  `关于“${postSnip}”我暂且保留三分疑虑，${author.name}，先看看${lA}接下来怎么变吧。`,
+                  `${tCue}听到${author.name}聊起“${postSnip}”，${lB}这潭水比咱们想的还要深。`,
                 ];
         return replyFallbacks[attempt % replyFallbacks.length];
       }
@@ -2211,6 +2488,7 @@ export class LocalCognitiveEngine {
     const op = voice.speechOpeners[seed % voice.speechOpeners.length];
     const mOp = voice.monologueOpeners[seed % voice.monologueOpeners.length];
     const lex = voice.lexicon[seed % voice.lexicon.length];
+    const addr = resolvePlayerAddressal(world, npc);
 
     // Epistemically isolated facts & rumors ONLY!
     const knownRumors = CausalPlotEngine.getKnownRumorsForNpc(world, npc);
@@ -2228,50 +2506,77 @@ export class LocalCognitiveEngine {
     const zoneName = world.zones.find((z) => z.id === npc.zoneId)?.name || npc.zoneId;
 
     const latestMem = relevantEps[0]?.summary || npc.memories[npc.memories.length - 1]?.summary;
+    const cleanLatestMem = latestMem ? extractNaturalSnippet(latestMem, 28) : '';
     const priorTalkCue =
       priorDialogue.length > 0
-        ? `你先前在第${priorDialogue[priorDialogue.length - 1].tick}刻跟我提过的“${priorDialogue[priorDialogue.length - 1].playerText.slice(0, 22)}”我仍历历在目。`
+        ? `上回你跟我提过的“${priorDialogue[priorDialogue.length - 1].playerText.slice(0, 22)}”，我心里可还记着。`
         : '';
 
-    const innerThought = `${mOp}访谈者直奔“${question.slice(0, 24)}”而来。此刻我在${zoneName}（情绪:${npc.dominantMood}），心里最压不住的是“${npc.secretAgenda.slice(0, 34)}”${
-      npc.breakingPointTriggered ? `，况且我已走出了【${npc.breakingPointLabel}】那步棋` : ''
-    }——回答必须紧扣${voice.reasoningLens}，绝不能白白露底。`;
+    const speakerLead = addr.isRoleMode
+      ? addr.sentiment === 'rival'
+        ? `${addr.addressal}，明人不说暗话——`
+        : addr.sentiment === 'ally'
+          ? `${addr.addressal}，既是你亲自来问，我也就不兜圈子了：`
+          : `${addr.addressal}，您这会儿问起这事——`
+      : '';
+
+    const visitorLabel = addr.isRoleMode ? addr.displayIdentity : '眼前这位来客';
+    const innerThought = `${mOp}${visitorLabel}突然找上门追问“${extractNaturalSnippet(question, 22)}”${
+      addr.bondStory ? `（念及与对方的旧事：${extractNaturalSnippet(addr.bondStory, 22)}）` : ''
+    }。心里最放不下的是${extractNaturalSnippet(npc.secretAgenda, 34)}${
+      npc.breakingPointTriggered ? `，何况我已经豁出去走出了「${npc.breakingPointLabel}」那步` : ''
+    }——这会儿话得留着分寸，绝不能白白露底。`;
 
     let reply = '';
-    if (/谁|信任|怀疑|讨厌|盟友|敌人|关系|交锋|吵/.test(question)) {
+    if (/联手|合作|结盟|帮我|站我这边|一条船/.test(question)) {
+      const willing =
+        addr.sentiment === 'ally' ||
+        (addr.roleNpcId && (npc.relationships[addr.roleNpcId] ?? 0) >= 15) ||
+        npc.traits.agreeableness > 0.55;
+      reply = willing
+        ? `${speakerLead}${priorTalkCue}${op}眼下${zoneName}暗箭难防，单打独斗谁也讨不着好。只要牵扯${lex}时别背后拆台，这一局我可以跟你通个气！`
+        : `${speakerLead}${priorTalkCue}${op}联手两个字说起来轻巧，可${zoneName}里谁手里没藏着半步后手？想要我站你这边，先让我看见你在${lex}上拿得出什么诚意！`;
+    } else if (/把柄|施压|装糊涂|说实话|承认|证据|耳坠|录屏|脉案|铁证/.test(question)) {
+      reply =
+        npc.emotions.fear >= 55 || npc.traits.neuroticism >= 0.65
+          ? `${speakerLead}${priorTalkCue}你……你别把话说得这么绝！围绕${lex}我确实有些没往外说的难处，${
+              cleanLatestMem ? `刚发生过“${cleanLatestMem}”，` : ''
+            }但真要把我逼急了，对谁都没好处！`
+          : `${speakerLead}${priorTalkCue}${op}拿话压我是没用的——在${zoneName}走到这一步，谁手里还没捏着几分底牌？我认准的事绝不会轻易松口：${
+              extractNaturalSnippet(topBelief?.statement || `守住${lex}`, 28)
+            }！`;
+    } else if (/谁|信任|怀疑|讨厌|盟友|敌人|关系|交锋|吵/.test(question)) {
       const confNote = myConfrontation
-        ? `尤其第${myConfrontation.tick}刻在${myConfrontation.zoneName}和${
+        ? `尤其刚在${myConfrontation.zoneName}和${
             myConfrontation.initiatorId === npc.id ? myConfrontation.targetName : myConfrontation.initiatorName
-          }正面摊牌之后，彼此彻底撕破了脸。`
+          }正面翻脸之后，彼此彻底撕破了体面。`
         : '';
-      reply = `${op}${priorTalkCue}走到第${world.environment.tick}刻谈起人心向背，${
-        allyName ? `能背靠背托付${lex}的，我首推${allyName}` : `真能交底的寥寥无几`
-      }；至于${rivalName ? `${rivalName}，我们从根子上就尿不到一壶里` : '其余派系，我一律留着防线'}。${confNote}`;
-    } else if (/秘密|真相|隐瞒|打算|计划|下一步|底牌/.test(question)) {
+      reply = `${speakerLead}${op}${priorTalkCue}眼下谈起人心向背，${
+        allyName ? `真能在${lex}上搭把手的，我先信${allyName}` : `能交底的人没几个`
+      }；至于${rivalName ? `${rivalName}，我们从根子上就不是一路人` : '旁人，我一律留着防备'}。${confNote}`;
+    } else if (/秘密|真相|隐瞒|打算|计划|下一步|底牌|口风|实话/.test(question)) {
       const bpNote = npc.breakingPointTriggered
-        ? `既然我已经豁出去触发了【${npc.breakingPointLabel}】，也就没打算再回头。`
+        ? `既然我都豁出去走出了「${npc.breakingPointLabel}」那一步，就没打算再回头。`
         : '';
       reply =
-        npc.traits.agreeableness > 0.55 || world.environment.rules.informationTransparency > 68
-          ? `${op}${priorTalkCue}${bpNote}事已至此不妨交句底——我盯死的核心始终是“${
-              topBelief?.statement || `守住${lex}`
-            }”。接下来在${zoneName}，我绝不会干等着任人摆布。`
-          : `${op}${priorTalkCue}${bpNote}问得够直接啊。干${npc.role}这一行，底牌亮早了就成活靶子——只能说刚经历的“${
-              latestMem || `${zoneName}这轮围绕${lex}的暗战`
-            }”已经让我彻底改写了后手。`;
-    } else if (/谣言|传闻|消息|舆论|听说/.test(question)) {
+        npc.traits.agreeableness > 0.55 || world.environment.rules.informationTransparency > 68 || addr.sentiment === 'ally'
+          ? `${speakerLead}${op}${priorTalkCue}${bpNote}事已至此不妨透句实底——我盯死的始终是「${
+              extractNaturalSnippet(topBelief?.statement || `守住${lex}`, 28)
+            }」。接下来在${zoneName}，我绝不会干坐着任人摆布。`
+          : `${speakerLead}${op}${priorTalkCue}${bpNote}问得够直接啊。在${zoneName}混，底牌亮早了就成活靶子——只能说${
+              cleanLatestMem ? `经历了“${cleanLatestMem}”之后，` : ''
+            }我早就改了后手，走着瞧吧。`;
+    } else if (/谣言|传闻|消息|舆论|听说|风声/.test(question)) {
       reply =
         knownRumors.length > 0
-          ? `${op}${priorTalkCue}传到我耳里的头号风声是“${knownRumors[0].title}”。眼下${zoneName}紧张度冲到了${Math.round(
-              world.zones.find((z) => z.id === npc.zoneId)?.tension ?? 50
-            )}，不管它真假几成，光凭它搅动起来的恐慌就足以改写${lex}格局。`
-          : `${op}${priorTalkCue}外面有没有别的小道消息我不清楚——也没人跑来${zoneName}跟我嚼舌根。我只认自己亲眼看到的${lex}动向与眼前账目！`;
+          ? `${speakerLead}${op}${priorTalkCue}传到我耳里的头号风声就是「${knownRumors[0].title}」。眼下${zoneName}里人人草木皆兵，不管它真假几成，光凭这股风声就足够改写${lex}的走向。`
+          : `${speakerLead}${op}${priorTalkCue}外头有什么小道消息我不清楚——也没人跑来${zoneName}跟我嚼舌根。我只认自己亲眼看见的${lex}动静！`;
     } else {
-      reply = `${op}${priorTalkCue}站在${npc.role}视角回应“${question.slice(0, 22)}”：最让我耿耿于怀的是“${
-        latestMem || `在${zoneName}盯紧${lex}的一举一动`
-      }”${
-        npc.breakingPointTriggered ? `，正是它把我逼到了【${npc.breakingPointLabel}】那一步` : ''
-      }。我始终坚持“${topBelief?.statement || `绝不能拿${lex}赌命`}”，下一刻只要关键人物微调一步，全局就会彻底分叉。`;
+      reply = `${speakerLead}${op}${priorTalkCue}你问到“${extractNaturalSnippet(question, 22)}”——最让我放不下的，就是${
+        cleanLatestMem ? `“${cleanLatestMem}”` : `眼下${zoneName}里围绕${lex}的暗涌`
+      }${
+        npc.breakingPointTriggered ? `，正是它把我逼到了「${npc.breakingPointLabel}」那一步` : ''
+      }。反正我心里认定一句话：${extractNaturalSnippet(topBelief?.statement || `绝不能拿${lex}赌命`, 30)}。`;
     }
 
     return { reply, innerThought };

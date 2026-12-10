@@ -21,13 +21,141 @@ function createTestHarness() {
 }
 
 describe('Worldloom Core Cognitive & Simulation Engine', () => {
-  it('loads all 5 built-in rich scenarios with 12 unique NPCs and 7 zones each', () => {
-    expect(BUILTIN_SCENARIOS.length).toBe(5);
+  it('loads all 7 built-in scenarios (2 quick-starters with 6 NPCs/4 zones + 5 classic epics with 12 NPCs/7 zones)', () => {
+    expect(BUILTIN_SCENARIOS.length).toBe(7);
+    expect(BUILTIN_SCENARIOS[0].id).toBe('palace_tea');
+    expect(BUILTIN_SCENARIOS[1].id).toBe('celebrity_scandal');
     for (const sc of BUILTIN_SCENARIOS) {
-      expect(sc.zones.length).toBeGreaterThanOrEqual(7);
-      expect(sc.npcs.length).toBe(12);
+      if (sc.isQuickStarter) {
+        expect(sc.zones.length).toBe(4);
+        expect(sc.npcs.length).toBe(6);
+        expect(sc.maxTicks).toBe(8);
+        expect(sc.playableRoles?.length).toBe(3);
+      } else {
+        expect(sc.zones.length).toBeGreaterThanOrEqual(7);
+        expect(sc.npcs.length).toBe(12);
+      }
       expect(sc.fateCards.length).toBeGreaterThanOrEqual(4);
     }
+  });
+
+  it('generates vivid TurnBeats each tick, supports PlayerPersona role switching & in-character interviews, and completes 8-tick starter arcs with custom endings', async () => {
+    const { engine, oracle } = createTestHarness();
+    const palace = getScenarioById('palace_tea')!;
+    const world = engine.createWorldFromScenario(palace);
+
+    expect(world.turnBeats).toEqual([]);
+    expect(world.latestTurnBeat).toBeNull();
+    expect(world.playableRoles?.length).toBe(3);
+
+    // Switch persona to 沈昭华 (中宫皇后)
+    const empressRole = world.playableRoles!.find((r) => r.npcId === 'npc_empress')!;
+    const updatedSettings = engine.updateSettings(world.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: empressRole.mode,
+        roleId: empressRole.id,
+        npcId: empressRole.npcId,
+        roleName: empressRole.roleName,
+        title: empressRole.title,
+        goalSummary: empressRole.goalSummary,
+      },
+    })!;
+    expect(updatedSettings.playerPersona?.roleName).toBe('沈昭华');
+    expect(updatedSettings.player.name).toBe('沈昭华');
+    expect(updatedSettings.player.zoneId).toBe('zone_phoenix_hall');
+
+    // Interview 周济川 as 沈昭华 -> he addresses you as 皇后娘娘 and dialogue is recorded in posts & events!
+    const physician = updatedSettings.npcs.find((n) => n.id === 'npc_physician')!;
+    const intRes = await oracle.interviewNpc(updatedSettings, physician, '昨夜御药房到底动过谁的茶盏，你心里真没数？');
+    expect(intRes.reply).toContain('皇后娘娘');
+    engine.recordInterviewDialogue(
+      world.worldId,
+      physician.id,
+      '昨夜御药房到底动过谁的茶盏，你心里真没数？',
+      intRes.reply,
+      intRes.innerThought,
+      intRes.engineUsed
+    );
+    const afterInterview = engine.getWorld(world.worldId)!;
+    expect(afterInterview.posts.some((p) => p.channel === 'player_voice' && p.authorName === '沈昭华')).toBe(true);
+    expect(afterInterview.posts.some((p) => p.authorId === 'npc_physician' && p.content === intRes.reply)).toBe(true);
+
+    // Step through full 8-tick starter arc, resolving dilemmas at tick 2 & tick 5
+    const dilemmaTicks: number[] = [];
+    for (let t = 1; t <= 8; t++) {
+      await engine.stepOnce(world.worldId);
+      const cur = engine.getWorld(world.worldId)!;
+      expect(cur.latestTurnBeat).not.toBeNull();
+      expect(cur.latestTurnBeat!.tick).toBe(t);
+      expect(cur.latestTurnBeat!.actTitle).toContain(`第 ${t} 幕`);
+      expect(cur.latestTurnBeat!.changes.length).toBeGreaterThanOrEqual(1);
+      expect(cur.latestTurnBeat!.changes.length).toBeLessThanOrEqual(3);
+      for (const ch of cur.latestTurnBeat!.changes) {
+        expect(ch.summary.length).toBeLessThanOrEqual(45);
+      }
+      expect(cur.latestTurnBeat!.spotlightNpcIds.length).toBeGreaterThanOrEqual(1);
+      if (cur.activeDilemma) {
+        dilemmaTicks.push(cur.environment.tick);
+        engine.resolveDilemma(world.worldId, cur.activeDilemma.id, cur.activeDilemma.choices[0].id);
+      }
+    }
+
+    const finished = engine.getWorld(world.worldId)!;
+    expect(finished.status).toBe('completed');
+    expect(finished.turnBeats?.length).toBe(8);
+    expect(dilemmaTicks).toEqual([2, 5]);
+    expect(finished.ending?.ending.scenarioId).toBe('palace_tea');
+
+    // Immersion guard: ZERO Chang'an market leaks or mid-clause chops in palace_tea!
+    const palaceCorpus = [
+      ...finished.posts.map((p) => p.content),
+      ...(finished.confrontations || []).flatMap((c) => c.exchanges.map((e) => e.speech)),
+    ].join('\n');
+    expect(palaceCorpus).not.toMatch(/西市米价|一百零八坊|茶肆里捕风捉影|夜市灯火通明|要么把，/);
+
+    // Quick check for celebrity_scandal persona (程岚 -> 王克 calls her 程姐), clean evidence topic, & 8-tick custom ending
+    const scandal = getScenarioById('celebrity_scandal')!;
+    const scandalWorld = engine.createWorldFromScenario(scandal);
+    const agentRole = scandalWorld.playableRoles!.find((r) => r.npcId === 'npc_agent')!;
+    engine.updateSettings(scandalWorld.worldId, {
+      playMode: 'player',
+      playerPersona: {
+        mode: agentRole.mode,
+        roleId: agentRole.id,
+        npcId: agentRole.npcId,
+        roleName: agentRole.roleName,
+        title: agentRole.title,
+        goalSummary: agentRole.goalSummary,
+      },
+    });
+    const wScandal = engine.getWorld(scandalWorld.worldId)!;
+    const pap = wScandal.npcs.find((n) => n.id === 'npc_paparazzi')!;
+    const papReply = await oracle.interviewNpc(wScandal, pap, '老K，开个价把下集原片交出来。');
+    expect(papReply.reply).toContain('程姐');
+    const speakRes = await engine.applyIntervention(scandalWorld.worldId, {
+      kind: 'player_speak',
+      targetNpcId: pap.id,
+      message: '王克，那段 18 秒录音背后的实据到底是谁给你的？',
+    });
+    expect(speakRes.npcReply?.reply || '').not.toContain('关于王克，');
+    for (let t = 1; t <= 8; t++) {
+      await engine.stepOnce(scandalWorld.worldId);
+      const cur = engine.getWorld(scandalWorld.worldId)!;
+      if (cur.activeDilemma) {
+        engine.resolveDilemma(scandalWorld.worldId, cur.activeDilemma.id, cur.activeDilemma.choices[0].id);
+      }
+    }
+    const scandalDone = engine.getWorld(scandalWorld.worldId)!;
+    expect(scandalDone.status).toBe('completed');
+    expect(scandalDone.turnBeats?.length).toBe(8);
+    expect(scandalDone.ending?.ending.scenarioId).toBe('celebrity_scandal');
+    const scandalCorpus = [
+      ...scandalDone.posts.map((p) => p.content),
+      ...(scandalDone.confrontations || []).flatMap((c) => c.exchanges.map((e) => e.speech)),
+    ].join('\n');
+    expect(scandalCorpus).not.toMatch(/KPI算盘|期权窗口/);
+    engine.disposeAll();
   });
 
   it('runs deterministic ticks, updates GraphRAG, and cleanly reaches completed state without deadlocking', async () => {

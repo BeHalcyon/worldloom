@@ -1,0 +1,237 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240">
+  <defs>
+    <!-- Midnight electric city sky -->
+    <linearGradient id="nightSky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070B18"/>
+      <stop offset="52%" stop-color="#141126"/>
+      <stop offset="100%" stop-color="#220C14"/>
+    </linearGradient>
+    <!-- Dramatic golden-crimson viral storm aura -->
+    <radialGradient id="viralGlow" cx="52%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#FF364A" stop-opacity="0.52"/>
+      <stop offset="46%" stop-color="#E67A35" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#070B18" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Spotlight cones cutting through dark skyscrapers -->
+    <linearGradient id="spotGold" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFE4A8" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#F0B85A" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#F0B85A" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="spotRed" x1="100%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#FF4A5A" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#D93644" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#D93644" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Crimson trending wave stroke -->
+    <linearGradient id="waveStroke" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF3B4E" stop-opacity="0.25"/>
+      <stop offset="28%" stop-color="#FF3B4E" stop-opacity="0.96"/>
+      <stop offset="54%" stop-color="#FFD075" stop-opacity="1"/>
+      <stop offset="78%" stop-color="#FF3B4E" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#FF3B4E" stop-opacity="0.25"/>
+    </linearGradient>
+    <!-- Camera lens glass -->
+    <radialGradient id="lensGlass" cx="38%" cy="34%" r="60%">
+      <stop offset="0%" stop-color="#80D4F2" stop-opacity="0.65"/>
+      <stop offset="35%" stop-color="#223659"/>
+      <stop offset="75%" stop-color="#0B111E"/>
+      <stop offset="100%" stop-color="#1E273B"/>
+    </radialGradient>
+    <!-- Paparazzi flash starburst -->
+    <radialGradient id="flashBurst" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="28%" stop-color="#FFE09C" stop-opacity="0.72"/>
+      <stop offset="65%" stop-color="#FF4757" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#FF4757" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Glass skyscraper facade -->
+    <linearGradient id="heroTower" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#192136"/>
+      <stop offset="65%" stop-color="#0F1422"/>
+      <stop offset="100%" stop-color="#090C14"/>
+    </linearGradient>
+    <!-- Wet city street reflection -->
+    <linearGradient id="streetGloss" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0B0E18" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#05070C" stop-opacity="0.98"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Midnight sky & viral crimson glow -->
+  <rect width="640" height="240" fill="url(#nightSky)"/>
+  <rect width="640" height="240" fill="url(#viralGlow)"/>
+
+  <!-- Sweeping spotlight cones cutting through the midnight skyline -->
+  <polygon points="88,238 228,0 326,0" fill="url(#spotGold)"/>
+  <polygon points="562,238 358,0 448,0" fill="url(#spotRed)"/>
+  <polygon points="154,238 410,0 468,0" fill="url(#spotGold)" opacity="0.45"/>
+
+  <!-- Distant midnight neon skyline silhouettes -->
+  <g fill="#0E1424">
+    <rect x="0" y="96" width="44" height="144"/>
+    <rect x="48" y="64" width="52" height="176"/>
+    <rect x="106" y="102" width="46" height="138"/>
+    <rect x="158" y="54" width="60" height="186"/>
+    <rect x="424" y="58" width="56" height="182"/>
+    <rect x="486" y="88" width="48" height="152"/>
+    <rect x="540" y="48" width="58" height="192"/>
+    <rect x="602" y="92" width="38" height="148"/>
+  </g>
+
+  <!-- Centerpiece dark glass skyscraper -->
+  <g>
+    <polygon points="248,238 262,24 378,24 392,238" fill="url(#heroTower)" stroke="#D4A359" stroke-opacity="0.42" stroke-width="1.2"/>
+    <!-- Vertical curtain-wall mullions -->
+    <line x1="284" y1="24" x2="278" y2="238" stroke="#E8BE76" stroke-opacity="0.14" stroke-width="1"/>
+    <line x1="320" y1="24" x2="320" y2="238" stroke="#E8BE76" stroke-opacity="0.18" stroke-width="1"/>
+    <line x1="356" y1="24" x2="362" y2="238" stroke="#E8BE76" stroke-opacity="0.14" stroke-width="1"/>
+    <!-- Rooftop broadcasting spire & scarlet aviation beacons -->
+    <line x1="320" y1="4" x2="320" y2="24" stroke="#E8BE76" stroke-width="1.8"/>
+    <circle cx="320" cy="5" r="2.8" fill="#FF3B4E"/>
+    <circle cx="320" cy="5" r="7" fill="#FF3B4E" opacity="0.28"/>
+    <circle cx="569" cy="48" r="2.2" fill="#FF3B4E"/>
+    <circle cx="188" cy="54" r="2.2" fill="#F0C264"/>
+    <!-- Lit skyscraper floors in dramatic gold & red -->
+    <rect x="268" y="34" width="104" height="5" fill="#FF3B4E" fill-opacity="0.72"/>
+    <rect x="266" y="128" width="42" height="4" fill="#F0C264" fill-opacity="0.72"/>
+    <rect x="326" y="128" width="48" height="4" fill="#FF4757" fill-opacity="0.65"/>
+    <rect x="264" y="144" width="112" height="4" fill="#F0C264" fill-opacity="0.42"/>
+    <rect x="262" y="160" width="66" height="4" fill="#FF3B4E" fill-opacity="0.58"/>
+    <rect x="336" y="160" width="40" height="4" fill="#F0C264" fill-opacity="0.52"/>
+    <rect x="260" y="176" width="120" height="3.5" fill="#70B8D8" fill-opacity="0.32"/>
+  </g>
+
+  <!-- Flanking skyscraper illuminated neon window grids -->
+  <g fill="#F0C264" opacity="0.46">
+    <rect x="58" y="76" width="10" height="3"/><rect x="74" y="76" width="14" height="3"/>
+    <rect x="58" y="88" width="16" height="3"/><rect x="80" y="88" width="10" height="3"/>
+    <rect x="58" y="102" width="12" height="3"/><rect x="76" y="102" width="14" height="3"/>
+    <rect x="168" y="68" width="16" height="3"/><rect x="190" y="68" width="18" height="3"/>
+    <rect x="168" y="82" width="24" height="3"/><rect x="198" y="82" width="10" height="3"/>
+    <rect x="434" y="74" width="18" height="3"/><rect x="458" y="74" width="12" height="3"/>
+    <rect x="434" y="88" width="12" height="3"/><rect x="452" y="88" width="18" height="3"/>
+    <rect x="550" y="64" width="20" height="3"/><rect x="576" y="64" width="12" height="3"/>
+    <rect x="550" y="78" width="14" height="3"/><rect x="570" y="78" width="18" height="3"/>
+  </g>
+  <g fill="#FF3B4E" opacity="0.55">
+    <rect x="168" y="96" width="38" height="3.5"/>
+    <rect x="434" y="104" width="36" height="3.5"/>
+    <rect x="550" y="94" width="38" height="3.5"/>
+  </g>
+
+  <!-- Viral Audio / Hot-Search Seismic Wave Graphic cutting across skyline -->
+  <g>
+    <!-- Vertical audio spectrum bars behind the waveform -->
+    <g fill="#FF3B4E" opacity="0.42">
+      <rect x="128" y="98" width="4" height="22" rx="1"/>
+      <rect x="138" y="90" width="4" height="38" rx="1"/>
+      <rect x="148" y="82" width="4" height="54" rx="1"/>
+      <rect x="158" y="94" width="4" height="30" rx="1"/>
+      <rect x="168" y="76" width="4" height="66" rx="1"/>
+      <rect x="178" y="86" width="4" height="46" rx="1"/>
+      <rect x="188" y="96" width="4" height="26" rx="1"/>
+      <rect x="448" y="94" width="4" height="30" rx="1"/>
+      <rect x="458" y="78" width="4" height="62" rx="1"/>
+      <rect x="468" y="86" width="4" height="46" rx="1"/>
+      <rect x="478" y="72" width="4" height="74" rx="1"/>
+      <rect x="488" y="90" width="4" height="38" rx="1"/>
+      <rect x="498" y="98" width="4" height="22" rx="1"/>
+      <rect x="508" y="103" width="4" height="12" rx="1"/>
+    </g>
+    <!-- Continuous electric crimson-gold shockwave line -->
+    <polyline
+      points="12,112 72,112 96,104 114,122 134,86 150,132 168,74 186,126 204,108 438,108 456,82 472,134 488,70 506,126 524,96 544,116 576,112 628,112"
+      fill="none"
+      stroke="url(#waveStroke)"
+      stroke-width="2.6"
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+    <polyline
+      points="12,112 72,112 96,104 114,122 134,86 150,132 168,74 186,126 204,108 438,108 456,82 472,134 488,70 506,126 524,96 544,116 576,112 628,112"
+      fill="none"
+      stroke="#FF3B4E"
+      stroke-opacity="0.32"
+      stroke-width="7"
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- Hero Glowing Crimson "热搜 #1 爆" Graphic HUD Badge -->
+  <g transform="translate(206, 54)">
+    <!-- Outer crimson halo glow -->
+    <rect x="-4" y="-4" width="236" height="58" rx="14" fill="#FF2E43" opacity="0.22"/>
+    <!-- Dark translucent glass billboard card -->
+    <rect x="0" y="0" width="228" height="50" rx="11" fill="#130912" fill-opacity="0.92" stroke="#FF4757" stroke-width="1.8"/>
+    <rect x="2" y="2" width="224" height="46" rx="9.5" fill="none" stroke="#F0C264" stroke-opacity="0.45" stroke-width="0.9"/>
+    <!-- Live breaking indicator dot -->
+    <circle cx="22" cy="25" r="5" fill="#FF3B4E"/>
+    <circle cx="22" cy="25" r="9.5" fill="#FF3B4E" opacity="0.28"/>
+    <!-- Crisp headline text -->
+    <text
+      x="38"
+      y="33"
+      fill="#FFF5E1"
+      font-size="22"
+      font-weight="900"
+      letter-spacing="1.2"
+      font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    >热搜 #1</text>
+    <!-- Iconic glowing crimson "爆" stamp -->
+    <rect x="174" y="10" width="38" height="30" rx="6" fill="#E62438" stroke="#FFD17A" stroke-width="1.2"/>
+    <text
+      x="193"
+      y="32"
+      text-anchor="middle"
+      fill="#FFF7E6"
+      font-size="19"
+      font-weight="900"
+      font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    >爆</text>
+  </g>
+
+  <!-- Wet reflective midnight street / foreground deck -->
+  <rect x="0" y="196" width="640" height="44" fill="url(#streetGloss)"/>
+  <line x1="160" y1="204" x2="480" y2="204" stroke="#FF3B4E" stroke-opacity="0.45" stroke-width="1.6"/>
+  <line x1="220" y1="214" x2="420" y2="214" stroke="#F0C264" stroke-opacity="0.38" stroke-width="1.2"/>
+
+  <!-- Left Paparazzi Telephoto Camera Lens & Starburst Flash -->
+  <g transform="translate(88, 178)">
+    <!-- Camera body & lens barrel silhouette -->
+    <path d="M-52 38 L-34 -8 L12 -14 L38 24 L26 52 L-48 52 Z" fill="#0B0F1A" stroke="#D4A359" stroke-opacity="0.52" stroke-width="1.3"/>
+    <!-- Concentric telephoto glass lens -->
+    <circle cx="0" cy="12" r="24" fill="#141C2E" stroke="#E8BE76" stroke-opacity="0.72" stroke-width="1.8"/>
+    <circle cx="0" cy="12" r="18" fill="url(#lensGlass)" stroke="#6AC4E6" stroke-opacity="0.45" stroke-width="1"/>
+    <circle cx="0" cy="12" r="9.5" fill="#070B14" stroke="#FF4757" stroke-opacity="0.55" stroke-width="1"/>
+    <circle cx="-6" cy="5" r="3.2" fill="#FFFFFF" opacity="0.75"/>
+    <circle cx="7" cy="18" r="1.8" fill="#FFD17A" opacity="0.7"/>
+    <!-- Red REC tally light -->
+    <circle cx="-24" cy="2" r="2.8" fill="#FF3B4E"/>
+    <!-- Crisp blinding flash starburst -->
+    <circle cx="24" cy="-18" r="28" fill="url(#flashBurst)"/>
+    <path d="M24 -44 L26 -20 L52 -18 L26 -16 L24 8 L22 -16 L-4 -18 L22 -20 Z" fill="#FFF9E8" opacity="0.92"/>
+  </g>
+
+  <!-- Right Paparazzi Telephoto Camera Lens & Flash Flare -->
+  <g transform="translate(550, 180)">
+    <path d="M52 36 L34 -10 L-12 -14 L-38 24 L-26 52 L48 52 Z" fill="#0B0F1A" stroke="#FF4757" stroke-opacity="0.52" stroke-width="1.3"/>
+    <circle cx="0" cy="12" r="22" fill="#141C2E" stroke="#F0C264" stroke-opacity="0.7" stroke-width="1.6"/>
+    <circle cx="0" cy="12" r="16" fill="url(#lensGlass)" stroke="#FF6B78" stroke-opacity="0.45" stroke-width="1"/>
+    <circle cx="0" cy="12" r="8.5" fill="#070B14" stroke="#F0C264" stroke-opacity="0.55" stroke-width="1"/>
+    <circle cx="5" cy="6" r="2.8" fill="#FFFFFF" opacity="0.78"/>
+    <circle cx="22" cy="1" r="2.6" fill="#FF3B4E"/>
+    <!-- Secondary paparazzi flash flare -->
+    <circle cx="-26" cy="-16" r="24" fill="url(#flashBurst)"/>
+    <path d="M-26 -36 L-24.5 -17.5 L-4 -16 L-24.5 -14.5 L-26 4 L-27.5 -14.5 L-48 -16 L-27.5 -17.5 Z" fill="#FFF7E2" opacity="0.88"/>
+  </g>
+
+  <!-- Ambient drifting bokeh sparks (flashes in the crowd) -->
+  <g opacity="0.8">
+    <circle cx="152" cy="166" r="2.4" fill="#FFE2A3"/>
+    <circle cx="204" cy="184" r="1.8" fill="#FF5C6C"/>
+    <circle cx="438" cy="182" r="2.2" fill="#FFE2A3"/>
+    <circle cx="486" cy="164" r="1.8" fill="#FF5C6C"/>
+    <circle cx="318" cy="148" r="1.5" fill="#FFD17A"/>
+  </g>
+</svg>

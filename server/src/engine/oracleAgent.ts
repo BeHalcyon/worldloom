@@ -1,5 +1,6 @@
 import type { NpcAgent, SimulationReport, WorldState } from '@worldloom/shared';
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
+import { resolvePlayerAddressal } from '../llm/localCognitive.js';
 import type { ProviderManager } from '../llm/providerManager.js';
 
 function classifyEndingArchetype(world: WorldState): {
@@ -208,17 +209,24 @@ export class OracleAgent {
     npc: NpcAgent,
     question: string
   ): Promise<{ reply: string; innerThought: string; engineUsed: string }> {
+    const addr = resolvePlayerAddressal(world, npc);
+
     if (this.providerManager.canUseExternalAi()) {
-      const graphSnippets = LocalTemporalGraphRAG.retrieve(world.graph, `${npc.name} ${question}`, `npc:${npc.id}`, 5);
       const bondSummary = (npc.bonds || [])
         .map((b) => `${b.targetName || b.targetId}（${b.relationTag}）：${b.story}`)
         .join('；');
+      const personaPromptLine = addr.isRoleMode
+        ? `此刻当面与你交谈的人正是【${addr.displayIdentity}】！请务必完全入戏，以你对TA的身份关系自然称呼对方（如「${addr.addressal}」）${
+            addr.bondStory ? `，并牢记你与TA之间的恩怨羁绊（${addr.relationTag}：${addr.bondStory}）` : ''
+          }。`
+        : '';
+
       const aiRes = await this.providerManager.tryExternalGenerate({
-        systemPrompt: `你是《${world.title}》里的真人角色【${npc.name}】（${npc.role}）。${npc.personalStory ? `过往：${npc.personalStory}` : ''}${npc.vulnerability ? ` 软肋：${npc.vulnerability}` : ''} 说话风格：${npc.speakingStyle}。隐藏私心：${npc.secretAgenda}。${bondSummary ? `人物恩怨：${bondSummary}。` : ''} 请像真人在现场接受私下追问一样口语化作答，严禁出现系统词、数字指标、AI书面腔或“观察者/公信力/互信”。严格输出 JSON：{ "innerThought": "40-65字你心底真正没说出口的话", "reply": "80-140字鲜活口语回答" }`,
+        systemPrompt: `你是《${world.title}》里的真人角色【${npc.name}】（${npc.role}）。${npc.personalStory ? `过往：${npc.personalStory}` : ''}${npc.vulnerability ? ` 软肋：${npc.vulnerability}` : ''} 说话风格：${npc.speakingStyle}。隐藏私心：${npc.secretAgenda}。${bondSummary ? `人物恩怨：${bondSummary}。` : ''}${personaPromptLine} 请像真人在现场接受私下对话一样口语化作答，严禁出现系统词、数字指标、AI书面腔或“观察者/公信力/互信”。严格输出 JSON：{ "innerThought": "40-65字你心底真正没说出口的话", "reply": "70-130字鲜活口语回答" }`,
         userPrompt: `眼下风声：${world.environment.headline}\n你记得的事：${npc.memories
           .slice(-5)
           .map((m) => m.summary)
-          .join('；')}\n来客追问：${question}`,
+          .join('；')}\n${addr.isRoleMode ? `${addr.displayIdentity}当面对你说` : '来客追问'}：${question}`,
         jsonMode: true,
         maxTokens: 420,
         timeoutMs: 20000,

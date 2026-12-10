@@ -12,7 +12,8 @@ client/dist/
 .env
 .env.*
 !.env.example
-data/
+/data/
+/server/data/
 deploy-bundle/
 
 # Logs & OS artifacts

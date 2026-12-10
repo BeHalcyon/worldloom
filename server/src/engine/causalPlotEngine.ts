@@ -921,6 +921,154 @@ const SIGNATURE_BREAKING_POINTS: Record<string, BreakingPointBlueprint> = {
     relationshipShifts: { npc_sunquan: 18, npc_xiaoqiao: 12, npc_zhangzhao: -12 },
     severity: 'high',
   },
+
+  // ===== 6. Palace Tea (深宫毒茶：凤仪宫三日) =====
+  npc_empress: {
+    label: '亮出凤印当殿封查贵妃宫苑',
+    headline: '沈昭华不再隐忍！手持中宫凤印下令连夜核查御药房与贵妃贴身账目！',
+    actionSummary: '眼见萧贵妃步步紧逼试图坐实废后罪名，皇后干脆撕破表面和气，高举凤印当众反查贵妃收买太医的旧迹。',
+    speech: '妹妹既一口咬定本宫谋害，那就把这潭水彻底搅清！来人，请苏公公作证，把御药房西柜出入簿和贵妃昨夜送出去的两匣东珠一并抬上殿来！',
+    innerCause: '萧贵妃苦肉逼宫步步紧逼，再忍便要痛失中宫',
+    motiveEval: '与其被动自证清白，不如凭中宫凤印反客为主先掀宿敌底牌',
+    strategicChoice: '当殿亮出中宫权威反向清查，瞬间打乱贵妃节奏',
+    vitalsImpact: { order: 10, trust: 8, panic: 6, morale: 8 },
+    relationshipShifts: { npc_concubine: -28, npc_maid: 16, npc_eunuch: 10 },
+    severity: 'critical',
+  },
+  npc_concubine: {
+    label: '披发闯御前泣血跪求废后',
+    headline: '萧令仪彻底掀桌！披散长发直奔殿前泣告中宫谋害，六宫震动！',
+    actionSummary: '察觉验毒风向渐渐对自己不利，萧贵妃干脆把苦肉计演到极致，披发泣血控诉凤仪宫包庇毒妇，逼苏公公立刻上报御前。',
+    speech: '臣妾今日哪怕拼着这条性命不要，也要请皇上替臣妾做主！茶是凤仪宫送的、人是凤仪宫押的，难道非要臣妾真断了气才算铁证吗！',
+    innerCause: '验毒真相随时可能拆穿苦肉计，必须抢先将事态闹大',
+    motiveEval: '只要逼得圣心先入为主动怒，皇后就算有理也辩不清',
+    strategicChoice: '以极致苦肉哭闹掀翻六宫秩序，赌圣宠压过真相',
+    vitalsImpact: { panic: 16, order: -14, trust: -12, morale: -8 },
+    relationshipShifts: { npc_empress: -30, npc_physician: -18, npc_eunuch: -10 },
+    severity: 'critical',
+  },
+  npc_newcomer: {
+    label: '深夜潜入冷宫逼交碎翡翠并嫁祸贵妃',
+    headline: '冷宫偏院暗影闪动！林晚晴借旧案流言彻底点燃两宫死战！',
+    actionSummary: '眼见小桃随时要供出半枚翡翠耳坠，林晚晴心一横主动抛出三年前冷宫冤案与贵妃收买太医的实据，将满宫怒火全数引向萧令仪。',
+    speech: '诸位都在查这半钱鹤顶砂，怎么没人问问三年前冷宫雪夜里跪死的那位林氏姐姐？萧贵妃手里沾着的人命，难道比半盏不致命的茶还轻吗！',
+    innerCause: '耳坠线索逼近暴露边缘，必须先发制人引爆血海旧仇',
+    motiveEval: '就算拉着自己一起沉入深渊，也要亲手撕下萧贵妃的宠冠画皮',
+    strategicChoice: '主动掀开三年前冷宫旧冤，以复仇真相震动全宫',
+    vitalsImpact: { panic: 12, trust: -6, order: -10, morale: 6 },
+    relationshipShifts: { npc_concubine: -35, npc_empress: -10, npc_maid: -16 },
+    severity: 'critical',
+  },
+  npc_physician: {
+    label: '当众撕毁假脉案呈上真实银针验毒录',
+    headline: '御药房首座周济川豁出老命说真话！当殿揭穿“鹤顶砂微毒不致命”实底！',
+    actionSummary: '左右为难的周济川终究怕欺君抄家，一咬牙当众退回贵妃东珠、呈上真实银针验毒录，明言毒量极轻且带着西柜松烟味。',
+    speech: '老臣行医三十载，宁可今日辞官归田也不敢在御前写假脉案！这盏茶里的鹤顶砂连半只雀儿都毒不死，贵妃娘娘脉象平顺得很，真正蹊跷的是药里那股西柜松烟味！',
+    innerCause: '两宫施压到达极限，做假脉案随时可能招来满门抄斩',
+    motiveEval: '唯有把银针实录原原本本呈出来，才能既保脑袋又洗清御药房失察',
+    strategicChoice: '公开真实毒性与药柜线索，彻底击穿苦肉戏码',
+    vitalsImpact: { trust: 16, panic: -14, order: 12, morale: 10 },
+    relationshipShifts: { npc_concubine: -30, npc_empress: 18, npc_eunuch: 16 },
+    severity: 'high',
+  },
+  npc_eunuch: {
+    label: '传御前封宫手谕强行收押嫌疑人',
+    headline: '苏连海搬出御前金牌宣布六宫封锁！限令天黑前交出换药真凶！',
+    actionSummary: '眼看寿宴迫在眉睫而流言愈演愈烈，苏连海不再打圆场，直接亮出御前手谕封锁四处宫门，限令各宫逐一核对耳坠与药柜记录。',
+    speech: '各位主子都别再拿话搪塞咱家了！皇上的寿宴断不能叫毒茶丑闻搅黄——从此刻起四门落锁，谁身上有松烟药味、谁缺了半枚翡翠耳坠，一查便知！',
+    innerCause: '六宫失控危及御前寿宴颜面，再拖必遭天子问罪',
+    motiveEval: '必须借御前雷霆权威强行定调，绝不能背上失职黑锅',
+    strategicChoice: '封宫硬核搜证，强压谣言并逼真凶现形',
+    vitalsImpact: { order: 16, panic: -6, trust: 4 },
+    relationshipShifts: { npc_empress: 8, npc_concubine: -12, npc_physician: 12 },
+    severity: 'high',
+  },
+  npc_maid: {
+    label: '带泪冲出冷宫当众举起半枚碎翡翠耳坠',
+    headline: '端茶宫女小桃拼死翻出偏院！当着六宫众目高举真凶半枚翡翠耳坠！',
+    actionSummary: '怕在冷宫被悄悄灭口的小桃彻底爆发求生本能，趁看守松懈直冲凤仪宫前坪，哭喊着高举那半枚沾着松烟味的碎翡翠耳坠。',
+    speech: '奴婢不要糊里糊涂死在慎刑司！这半枚碎翡翠就是昨夜暗廊里撞翻茶盘那人耳上扯下来的——袖口满是御药房的苦药香，大家一对照旧册就知道是谁！',
+    innerCause: '恐惧灭口达到顶点，唯有当众亮证才能换一条活路',
+    motiveEval: '藏着耳坠必死无疑，当众喊出来反倒没人敢轻易杀我灭口',
+    strategicChoice: '破釜沉舟当众呈证，瞬间扭转全案走向',
+    vitalsImpact: { trust: 14, panic: -10, order: 8, morale: 10 },
+    relationshipShifts: { npc_empress: 24, npc_newcomer: -32, npc_concubine: -16 },
+    severity: 'critical',
+  },
+
+  // ===== 7. Celebrity Scandal (顶流塌房 48 小时：热搜公关战) =====
+  npc_star: {
+    label: '情绪崩溃开启凌晨无脚本直播回应',
+    headline: '顾言瞒着经纪人深夜开播！眼眶通红回应录音却当场说漏旧情细节！',
+    actionSummary: '扛不住铺天盖地私信咒骂的顾言绕过程岚直接打开直播间，晒出部分税单自证清白，却在网友追问旧爱时慌乱露怯引发更大争议。',
+    speech: '阴阳合同真的全是造谣，税单我明早就能全晒出来！至于两年前感情上的事……我当时确实年轻糊涂做错了，可你们能不能别再逼死我了！',
+    innerCause: '掉粉与解约焦虑压垮神经，无法再躲在声明背后',
+    motiveEval: '想靠卖惨与坦白一半真相挽回粉丝，却掩不住心虚',
+    strategicChoice: '脱离公关剧本亲自开播，令战局陡生不可控变数',
+    vitalsImpact: { panic: 10, trust: -4, order: -10, morale: -6 },
+    relationshipShifts: { npc_agent: -22, npc_fanlead: -10, npc_ex: -12 },
+    severity: 'critical',
+  },
+  npc_agent: {
+    label: '豪掷公关预算强压热搜并甩出对家大瓜',
+    headline: '程岚雷霆反击！连撤三条爆词条并精准甩出对家秘恋顶包热搜榜一！',
+    actionSummary: '眼看品牌解约倒计时逼近红线，铁血经纪人程岚果断动用压箱底的对家猛料空降热搜榜首，同时发出十份点名律所起诉书震慑狗仔。',
+    speech: '想趁高奢官宣前啃顾言一块肉？没那么容易！完整完税审计明天上午发，至于恶意剪辑诽谤的营销号——法务起诉书已经寄到茶室门口了！',
+    innerCause: '品牌解约在即且热搜持续失控，常规辟谣已失效',
+    motiveEval: '必须用铁血手腕夺回舆论主动权，给陆总看到掌控力',
+    strategicChoice: '资本控盘与对家大瓜齐发，硬抢 24 小时翻盘窗口',
+    vitalsImpact: { order: 14, resources: -12, panic: -10, trust: -6 },
+    relationshipShifts: { npc_paparazzi: -26, npc_brand: 16, npc_ex: -20 },
+    severity: 'critical',
+  },
+  npc_ex: {
+    label: '实名晒出未剪辑录屏与当年网暴铁证',
+    headline: '林初夏实名发文震爆热搜！澄清阴阳合同造假，同时晒出顾言当年抹黑铁证！',
+    actionSummary: '彻底看透工作室继续泼脏水的把戏，林初夏拒绝狗仔炒作，亲自用实名账号发出一刀未剪的原始录屏与当年被网暴证据，赢得路人压倒性支持。',
+    speech: '我实名发这一条：第一，阴阳合同是狗仔乱剪的，我绝不替假料背书；第二，这两年水军骂我疯女人的每一条证据都在这儿——顾言，我不要钱，只要你一句公开道歉！',
+    innerCause: '工作室水军再度造谣敲诈勒索，彻底突破忍耐底线',
+    motiveEval: '唯有把真伪一刀切开、实名摆出铁证，才能让全网看清谁在撒谎',
+    strategicChoice: '切割狗仔假料并直击核心旧账，抢占绝对道德高地',
+    vitalsImpact: { trust: 16, panic: -8, morale: 12, order: 6 },
+    relationshipShifts: { npc_star: -28, npc_agent: -26, npc_paparazzi: -18, npc_fanlead: 14 },
+    severity: 'critical',
+  },
+  npc_paparazzi: {
+    label: '全网直播间放出下集聊天记录引爆热搜熔断',
+    headline: '狗仔老K 彻底撕破脸！百万在线直播甩出顾言私下吐槽粉丝截图，热搜当场瘫痪！',
+    actionSummary: '没等来工作室的八位数封口费反收到律师函，王克冷笑一声直接开启百万直播间，把最致命的私下吐槽粉丝聊天记录甩上大屏。',
+    speech: '家人们看好了啊！程大经纪人刚给我寄的律师函还热乎呢，那就请四千万粉丝自己亲眼看看，你们熬夜打投捧出来的哥哥私底下管你们叫什么！',
+    innerCause: '工作室强硬发函断了财路，索性用最大流量反杀',
+    motiveEval: '谈不拢钱就彻底赚爆流量，顺手把顶流和公关一起埋了',
+    strategicChoice: '直播核爆级放料，直接点燃全网与粉圈双崩盘',
+    vitalsImpact: { panic: 20, trust: -18, order: -14, morale: -16 },
+    relationshipShifts: { npc_star: -32, npc_agent: -30, npc_fanlead: -14 },
+    severity: 'critical',
+  },
+  npc_fanlead: {
+    label: '百万大粉站当众关站脱粉回踩发长文',
+    headline: '粉圈大地震！大粉头周糖置顶万字脱粉回踩长文，三千反黑群瞬间解散！',
+    actionSummary: '终于确认工作室一直在敷衍欺骗粉丝，心碎透顶的周糖当众清空三年应援置顶，发长文曝光工作室长期压榨粉丝打投的内幕。',
+    speech: '三年熬夜反黑、真金白银冲销量，我们把你当光，你却只把我们当好糊弄的挡箭牌！今天起大粉站正式关站——以后你的烂摊子，自己收拾去吧！',
+    innerCause: '三年真心换来公关欺骗，核心执念彻底崩塌',
+    motiveEval: '宁可亲手砸碎自己捧出来的偶像，也绝不继续帮骗子洗地',
+    strategicChoice: '高调脱粉回踩倒戈，彻底抽干顶流的最后护城河',
+    vitalsImpact: { panic: 16, trust: -14, resources: -14, morale: -16 },
+    relationshipShifts: { npc_star: -40, npc_agent: -28, npc_ex: 18 },
+    severity: 'critical',
+  },
+  npc_brand: {
+    label: '正式发布高奢品牌暂停合作声明并启动风控审核',
+    headline: '高奢官微发布正式风控声明！陆明轩暂缓全球官宣，限 12 小时内交出完税审计！',
+    actionSummary: '眼看舆论持续失控危及品牌百年声誉，陆明轩果断按下全城巨幕广告暂停键，发出冷峻专业的官方风控声明，把最后生死球踢回工作室。',
+    speech: '本品牌始终秉持诚信与社会责任。鉴于近期网络争议尚未彻底明晰，我们决定暂缓原定官宣计划，并保留依据合约追究违约责任的全部权利。',
+    innerCause: '负面舆情突破高奢安全红线，巴黎总部施压止损',
+    motiveEval: '抢在舆论反噬品牌前优雅切割，进可索赔退可观望反转',
+    strategicChoice: '公开暂缓官宣立威，将商业生死压力彻底推向顶点',
+    vitalsImpact: { order: 12, resources: -14, panic: 8, trust: 6 },
+    relationshipShifts: { npc_agent: -16, npc_star: -24, npc_ex: 10 },
+    severity: 'high',
+  },
 };
 
 function buildDynamicBreakingPoint(npc: NpcAgent, zoneName: string, theme: ThemeStyle): BreakingPointBlueprint {
@@ -1986,12 +2134,28 @@ export class CausalPlotEngine {
       coastal: '回声谷',
       changan: '长安西市',
     };
+    if (world.scenarioId === 'palace_tea') return '凤仪宫';
+    if (world.scenarioId === 'celebrity_scandal') return '热搜圈';
+    if (world.scenarioId === 'chibi_eve') return '江东柴桑';
     if (world.scenarioId === 'layoff_eve') return '星云大厦';
     if (world.scenarioId === 'frost_ring') return '霜环七号';
     if (world.scenarioId === 'echo_valley') return '回声谷';
     if (world.scenarioId === 'changan_grain') return '长安西市';
     const firstSeg = world.title.split(/[：:·\s—\-]/)[0]?.trim();
     return firstSeg && firstSeg.length >= 2 && firstSeg.length <= 10 ? firstSeg : byTheme[world.theme] || '这里';
+  }
+
+  private static truncateClauseCleanly(raw: string, maxLen = 38): string {
+    const stripEnd = (s: string) => s.replace(/[。！？!?，,；;：:、——\-]+$/g, '').trim();
+    const cleaned = raw.replace(/\s+/g, ' ').trim();
+    if (cleaned.length <= maxLen) return stripEnd(cleaned);
+    const punct = /[，。！？；：、——,.;!?]/;
+    for (let i = maxLen; i >= Math.min(14, maxLen); i--) {
+      if (punct.test(cleaned[i - 1])) {
+        return stripEnd(cleaned.slice(0, i - 1));
+      }
+    }
+    return stripEnd(cleaned.slice(0, maxLen));
   }
 
   private static buildConfrontationExchanges(params: {
@@ -2010,13 +2174,15 @@ export class CausalPlotEngine {
     const panicNum = Math.round(world.environment.vitals.panic);
     const trustNum = Math.round(world.environment.vitals.trust);
     const stripEndPunct = (s: string) => s.replace(/[。！？!?，,；;]+$/g, '').trim();
-    const cleanPublicBelief = (actor: NpcAgent, raw: string): string => {
-      const cleaned = stripEndPunct(raw.slice(0, 26));
+    const cleanPublicBelief = (_actor: NpcAgent, raw: string): string => {
+      const cleaned = this.truncateClauseCleanly(raw, 38);
       // Scheming/low-agreeableness characters keep cynical private beliefs in innerThought and defend publicly!
       const isCynicalPrivate = /民意很容易引导|越乱.*溢价|流量密码|没有永远的盟友|账本就是我的保命符|借账平掉|绝不敢轻易砸盘|硬通货/.test(
         raw
       );
       if (!isCynicalPrivate) return cleaned;
+      if (world.scenarioId === 'palace_tea') return '六宫之事皆须讲规矩、凭实证，绝不容私心妄断';
+      if (world.scenarioId === 'celebrity_scandal') return '一切都以公开证据与最终结果说话';
       const publicDefenses: Record<ThemeStyle, string> = {
         corporate: `一切按专业契约与市场规律行事`,
         frostpunk: `一切调度均以全穹顶熬过极夜为先`,
@@ -2027,7 +2193,7 @@ export class CausalPlotEngine {
     };
     const iBelief = cleanPublicBelief(initiator, initBelief);
     const tBelief = cleanPublicBelief(target, tgtBelief);
-    const topic = stripEndPunct(sharedTitle.slice(0, 18));
+    const topic = this.truncateClauseCleanly(sharedTitle, 22);
     const confIndex = (world.confrontations?.length ?? 0) + 1;
 
     const pick = (arr: string[], speakerId: string, offset: number): string => {
@@ -2162,7 +2328,70 @@ export class CausalPlotEngine {
       },
     };
 
-    const pool = poolsByTheme[world.theme] || poolsByTheme.corporate;
+    const poolsByScenario: Record<string, { t1: string[]; t2: string[]; t3: string[]; t4: string[] }> = {
+      palace_tea: {
+        t1: [
+          `${target.name}，且留步！在这${zone.name}众目睽睽之下，关于“${topic}”休要再拿体面话搪塞——${iBelief}，今日须当面剖个明白！`,
+          `好个冤家路窄啊，${target.name}！半盏毒茶搅得六宫彻夜难安，“${topic}”正闹到御前，你在${zone.name}安稳坐着，心里真没半分亏欠？`,
+          `${target.name}，莫再在${zone.name}装糊涂了！寿宴鼓乐明天就要敲响，“${topic}”分明与你脱不了干系——${iBelief}，敢不敢当殿对质？`,
+          `巧得很，${target.name}！我正愁找不着正主，“${topic}”背后藏着多少宫闱私心，今日在${zone.name}一并摊在烛火底下吧！`,
+          `红墙深宫里别当旁人全是瞎子，${target.name}！你借着“${topic}”在${zone.name}兴风作浪——${iBelief}，这笔账今日必算个清楚！`,
+        ],
+        t2: [
+          `${initiator.name}，休要在${zone.name}含血喷人！空口白牙便想在宫里给人定罪？${tBelief}——有本事把实证呈到御前去！`,
+          `呵，好一张利嘴啊，${initiator.name}！“${topic}”尚未查清脉案真伪，你倒急着在${zone.name}兴师问罪——${tBelief}，休想拿大帽子压人！`,
+          `荒谬至极，${initiator.name}！深宫行走皆有法度规矩，关于“${topic}”岂容你一面之词污蔑？${tBelief}，我寸步不让！`,
+          `莫把宫廊里捕风捉影的闲话当圣旨，${initiator.name}！在${zone.name}咄咄逼人半日，何曾拿出一件实据？${tBelief}，切莫自误！`,
+          `真是站着说话不觉腰酸，${initiator.name}！你只顾着在${zone.name}借题发挥，可曾想过闹到龙颜大怒谁来收场？${tBelief}，休要多管闲事！`,
+        ],
+        t3: [
+          `事到如今还在巧舌如簧！六宫上下早就人心惶惶、猜忌四起，你那套冠冕堂皇的托词连小宫女都骗不过！今日不给交代绝不罢休！`,
+          `好一个“呈到御前”！${target.name}，待“${topic}”的实证与脉案当殿摊在烛火下，看你还能拿什么保住这身荣宠体面！`,
+          `每多耽搁半个时辰，凤仪宫寿宴便多一分凶险！${target.name}，你执意捂着“${topic}”不松口，就不怕天亮前彻底露馅么？`,
+          `嘴上满是姐妹情分与宫规礼数，暗地里净干些见不得光的算计！${target.name}，今日在${zone.name}既然撕破脸皮，便把旧账新账一并清算！`,
+          `别拿宫规体面来搪塞了，${target.name}！“${topic}”早已把你的算盘照得清清楚楚，这回在${placeName}你休想全身而退！`,
+        ],
+        t4: [
+          `话不投机半句多，${initiator.name}！你尽管在${zone.name}大放厥词，三日寿宴尘埃落定之时，且看${placeName}究竟是谁笑到最后！`,
+          `吓唬谁呢，${initiator.name}！既然你执意拿“${topic}”发难，那今日情面尽断——往后在深宫各凭手段，走着瞧！`,
+          `狂言易出，收场难料！${initiator.name}，记好你此刻在${zone.name}说的每句话，莫等日后反噬到自家宫门才追悔莫及！`,
+          `哼，这点把戏也敢在${zone.name}卖弄！${initiator.name}，我的底牌尚未掀开一半，这出戏才唱到中场，咱们拭目以待！`,
+          `清者自清，圣心自有明断！${initiator.name}，懒得在此与你作口舌之争，明晨御前见真章！`,
+        ],
+      },
+      celebrity_scandal: {
+        t1: [
+          `${target.name}，正好在${zone.name}撞个正着——关于“${topic}”，别再拿公关通稿那套官腔敷衍，${iBelief}，今天当面把话挑明！`,
+          `别急着扣手机，${target.name}！全网热搜早就炸穿广场了，“${topic}”挂在榜首下不来，你敢不敢直视我的眼睛说句真话？`,
+          `${target.name}，把公关剧本先放一边吧！围绕“${topic}”，我早就看穿了你们这套热搜算盘——${iBelief}，这局你准备怎么收场？`,
+          `巧得很啊，${target.name}！我正找你对质“${topic}”的原片时间线。${zone.name}这会儿没人想听空头声明，给一句痛快底线吧！`,
+          `离高奢全球官宣就剩几十小时，${target.name}还在${zone.name}装没事人？“${topic}”摆在全网眼前，${iBelief}，你真以为能捂得住？`,
+        ],
+        t2: [
+          `${initiator.name}，你在${zone.name}借着热搜带节奏倒挺顺手。先把完整原证据摆出来——${tBelief}，轮不到你替全网定罪！`,
+          `少拿剪辑片段和匿名小号当实锤，${initiator.name}！围绕“${topic}”你煽风点火图的什么圈里谁不懂？${tBelief}，这根底线我寸步不退！`,
+          `冷静点吧，${initiator.name}！在${zone.name}嗓门再大也压不住明早舆论反转，${tBelief}，最后还得看谁手里握着硬实锤！`,
+          `真亏你在${zone.name}说得出口，${initiator.name}！“${topic}”背后牵着多少商业合约和真心，${tBelief}，别拿情绪绑架全局！`,
+          `造谣泼脏水可比扛结果轻松多了，${initiator.name}！关于“${topic}”我手头的实情比你全得多——${tBelief}，少在这儿装无辜！`,
+        ],
+        t3: [
+          `听听你说得多轻巧！全网口碑早就崩成一锅粥、路人信任碎了一地，你那套律所声明连粉丝都哄不住！今天不亮真底牌谁也别想翻篇！`,
+          `好一句“看实锤说话”——那咱们就把“${topic}”的原始录屏和凭证全晒到热搜广场！${target.name}，看你明天怎么保住体面！`,
+          `别拿商业大局当挡箭牌了，${target.name}！从“${topic}”炸上热搜那一刻起，撒谎的代价就已经算不清，再硬撑只会彻底塌房！`,
+          `你越是急着在${zone.name}压词条封口，越证明“${topic}”戳中了七寸！${target.name}，今天话撂这儿了，咱们就在热搜上见真章！`,
+          `少拿律师函吓唬人，${target.name}！内娱发完律师函第二天被打脸的还少吗？${zone.name}这笔账今天必须算个水落石出！`,
+        ],
+        t4: [
+          `行，既然在${zone.name}话不投机，那就省点口水。${initiator.name}，等这四十八小时热搜大战落幕，看看究竟是谁彻底出局！`,
+          `威胁对我没用，${initiator.name}！你执意把“${topic}”当核弹扔，那体面谈判从现在起结束——后面热搜榜上各凭本事！`,
+          `记牢你今天在${zone.name}撂下的狠话，${initiator.name}！娱乐圈比的是谁笑到最后，等真正亮底牌那一刻，希望你还笑得出来。`,
+          `懒得陪你在${zone.name}演受害者戏码，${initiator.name}！明晚官宣倒计时归零之时，全网自然会给出最诚实的判词，好自为之！`,
+          `留着力气应付明天的热搜反转吧，${initiator.name}！今天这道梁子结下了，咱们各自按自己的底线往下走！`,
+        ],
+      },
+    };
+
+    const pool = poolsByScenario[world.scenarioId] || poolsByTheme[world.theme] || poolsByTheme.corporate;
 
     return [
       {

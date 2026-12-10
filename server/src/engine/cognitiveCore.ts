@@ -12,6 +12,7 @@ import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import {
   AntiRepetitionGuard,
   getVoiceFingerprint,
+  resolvePlayerAddressal,
   type LocalDeliberationExtras,
   type LocalDeliberationResult,
 } from '../llm/localCognitive.js';
@@ -171,6 +172,7 @@ export class CognitiveCore {
       const hadWhisper = npc.pendingWhispers.length > 0;
       const deliberationCtx: NpcDeliberationContext = {
         worldTitle: world.title,
+        scenarioId: world.scenarioId,
         theme: world.theme,
         npc,
         zone,
@@ -307,7 +309,8 @@ export class CognitiveCore {
         world.theme,
         world.environment.hourOfDay,
         worldUtterances,
-        selfUtterances
+        selfUtterances,
+        world.scenarioId
       );
       inTickGenerated.push(chosen);
       return chosen;
@@ -408,9 +411,11 @@ export class CognitiveCore {
     const filteredGraphSnippets = CausalPlotEngine.filterGraphSnippetsForNpc(world, npc, rawGraphSnippets).slice(0, 5);
     const relevantEpisodes = MemoryEngine.retrieveRelevantEpisodes(world, npc, message, 5);
     const knownFacts = CausalPlotEngine.getKnownFactsForNpc(world, npc).slice(0, 8);
+    const playerAddr = resolvePlayerAddressal(world, npc);
 
     const deliberationCtx: NpcDeliberationContext = {
       worldTitle: world.title,
+      scenarioId: world.scenarioId,
       theme: world.theme,
       npc,
       zone,
@@ -422,7 +427,7 @@ export class CognitiveCore {
       recentEvents: visibleEvents,
       graphContextSnippets: filteredGraphSnippets,
       playerMessage: {
-        senderName: world.player.name,
+        senderName: playerAddr.isRoleMode ? playerAddr.displayIdentity : world.player.name,
         text: message,
         credibility: world.player.credibility,
       },
@@ -436,6 +441,8 @@ export class CognitiveCore {
       relevantEpisodes,
       contradictionAlert: contradiction,
       presentedClue: options?.presentedClue,
+      playerAddressal: playerAddr.isRoleMode ? playerAddr.addressal : undefined,
+      playerIdentityLabel: playerAddr.isRoleMode ? playerAddr.displayIdentity : undefined,
     };
 
     const res = await this.deliberateWithCausalReasoning(world, deliberationCtx, extras, onThoughtStream, {
@@ -501,6 +508,34 @@ export class CognitiveCore {
 
     const newPosts: SocialPost[] = [];
     const newEvents: WorldEvent[] = [];
+
+    // Record the player's own spoken line so the Story Drama Feed displays the live exchange immediately
+    const playerSpeakerName = playerAddr.isRoleMode
+      ? world.playerPersona?.roleName || world.player.name
+      : world.player.name;
+    const playerSpeakerRole = playerAddr.isRoleMode
+      ? world.playerPersona?.title || world.player.role
+      : world.player.role;
+    world.posts.unshift({
+      id: makeId('post_pl', tick, npc.avatarSeed),
+      tick,
+      clockLabel: world.environment.clockLabel,
+      authorId: playerAddr.roleNpcId || 'player',
+      authorName: playerSpeakerName,
+      authorRole: playerSpeakerRole,
+      authorFactionId: 'player',
+      channel: 'player_voice',
+      content: `对 ${npc.name} 说：「${message}」`,
+      sentiment: 0,
+      likes: 1,
+      reposts: 0,
+      replies: [],
+      zoneId: zone.id,
+      tags: [zone.name, '你的介入'],
+      engineUsed: 'system1_local',
+    });
+    if (world.posts.length > 80) world.posts.pop();
+
     this.applyNpcActionConsequences(world, npc, res, nearbyNpcs, tick, newPosts, newEvents, 99, false);
 
     if (contradiction) {
@@ -613,7 +648,9 @@ export class CognitiveCore {
         extras.contradictionAlert ? `【你当场察觉对方前后话茬对不上！】${extras.contradictionAlert.summary}` : '',
         extras.presentedClue ? `【对方当面亮出实据】${extras.presentedClue.title}：${extras.presentedClue.summary}` : '',
         ctx.npc.pendingWhispers.length > 0 ? `【脑海里突然冒出一个挥之不去的念头】：${ctx.npc.pendingWhispers[0]}` : '',
-        ctx.playerMessage ? `【眼前的${ctx.playerMessage.senderName}当面对你说】：“${ctx.playerMessage.text}”` : '',
+        ctx.playerMessage
+          ? `【眼前的${ctx.playerMessage.senderName}当面对你说${extras.playerAddressal ? `（请自然称呼对方为「${extras.playerAddressal}」）` : ''}】：“${ctx.playerMessage.text}”`
+          : '',
         `请完全代入【${ctx.npc.name}】本人，用活人的语气输出 JSON。`,
       ]
         .filter(Boolean)

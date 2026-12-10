@@ -155,6 +155,86 @@ export const ENDING_CATALOG: EndingDefinition[] = [
       '今夜之后，这里再也没有过去那座熟悉的舞台。废墟之上或许会长出新芽，但没人能忘记崩塌那瞬的震耳欲聋。',
     unlockHint: '结束时 秩序 ≤ 30 且 恐慌 ≥ 68。',
   },
+  // ---- Custom Scenario Endings: Palace Tea (深宫毒茶：凤仪宫三日) -----------
+  {
+    id: 'ending_palace_phoenix_dawn',
+    scenarioId: 'palace_tea',
+    title: '凤仪昭雪 · 六宫定鼎',
+    subtitle: 'DAWN OVER PHOENIX HALL',
+    rank: 'S',
+    badgeColor: '#F2C96B',
+    category: 'truth',
+    verdict: '半枚碎翡翠与银针验毒录同时呈上御前！苦肉欺君与三年前冷宫冤案一并清算，凤仪宫重归清明。',
+    epilogue:
+      '寿宴红灯高悬，六宫再无人敢轻动阴私。人们记住的不是那盏半钱鹤顶砂，而是绝境中步步为营、以真相定乾坤的惊艳手腕。',
+    unlockHint: '在《深宫毒茶》终局保持 信任 ≥ 58、恐慌 ≤ 46。',
+  },
+  {
+    id: 'ending_palace_iron_crown',
+    scenarioId: 'palace_tea',
+    title: '铁腕镇宫 · 凤印无声',
+    subtitle: 'THE SILENT CROWN',
+    rank: 'A',
+    badgeColor: '#D4A359',
+    category: 'order',
+    verdict: '毒茶风波被雷霆压下，失势者贬入冷宫，寿宴照常歌舞升平——只是红墙深处的沉默比寒夜更冷。',
+    epilogue:
+      '凤仪宫的灯火依旧辉煌，宫女太监步履愈发谨慎。所有人都明白，深宫里的胜负从不只凭对错，更凭谁先握紧刀柄。',
+    unlockHint: '在《深宫毒茶》终局达成 秩序 ≥ 56 且未崩盘。',
+  },
+  {
+    id: 'ending_palace_blood_banquet',
+    scenarioId: 'palace_tea',
+    title: '毒茶焚宫 · 凤仪倾覆',
+    subtitle: 'ASHES OF PHOENIX HALL',
+    rank: 'CHAOS',
+    badgeColor: '#C94A4A',
+    category: 'chaos',
+    verdict: '废后流言与血海旧仇在寿宴前夜全面失控！两宫撕破脸皮、慎刑司连夜封门，深宫旧格局轰然崩塌。',
+    epilogue:
+      '碧螺春碎盏映着残烛，皇后、贵妃与复仇采女谁也没能全身而退。多年后宫中老人提起这一夜，仍只敢压低嗓音叹息。',
+    unlockHint: '在《深宫毒茶》终局触发 恐慌 ≥ 64 或 信任 ≤ 34。',
+  },
+  // ---- Custom Scenario Endings: Celebrity Scandal (顶流塌房 48 小时) --------
+  {
+    id: 'ending_scandal_pr_miracle',
+    scenarioId: 'celebrity_scandal',
+    title: '热搜反转 · 教科书封神',
+    subtitle: 'THE PR MASTERSTROKE',
+    rank: 'S',
+    badgeColor: '#4BA39B',
+    category: 'triumph',
+    verdict: '完税实证砸穿假料、真诚道歉赢回体面，造谣狗仔吃上官司，高奢全球巨幕在 48 小时终点如期点亮！',
+    epilogue:
+      '这场凌晨爆裂的热搜大战最终被写进全行业公关案例库：流量会退潮，但敢在风暴眼直面真相的人，总能把危局走成翻身仗。',
+    unlockHint: '在《顶流塌房 48 小时》终局达成 信任 ≥ 58、恐慌 ≤ 46。',
+  },
+  {
+    id: 'ending_scandal_capital_wash',
+    scenarioId: 'celebrity_scandal',
+    title: '资本强压 · 热搜换血',
+    subtitle: 'CAPITAL OVERRIDE',
+    rank: 'A',
+    badgeColor: '#5B9BD5',
+    category: 'order',
+    verdict: '重金公关与对家新瓜硬生生把爆词条压下热搜，商业代言惊险保住，但路人缘与信任已悄然透支。',
+    epilogue:
+      '巨幕广告照常亮起，热搜榜换上了新的八卦主角。程岚合上电脑轻叹一口气：这一次压住了，可谁也不知道下一颗雷什么时候炸。',
+    unlockHint: '在《顶流塌房 48 小时》终局达成 秩序 ≥ 56 且未崩盘。',
+  },
+  {
+    id: 'ending_scandal_total_cancel',
+    scenarioId: 'celebrity_scandal',
+    title: '热搜熔断 · 顶流彻底塌房',
+    subtitle: 'TOTAL CANCELLATION',
+    rank: 'CHAOS',
+    badgeColor: '#E05A47',
+    category: 'chaos',
+    verdict: '未剪辑原片曝光、百万大粉头脱粉回踩、高奢光速发函索赔——四千万顶流神话在 48 小时内灰飞烟灭！',
+    epilogue:
+      '凌晨的公关作战室彻底熄灯，广场上只剩铺天盖地的玩梗与旧账合集。这一场塌房风暴，成了内娱吃瓜史上永不褪色的名场面。',
+    unlockHint: '在《顶流塌房 48 小时》终局触发 恐慌 ≥ 64 或 信任 ≤ 34。',
+  },
 ];
 
 // ============================================================================
@@ -384,6 +464,60 @@ const SCENARIO_MISSIONS: Record<string, MissionSpec[]> = {
       ],
     },
   ],
+  palace_tea: [
+    {
+      id: 'mis_palace_truth_crown',
+      scenarioId: 'palace_tea',
+      title: '昭雪定宫 · 守住凤印',
+      roleName: '中宫护法',
+      description: '在三日寿宴前查清毒茶与碎耳坠实证，稳住六宫信任并压下废后恐慌。',
+      accentColor: '#D4A359',
+      conditions: [
+        { id: 'c1', label: '六宫信任 ≥ 58', metric: 'trust', comparator: '>=', targetValue: 58 },
+        { id: 'c2', label: '后宫恐慌 ≤ 42', metric: 'panic', comparator: '<=', targetValue: 42 },
+        { id: 'c3', label: '关键拍板 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+    {
+      id: 'mis_palace_shadow_revenge',
+      scenarioId: 'palace_tea',
+      title: '深宫执棋 · 借刀翻盘',
+      roleName: '复仇棋手',
+      description: '暗中掌握耳坠、脉案或旧冤铁证，用精准博弈掀翻旧敌并掌控深宫局势。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '掌握关键铁证 ≥ 2', metric: 'clues', comparator: '>=', targetValue: 2 },
+        { id: 'c2', label: '关键拍板 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+  ],
+  celebrity_scandal: [
+    {
+      id: 'mis_scandal_pr_comeback',
+      scenarioId: 'celebrity_scandal',
+      title: '48 小时逆风翻盘',
+      roleName: '金牌公关操盘手',
+      description: '晒清税务谣言并压住舆论海啸，在高奢官宣前让信任回升、热搜降温。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '舆论信任 ≥ 58', metric: 'trust', comparator: '>=', targetValue: 58 },
+        { id: 'c2', label: '热搜危机 ≤ 44', metric: 'panic', comparator: '<=', targetValue: 44 },
+        { id: 'c3', label: '关键公关决策 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+    {
+      id: 'mis_scandal_truth_hammer',
+      scenarioId: 'celebrity_scandal',
+      title: '手握实锤 · 讨回公道',
+      roleName: '实锤爆料人',
+      description: '搜集未剪辑原片与完税/公关黑幕线索，当面戳穿虚假通稿改写热搜终局。',
+      accentColor: '#E05A47',
+      conditions: [
+        { id: 'c1', label: '掌握实锤线索 ≥ 2', metric: 'clues', comparator: '>=', targetValue: 2 },
+        { id: 'c2', label: '关键决策 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+  ],
 };
 
 function createFreeSandboxMission(scenarioId: string): MissionSpec {
@@ -541,8 +675,26 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
 
   let chosen: EndingDefinition;
 
-  // Priority order: Secret Mastermind -> Extreme Collapse/Chaos -> S-rank Triumphs -> A/B/C
-  if (
+  // Scenario-specific custom endings for quick-starter dramas
+  if (world.scenarioId === 'palace_tea') {
+    if (v.panic >= 64 || v.trust <= 34 || v.order <= 32) {
+      chosen = pickById('ending_palace_blood_banquet');
+    } else if (v.trust >= 58 && v.panic <= 46) {
+      chosen = pickById('ending_palace_phoenix_dawn');
+    } else {
+      chosen = pickById('ending_palace_iron_crown');
+    }
+  } else if (world.scenarioId === 'celebrity_scandal') {
+    if (v.panic >= 64 || v.trust <= 34 || v.resources <= 30) {
+      chosen = pickById('ending_scandal_total_cancel');
+    } else if (v.trust >= 58 && v.panic <= 46) {
+      chosen = pickById('ending_scandal_pr_miracle');
+    } else {
+      chosen = pickById('ending_scandal_capital_wash');
+    }
+  }
+  // Priority order for classic/custom scenarios: Secret Mastermind -> Extreme Collapse/Chaos -> S-rank Triumphs -> A/B/C
+  else if (
     missionCompleted &&
     dilemmas.length >= 2 &&
     clues.length >= 2 &&

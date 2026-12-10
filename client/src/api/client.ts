@@ -6,6 +6,8 @@ import type {
   EvidenceConfrontationResponse,
   InterventionPayload,
   PlayMode,
+  PlayableRoleOption,
+  PlayerPersona,
   ProviderConfig,
   ProviderStatusResponse,
   ServerWsMessage,
@@ -13,6 +15,7 @@ import type {
   ThemeStyle,
   UnlockedEndingRecord,
   Vec2,
+  WorldEnvironment,
   WorldState,
   WorldlineDiffReport,
 } from '@worldloom/shared';
@@ -27,6 +30,9 @@ export interface ScenarioCardInfo {
   durationLabel: string;
   coverAccent: string;
   premise: string;
+  isQuickStarter?: boolean;
+  maxTicks?: number;
+  playableRoles?: PlayableRoleOption[];
   npcCount: number;
   zoneCount: number;
   factionCount: number;
@@ -133,13 +139,19 @@ export const api = {
     ),
   updateWorldSettings: (
     worldId: string,
-    payload: { playMode?: PlayMode; cognitionMode?: CognitionMode; speedMs?: number }
+    payload: {
+      playMode?: PlayMode;
+      cognitionMode?: CognitionMode;
+      speedMs?: number;
+      rules?: Partial<WorldEnvironment['rules']>;
+      playerPersona?: PlayerPersona | null;
+    }
   ) =>
     callApi(
       (b) => b.updateWorldSettings(worldId, payload),
       () =>
         request<{ world: WorldState }>(`/api/worlds/${worldId}/settings`, {
-          method: 'POST',
+          method: 'PATCH',
           body: JSON.stringify(payload),
         })
     ),

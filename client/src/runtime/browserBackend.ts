@@ -5,6 +5,7 @@ import type {
   EvidenceConfrontationResponse,
   InterventionPayload,
   PlayMode,
+  PlayerPersona,
   ProviderConfig,
   ProviderStatusResponse,
   ServerWsMessage,
@@ -12,11 +13,12 @@ import type {
   ThemeStyle,
   UnlockedEndingRecord,
   Vec2,
+  WorldEnvironment,
   WorldState,
   WorldlineDiffReport,
 } from '@worldloom/shared';
 import { OracleAgent } from '../../../server/src/engine/oracleAgent.js';
-import { SimulationEngine } from '../../../server/src/engine/simulationEngine.js';
+import { SimulationEngine, buildDefaultRolesForScenario } from '../../../server/src/engine/simulationEngine.js';
 import { LocalTemporalGraphRAG } from '../../../server/src/graph/graphRag.js';
 import type { ProviderManager as ServerProviderManager } from '../../../server/src/llm/providerManager.js';
 import { BUILTIN_SCENARIOS, getScenarioById } from '../../../server/src/scenarios/index.js';
@@ -128,6 +130,9 @@ class BrowserBackend {
         durationLabel: s.durationLabel,
         coverAccent: s.coverAccent,
         premise: s.premise,
+        isQuickStarter: Boolean(s.isQuickStarter),
+        maxTicks: s.maxTicks,
+        playableRoles: buildDefaultRolesForScenario(s),
         npcCount: s.npcs.length,
         zoneCount: s.zones.length,
         factionCount: s.factions.length,
@@ -204,13 +209,16 @@ class BrowserBackend {
 
   public async updateWorldSettings(
     worldId: string,
-    payload: { playMode?: PlayMode; cognitionMode?: CognitionMode; speedMs?: number }
+    payload: {
+      playMode?: PlayMode;
+      cognitionMode?: CognitionMode;
+      speedMs?: number;
+      rules?: Partial<WorldEnvironment['rules']>;
+      playerPersona?: PlayerPersona | null;
+    }
   ): Promise<{ world: WorldState }> {
-    let world = this.engine.getWorld(worldId);
+    const world = this.engine.updateSettings(worldId, payload);
     if (!world) throw new Error('World not found');
-    if (payload.playMode) world = this.engine.setPlayMode(worldId, payload.playMode) || world;
-    if (payload.cognitionMode) world = this.engine.setCognitionMode(worldId, payload.cognitionMode) || world;
-    if (typeof payload.speedMs === 'number') world = this.engine.setSpeed(worldId, payload.speedMs) || world;
     return { world: clone(world) };
   }
 
@@ -373,7 +381,16 @@ class BrowserBackend {
     if (!npc) throw new Error('NPC not found');
     const trimmed = String(question || '').trim();
     if (!trimmed) throw new Error('Question is required');
-    return this.oracle.interviewNpc(world, npc, trimmed);
+    const res = await this.oracle.interviewNpc(world, npc, trimmed);
+    this.engine.recordInterviewDialogue(
+      world.worldId,
+      npc.id,
+      trimmed,
+      res.reply,
+      res.innerThought,
+      res.engineUsed
+    );
+    return res;
   }
 
   // ---- Provider Status & Browser BYOK Configuration ------------------------

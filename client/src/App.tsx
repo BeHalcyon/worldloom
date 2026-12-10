@@ -4,6 +4,7 @@ import type {
   ConfrontationScene,
   EvidenceConfrontationResponse,
   InterventionPayload,
+  PlayerPersona,
   PlayMode,
   ProviderStatusResponse,
   ThemeStyle,
@@ -11,6 +12,7 @@ import type {
   WorldState,
 } from '@worldloom/shared';
 import { api, connectWorldWs, type SavedWorldItem, type ScenarioCardInfo } from './api/client.js';
+import { MOOD_VISUALS } from './art/characterArt.js';
 import { soundscape } from './audio/soundscape.js';
 import { ChroniclePosterModal } from './components/ChroniclePosterModal.js';
 import { DilemmaModal } from './components/DilemmaModal.js';
@@ -20,6 +22,7 @@ import { InspectorPanel, type InspectorTab } from './components/InspectorPanel.j
 import { ProviderSettingsModal } from './components/ProviderSettingsModal.js';
 import { ScenarioGallery } from './components/ScenarioGallery.js';
 import { StoryBriefingModal } from './components/StoryBriefingModal.js';
+import { StoryStageView, type StoryDialogueResult } from './components/StoryStageView.js';
 import { TopTelemetryBar } from './components/TopTelemetryBar.js';
 import { WorldCanvas2D } from './components/WorldCanvas2D.js';
 import { WorldForgeModal } from './components/WorldForgeModal.js';
@@ -35,6 +38,9 @@ export const App: React.FC = () => {
   const [selectedNpcId, setSelectedNpcId] = useState<string | null>(null);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('feed');
+  const [uiMode, setUiMode] = useState<'story' | 'director'>('story');
+  const uiModeRef = useRef(uiMode);
+  uiModeRef.current = uiMode;
 
   const [showWorldForge, setShowWorldForge] = useState(false);
   const [showPoster, setShowPoster] = useState(false);
@@ -147,7 +153,13 @@ export const App: React.FC = () => {
         showConfrontationCard(msg.payload.scene);
       } else if (msg.type === 'notification') {
         if (msg.payload.level === 'crisis') soundscape.crisis();
-        showNotification(msg.payload.title, msg.payload.message, msg.payload.level);
+        const suppressInStory =
+          uiModeRef.current === 'story' &&
+          (msg.payload.level === 'crisis' ||
+            /交锋|对峙|危机|抉择|冲突|崩盘|爆发/.test(msg.payload.title));
+        if (!suppressInStory) {
+          showNotification(msg.payload.title, msg.payload.message, msg.payload.level);
+        }
       }
     });
     return disconnect;
@@ -172,7 +184,7 @@ export const App: React.FC = () => {
       const res = await api.createWorld(scenarioId);
       resetTrackingRefs(res.world);
       setWorld(res.world);
-      setSelectedNpcId(res.world.npcs[0]?.id || null);
+      setSelectedNpcId(null);
       setInspectorTab('feed');
       setCoachDismissed(false);
       setBriefingFirstEntry(true);
@@ -187,7 +199,7 @@ export const App: React.FC = () => {
     const res = await api.getWorld(worldId);
     resetTrackingRefs(res.world);
     setWorld(res.world);
-    setSelectedNpcId(res.world.npcs[0]?.id || null);
+    setSelectedNpcId(null);
     setInspectorTab('feed');
   };
 
@@ -201,7 +213,7 @@ export const App: React.FC = () => {
     setShowWorldForge(false);
     resetTrackingRefs(res.world);
     setWorld(res.world);
-    setSelectedNpcId(res.world.npcs[0]?.id || null);
+    setSelectedNpcId(null);
     setInspectorTab('feed');
     soundscape.fork();
     showNotification('世界锻造完成', `已从你的种子材料生成《${res.world.title}》！`, 'success');
@@ -348,6 +360,58 @@ export const App: React.FC = () => {
     showNotification('世界线已切换', `已跳转至 ${res.world.branches.find((b) => b.id === branchId)?.label || branchId}`);
   };
 
+  const handleSpeakToNpc = async (
+    npcId: string,
+    text: string
+  ): Promise<StoryDialogueResult | null> => {
+    if (!world) return null;
+    const prevNpc = world.npcs.find((n) => n.id === npcId);
+    const prevTrust = prevNpc ? Math.round(prevNpc.emotions.trust) : null;
+    const prevMood = prevNpc?.dominantMood;
+
+    const res = await api.intervene(world.worldId, {
+      kind: 'player_speak',
+      targetNpcId: npcId,
+      message: text,
+    });
+    setWorld(res.world);
+
+    const nextNpc = res.world.npcs.find((n) => n.id === npcId);
+    const nextTrust = nextNpc ? Math.round(nextNpc.emotions.trust) : null;
+    let attitudeNote: string | undefined;
+    if (prevTrust !== null && nextTrust !== null && nextTrust !== prevTrust) {
+      const diff = nextTrust - prevTrust;
+      attitudeNote = diff > 0 ? `态度缓和 · 信任 +${diff}` : `戒心加重 · 信任 ${diff}`;
+    } else if (prevMood && nextNpc && nextNpc.dominantMood !== prevMood) {
+      const mLabel = (MOOD_VISUALS[nextNpc.dominantMood] || MOOD_VISUALS.calm).label;
+      attitudeNote = `情绪转为「${mLabel}」`;
+    }
+
+    if (res.discoveredClue) {
+      soundscape.cardPlay();
+      showNotification(`交谈获证：${res.discoveredClue.title}`, res.feedback, 'success');
+    }
+
+    if (res.npcReply) {
+      return {
+        reply: res.npcReply.reply,
+        innerThought: res.npcReply.innerMonologue,
+        isDeceptive: res.npcReply.isDeceptive,
+        discoveredClueTitle: res.discoveredClue?.title,
+        attitudeNote,
+      };
+    }
+
+    // Fallback to interviewNpc if intervene did not return direct npcReply
+    const interview = await api.interviewNpc(world.worldId, npcId, text);
+    await handleRefreshWorld();
+    return {
+      reply: interview.reply,
+      innerThought: interview.innerThought,
+      attitudeNote,
+    };
+  };
+
   const handleRefreshWorld = useCallback(async () => {
     if (!world) return;
     const res = await api.getWorld(world.worldId);
@@ -390,6 +454,8 @@ export const App: React.FC = () => {
         providerStatus={providerStatus}
         soundEnabled={soundEnabled}
         stepping={stepping}
+        uiMode={uiMode}
+        onToggleUiMode={() => setUiMode((m) => (m === 'story' ? 'director' : 'story'))}
         onBackHome={async () => {
           await api.pauseWorld(world.worldId).catch(() => {});
           setWorld(null);
@@ -420,6 +486,56 @@ export const App: React.FC = () => {
         }}
       />
 
+      {uiMode === 'story' ? (
+        <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
+          <StoryStageView
+            world={world}
+            selectedNpcId={selectedNpcId}
+            selectedZoneId={selectedZoneId}
+            stepping={stepping}
+            busyIntervene={busyIntervene}
+            dilemmaMinimized={dilemmaMinimized}
+            liveThoughtToast={liveThoughtToast}
+            onSelectNpc={(id) => setSelectedNpcId(id)}
+            onSelectZone={(zId) => setSelectedZoneId(zId)}
+            onMovePlayer={handleMovePlayer}
+            onStepOnce={handleStepOnce}
+            onIntervene={handleIntervene}
+            onSpeakToNpc={handleSpeakToNpc}
+            onInvestigateClue={handleInvestigateClue}
+            onForkBranch={handleForkBranch}
+            onSwitchBranch={handleSwitchBranch}
+            onOpenEndingCodex={() => setShowEndingCodex(true)}
+            onOpenStoryBriefing={() => {
+              setBriefingFirstEntry(false);
+              setShowStoryBriefing(true);
+            }}
+            onReopenDilemma={() => setDilemmaMinimized(false)}
+          />
+
+          {toast && (
+            <div
+              className="toast-banner"
+              style={{
+                position: 'absolute',
+                top: 62,
+                right: 18,
+                left: 'auto',
+                bottom: 'auto',
+                transform: 'none',
+                maxWidth: 360,
+                borderColor: toast.level === 'crisis' ? '#E05A47' : 'var(--border-gold)',
+              }}
+            >
+              <Sparkles size={15} color={toast.level === 'crisis' ? '#FF8B7B' : '#E8BE76'} style={{ flexShrink: 0 }} />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 12, color: '#F5ECDA' }}>{toast.title}</div>
+                <div style={{ fontSize: 11.5, color: '#A4AEC0', lineHeight: 1.45 }}>{toast.message}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
       <main className="studio-body">
         {/* Left Dock: Director Deck / Protagonist Controls */}
         <DirectorPanel
@@ -667,18 +783,25 @@ export const App: React.FC = () => {
           onWorldSync={(w) => setWorld(w)}
         />
       </main>
+      )}
 
-      {/* Opening Story & How-To-Play Briefing Modal */}
+      {/* Opening Story & Role Picker Briefing Modal */}
       {showStoryBriefing && (
         <StoryBriefingModal
           world={world}
           isFirstEntry={briefingFirstEntry}
           onClose={() => setShowStoryBriefing(false)}
-          onStartWithMode={async (mode, runFirstTick) => {
+          onStartWithMode={async (mode: PlayMode, runFirstTick: boolean, persona?: PlayerPersona) => {
             setShowStoryBriefing(false);
-            if (mode !== world.playMode) {
-              const res = await api.updateWorldSettings(world.worldId, { playMode: mode });
+            if (mode !== world.playMode || persona) {
+              const res = await api.updateWorldSettings(world.worldId, {
+                playMode: mode,
+                ...(persona ? { playerPersona: persona } : {}),
+              });
               setWorld(res.world);
+            }
+            if (persona?.mode === 'role' && persona.npcId && selectedNpcId === persona.npcId) {
+              setSelectedNpcId(null);
             }
             if (runFirstTick) {
               await handleStepOnce();

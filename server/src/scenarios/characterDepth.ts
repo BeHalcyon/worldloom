@@ -7,6 +7,8 @@ export interface CharacterDepthProfile {
 }
 
 export const SCENARIO_PLAYER_ROLES: Record<string, string> = {
+  palace_tea: '凤仪宫密探女官',
+  celebrity_scandal: '公关危机操盘顾问',
   layoff_eve: '外聘风控顾问',
   frost_ring: '穹顶巡检员',
   echo_valley: '返乡特约记者',
@@ -566,6 +568,118 @@ export const CHARACTER_DEPTH_MAP: Record<string, CharacterDepthProfile> = {
       { targetId: 'npc_zhangzhao', relationTag: '族议顾虑', sentiment: 'complex', story: '张昭代表老一代士族的谨慎，他却隐隐觉得投降之后江东大族也未必能保住体面。' },
       { targetId: 'npc_zhugeliang', relationTag: '文辩折服', sentiment: 'complex', story: '在柴桑厅上曾出言诘难诸葛亮，反被对方一番大义说得心里隐隐松动。' },
       { targetId: 'npc_xiaoqiao', relationTag: '世家通气', sentiment: 'ally', story: '从别院得知前线并非盲目赴死而是早有奇谋，开始暗中筹措运往前线的粮船。' },
+    ],
+  },
+
+  // ===== 6. 深宫毒茶：凤仪宫三日 (6人 · 快节奏高张力宫斗) =====
+  npc_empress: {
+    personalStory: '入主凤仪宫七载，曾眼看着膝下皇子夭折后圣宠渐渐偏向萧氏，她把一切委屈都压在了端庄凤冠之下。今晚这盏鹤顶砂不是她放的，可贵妃敢拿半盏茶逼宫，她便决意叫对方尝尝中宫的手段。',
+    vulnerability: '最怕皇帝本就厌倦她的端庄隐忍，只需一个“善妒下毒”的由头便顺势废后。',
+    bonds: [
+      { targetId: 'npc_concubine', relationTag: '七年死敌', sentiment: 'rival', story: '两人明面姐妹相称，私下为圣宠与凤印明争暗斗了整整七年。' },
+      { targetId: 'npc_maid', relationTag: '心腹宫女', sentiment: 'ally', story: '小桃自小在凤仪宫长大，绝无胆子背主，此刻被推出来顶罪令她又急又怜。' },
+      { targetId: 'npc_eunuch', relationTag: '揣摩圣意', sentiment: 'complex', story: '深知苏公公手里攥着皇帝今晚第一道口风，必须赶在贵妃前稳住他。' },
+    ],
+  },
+  npc_concubine: {
+    personalStory: '父兄手握边关重兵，入宫五年独得帝心，唯独缺一顶正宫凤冠。今晚端起碧螺春时舌尖一麻便知有鬼，她没半分惊慌，反手掀翻茶盏捂住心口——老天送上门的废后由头，岂能白白放过？',
+    vulnerability: '若被太医和御前当众拆穿“毒量根本不致命、纯属故意装病欺君”，皇帝最忌讳后宫戏弄圣心。',
+    bonds: [
+      { targetId: 'npc_empress', relationTag: '凤印宿敌', sentiment: 'rival', story: '恨极了皇后总摆出那副宽厚大度的模样，今晚定要撕碎她的体面。' },
+      { targetId: 'npc_physician', relationTag: '重金笼络', sentiment: 'complex', story: '私下送过两匣东珠给周太医，只求他把“微毒腹痛”写成“剧毒险丧命”。' },
+      { targetId: 'npc_newcomer', relationTag: '轻蔑旧怨', sentiment: 'rival', story: '三年前亲手把林家姐姐罚跪雪地致死，早已忘了那个不起眼的新晋采女就是故人之妹。' },
+    ],
+  },
+  npc_newcomer: {
+    personalStory: '三年前亲姐姐因冲撞萧贵妃被罚跪冷宫一夜而亡，彼时皇后却袖手旁观息事宁人。她隐姓埋名苦熬三年选秀入宫，亲手将半钱不致命却足以掀翻六宫的鹤顶砂滑进了那盏碧螺春里。',
+    vulnerability: '换药时被小桃慌乱扯落了半枚翡翠耳坠——那是姐姐留给她的唯一遗物，一旦核对耳洞与旧册便会瞬间暴露。',
+    bonds: [
+      { targetId: 'npc_concubine', relationTag: '杀姐仇人', sentiment: 'rival', story: '每回向萧贵妃行礼低头时，袖子里的指甲都会掐进掌心。' },
+      { targetId: 'npc_maid', relationTag: '心怀愧疚亦防备', sentiment: 'complex', story: '本不想连累无辜小宫女，可偏偏小桃手里攥着能要她命的半枚耳坠。' },
+      { targetId: 'npc_physician', relationTag: '旧日微恩', sentiment: 'complex', story: '周太医当年曾偷偷替垂死的姐姐煎过一碗姜汤，她赌这位老太医不会轻易出卖自己。' },
+    ],
+  },
+  npc_physician: {
+    personalStory: '在御药房熬白了鬓角，见过太多说真话反掉脑袋的同僚。今晚一闻茶渣就看出两点蹊跷：一是毒量极轻根本死不了人，二是药末里掺了御药房西柜才有的陈年松烟味——但他把这两句话都死死吞回了肚里。',
+    vulnerability: '一生爱惜老命和家族体面，既怕得罪宠妃被穿小鞋，又怕帮着做假脉案日后被皇帝连根抄家。',
+    bonds: [
+      { targetId: 'npc_eunuch', relationTag: '宫中老交情', sentiment: 'ally', story: '两人共事二十年，常在御花园互换一句真口风，彼此都明白怎么保脑袋。' },
+      { targetId: 'npc_concubine', relationTag: '烫手重礼', sentiment: 'complex', story: '收了贵妃两匣东珠不敢退也不敢用，只盼风头快些过去。' },
+      { targetId: 'npc_newcomer', relationTag: '隐约生疑', sentiment: 'complex', story: '隐约记得三年前冷宫那位林姓姑娘也有一双翡翠耳坠，心里早已起了疑影。' },
+    ],
+  },
+  npc_eunuch: {
+    personalStory: '十二岁净身入宫，从扫雪小太监一步步熬成御前大总管，全靠一双能读懂天子眉梢喜怒的眼睛。今晚刚把奏报压下半个时辰，只盼六宫赶紧自己露出水落石出的头绪，免得闹到龙颜大怒。',
+    vulnerability: '最怕案子查成糊涂账或者牵扯御药房失察，那样第一个挨板子掉脑袋的就是他这个大总管。',
+    bonds: [
+      { targetId: 'npc_physician', relationTag: '暗中通气', sentiment: 'ally', story: '全宫里只有周太医敢跟他透半句实话，两人一起扛过好几桩宫闱旧事。' },
+      { targetId: 'npc_empress', relationTag: '敬畏中宫', sentiment: 'complex', story: '佩服皇后持家稳重，却不敢在圣宠未明时公然偏袒凤仪宫。' },
+      { targetId: 'npc_concubine', relationTag: '笑脸应付', sentiment: 'complex', story: '贵妃脾气烈、父兄手握兵权，明面上万万得罪不起。' },
+    ],
+  },
+  npc_maid: {
+    personalStory: '家里遭旱灾被卖进宫，亏得皇后娘娘念她手脚麻利留在凤仪宫当差。今晚端茶经过御花园暗廊时被人迎面撞翻托盘，慌乱间竟从那人耳畔扯下半枚冰凉的碎翡翠——可还没等喊出声，自己就先被押进了冷宫。',
+    vulnerability: '极度怕死也极怕酷刑屈打成招，只要有人稍微恐吓就会崩溃，可一旦给足护命承诺便愿豁出性命作证。',
+    bonds: [
+      { targetId: 'npc_empress', relationTag: '念恩护主', sentiment: 'ally', story: '皇后曾赏过她治老母咳嗽的银两，宁死也不肯乱咬娘娘一口。' },
+      { targetId: 'npc_concubine', relationTag: '惊恐畏惧', sentiment: 'rival', story: '贵妃派人放话要拿她严刑逼供，听见萧字就浑身发颤。' },
+      { targetId: 'npc_newcomer', relationTag: '暗廊惊疑', sentiment: 'complex', story: '越想越觉得暗廊里那个带着苦药味的纤细背影，像极了平素极少出声的林采女。' },
+    ],
+  },
+
+  // ===== 7. 顶流塌房 48 小时：热搜公关战 (6人 · 高张力现代舆论战) =====
+  npc_star: {
+    personalStory: '选秀断层出道三年，从地下室练习生一路红成四千万粉顶流，最怕一夜回到原点。两年前走红前夜狠心甩了陪他吃苦的林初夏，还默许团队发通稿抹黑对方“私生纠缠”，如今旧账终于在官宣前找上门。',
+    vulnerability: '极度害怕高奢解约赔违约金，更怕粉丝看见他当年私下吐槽粉丝“韭菜好割”的真实聊天记录。',
+    bonds: [
+      { targetId: 'npc_agent', relationTag: '又靠又怕', sentiment: 'complex', story: '所有危机都指望程姐兜底，却连自己最致命的那段旧聊天记录都没敢告诉她。' },
+      { targetId: 'npc_ex', relationTag: '亏欠旧爱', sentiment: 'rival', story: '心里清楚当年对不起她，可一想到公开道歉会毁掉人设就死活开不了口。' },
+      { targetId: 'npc_fanlead', relationTag: '核心血包', sentiment: 'ally', story: '靠糖糖带着百万粉丝熬夜控评才稳住半壁江山，一旦骗崩她就会遭反噬。' },
+    ],
+  },
+  npc_agent: {
+    personalStory: '在娱乐圈摸爬滚打十二年，亲手按灭过七场足以毁掉艺人的黑热搜。这回高奢全球官宣签着天价对赌协议，她冷着脸一边盯法务发函、一边逼顾言老实交代到底还有多少没爆的雷。',
+    vulnerability: '最恨艺人对自己藏着掖着——万一前脚刚发完“绝无此事”律师函，后脚被前女友甩出实锤打脸，她十二年口碑也会跟着陪葬。',
+    bonds: [
+      { targetId: 'npc_star', relationTag: '利益捆绑', sentiment: 'complex', story: '一手把顾言捧上顶流，既要替他擦屁股，又随时保留切割止损的冷酷退路。' },
+      { targetId: 'npc_brand', relationTag: '金主博弈', sentiment: 'complex', story: '和陆总谈了半年才敲定高奢合作，此刻必须在 24 小时内给他一个交代。' },
+      { targetId: 'npc_paparazzi', relationTag: '宿怨老对手', sentiment: 'rival', story: '跟老K交手过三回，清楚这家伙不见兔子不撒鹰，放 18 秒录音只是为了抬价。' },
+    ],
+  },
+  npc_ex: {
+    personalStory: '两年前顾言刚爆红，她被工作室匿名买通稿打成“妄想症私生饭”，手机每天收到上千条私信辱骂。她默默攒齐了原始转账、未剪辑录屏和当年医院诊断书，不是为了要钱，只是想堂堂正正走出阴影。',
+    vulnerability: '极度反感狗仔王克拿她的痛处去敲诈封口费——如果被王克擅自剪辑歪曲，反倒会让水军借机把她说成敲诈勒索。',
+    bonds: [
+      { targetId: 'npc_star', relationTag: '旧爱成仇', sentiment: 'rival', story: '曾经替他熬夜剪视频、省饭钱买琴，换来的却是一句冷冰冰的“别影响我飞升”。' },
+      { targetId: 'npc_paparazzi', relationTag: '危险借力', sentiment: 'complex', story: '明白老K只认钱不认公道，既想借他的渠道破圈，又死死防着他私下卖料。' },
+      { targetId: 'npc_fanlead', relationTag: '被网暴旧伤', sentiment: 'rival', story: '当年带头冲进她评论区骂她“疯女人”的正是糖糖的大粉矩阵。' },
+    ],
+  },
+  npc_paparazzi: {
+    personalStory: '干了十年娱记，从蹲地下车库拍生图做到百万粉丝爆料号。他压根不关心谁对谁错，只知道顶流高奢官宣前 48 小时是全年度溢价最高的窗口——18 秒拼接音频只是敲门砖。',
+    vulnerability: '把根本没坐实的“阴阳合同”硬剪进录音里已经踩到诽谤红线，一旦真被工作室拿到原音频证据起诉，他也得吃官司。',
+    bonds: [
+      { targetId: 'npc_agent', relationTag: '老牌冤家', sentiment: 'rival', story: '嘴上互相骂得狠，其实彼此手机号都在对方置顶联系人里随时谈价。' },
+      { targetId: 'npc_ex', relationTag: '筹码来源', sentiment: 'complex', story: '垂涎她手机里那段未剪辑实锤，却嫌这姑娘太死板不肯配合演戏赚钱。' },
+      { targetId: 'npc_star', relationTag: '头号猎物', sentiment: 'rival', story: '盯了顾言足足半年，终于逮着官宣前夜这一波泼天富贵。' },
+    ],
+  },
+  npc_fanlead: {
+    personalStory: '从顾言还是糊咖那年就开始熬夜做数据，自掏腰包买过十几万杂志和周边。她比谁都熟悉工作室甩锅的套路，此刻红着眼睛一边在热搜广场反黑，一边死盯着热搜每一条新锤。',
+    vulnerability: '所有热情都建立在“哥哥私下真的珍惜粉丝”这个执念上——一旦顾言私下吐槽粉丝的实锤曝光，爱有多深回踩就有多狠。',
+    bonds: [
+      { targetId: 'npc_star', relationTag: '爱恨一线', sentiment: 'complex', story: '三年真心喂出来的顶流，是她最骄傲的养成，也是最经不起背叛的执念。' },
+      { targetId: 'npc_agent', relationTag: '嫌隙合作', sentiment: 'complex', story: '帮工作室组织反黑，却一直不满程姐把粉丝当免费冲锋工具。' },
+      { targetId: 'npc_paparazzi', relationTag: '不共戴天', sentiment: 'rival', story: '恨透了老K每逢重要官宣前就出来咬人吸血的肮脏吃相。' },
+    ],
+  },
+  npc_brand: {
+    personalStory: '力排巴黎总部众议才签下顾言作为首位亚太区年轻代言人，明天就是全城巨幕广告上刊日。桌上一边放着全球物料投放清单，一边放着八位数解约索赔函，他只给程岚留了最后 24 小时。',
+    vulnerability: '若盲目解约后明天反转成清白，他要背负赔光千万前期宣发费的锅；可若硬保塌房艺人，他的亚太总监位置就得当场换人。',
+    bonds: [
+      { targetId: 'npc_agent', relationTag: '最后通牒', sentiment: 'complex', story: '看重程岚的公关手腕，所以才肯多给 24 小时观察期而非立刻发解约声明。' },
+      { targetId: 'npc_star', relationTag: '风险资产', sentiment: 'complex', story: '不在乎顶流私下人品，只在乎税务和公众形象别炸毁百年奢侈品牌调性。' },
+      { targetId: 'npc_ex', relationTag: '关键变量', sentiment: 'complex', story: '已经派助理去核实这位前女友手里到底有没有涉及违法的真东西。' },
     ],
   },
 };

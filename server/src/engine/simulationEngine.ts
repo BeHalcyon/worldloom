@@ -3,12 +3,17 @@ import type {
   CognitionMode,
   ConfrontationScene,
   CrisisDilemma,
+  DominantMood,
   EvidenceConfrontationResponse,
   FateBudgetState,
   InterventionPayload,
   PlayMode,
+  PlayableRoleOption,
+  PlayerPersona,
   ScenarioTemplate,
   SimulationReport,
+  TurnBeat,
+  TurnBeatChange,
   UnlockedEndingRecord,
   Vec2,
   WorldEvent,
@@ -19,7 +24,7 @@ import type {
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import type { ProviderManager } from '../llm/providerManager.js';
 import { getCluesForScenario, pickNextDilemma } from '../scenarios/dilemmas.js';
-import { hydrateCharacterDepth } from '../scenarios/characterDepth.js';
+import { SCENARIO_PLAYER_ROLES, hydrateCharacterDepth } from '../scenarios/characterDepth.js';
 import {
   ENDING_CATALOG,
   buildMissionsForScenario,
@@ -27,8 +32,246 @@ import {
   evaluateWorldEnding,
 } from '../scenarios/endings.js';
 import { WorldStore } from '../storage/store.js';
+import { sanitizeEventTitleForSpeech } from './causalPlotEngine.js';
 import { CognitiveCore, formatClockLabel, type ThoughtStreamCallback } from './cognitiveCore.js';
 import { SpatialEngine } from './spatialEngine.js';
+
+const DEFAULT_ROLES_BY_SCENARIO: Record<string, PlayableRoleOption[]> = {
+  chibi_eve: [
+    {
+      id: 'role_chibi_zhouyu',
+      mode: 'role',
+      npcId: 'npc_zhouyu',
+      roleName: '周瑜',
+      title: '江东大都督 · 奇谋统帅',
+      oneLiner: '三万水军迎战北岸大军，你一手握着苦肉计与反间局，一手防着身旁的卧龙。',
+      goalSummary: '稳住江东战意、识破曹营细作，借东南风一战烧穿赤壁',
+      accentColor: '#D15B47',
+    },
+    {
+      id: 'role_chibi_zhugeliang',
+      mode: 'role',
+      npcId: 'npc_zhugeliang',
+      roleName: '诸葛亮',
+      title: '过江军师 · 卧龙先生',
+      oneLiner: '孤身渡江舌战群儒，在江东刀锋与猜忌间替刘备借来改写三国的一把火。',
+      goalSummary: '促成孙刘同盟、化解周瑜杀心，静待东风破曹',
+      accentColor: '#4BA39B',
+    },
+    {
+      id: 'role_chibi_god',
+      mode: 'god',
+      roleName: '历史导演',
+      title: '上帝视角 · 改写建安十三年',
+      oneLiner: '自由拨动天时风向与人心暗流，亲眼见证火烧连营还是群臣降曹。',
+      goalSummary: '操控赤壁三日全局，探索多元三国平行结局',
+      accentColor: '#D4A359',
+    },
+  ],
+  changan_grain: [
+    {
+      id: 'role_changan_magistrate',
+      mode: 'role',
+      npcId: 'npc_magistrate',
+      roleName: '裴清晏',
+      title: '京兆府尹 · 执印稳市',
+      oneLiner: '常平仓虎符就在案头，你故意按兵不动半日，正等囤粮巨贾把银子全押进去。',
+      goalSummary: '击穿奸商囤米局、揪出太仓硕鼠，稳住长安一百零八坊',
+      accentColor: '#C87D55',
+    },
+    {
+      id: 'role_changan_merchant',
+      mode: 'role',
+      npcId: 'npc_good_merchant',
+      roleName: '林素衣',
+      title: '青禾粮庄掌柜 · 商道良心',
+      oneLiner: '全西市同行都在翻倍抬价，唯有你死守平价木牌——存粮只够撑两日。',
+      goalSummary: '借丝路胡商麦车破局，在奸商围剿下守住百年良心招牌',
+      accentColor: '#4BA39B',
+    },
+    {
+      id: 'role_changan_god',
+      mode: 'god',
+      roleName: '幕后导演',
+      title: '上帝视角 · 执掌长安西市',
+      oneLiner: '俯瞰茶肆说书、官仓密账与百工坊怒火，随时落子扭转盛唐米价风波。',
+      goalSummary: '自由导演三日长安粮荒，解锁盛唐良政或市井动荡结局',
+      accentColor: '#D4A359',
+    },
+  ],
+  layoff_eve: [
+    {
+      id: 'role_layoff_techlead',
+      mode: 'role',
+      npcId: 'npc_tech_lead',
+      roleName: '陆燃',
+      title: '首席架构师 · 手握集群密钥',
+      oneLiner: '离期权归属只剩十一天，裁员名单却把你标红——手里的核心集群是你唯一的筹码。',
+      goalSummary: '守住核心研发兄弟与期权尊严，倒逼总裁办回到谈判桌',
+      accentColor: '#4BA39B',
+    },
+    {
+      id: 'role_layoff_hrbp',
+      mode: 'role',
+      npcId: 'npc_hrbp',
+      roleName: '苏婉',
+      title: '高级 HRBP · 玻璃房守秘人',
+      oneLiner: '抽屉里压着老板的密谈名单，名字里还有刚请你喝喜酒的老同事。',
+      goalSummary: '在老板考核与同事良心间周旋，为全员撬出体面的透明补偿',
+      accentColor: '#E05A47',
+    },
+    {
+      id: 'role_layoff_god',
+      mode: 'god',
+      roleName: '幕后导演',
+      title: '上帝视角 · 操控星云 36 小时',
+      oneLiner: '偷听高管与程序员的真实算盘，随手丢出热搜爆文或高管降薪牌改写职场终局。',
+      goalSummary: '导演独角兽裁员前夜，验证体面软着陆还是全线暴雷',
+      accentColor: '#D4A359',
+    },
+  ],
+  frost_ring: [
+    {
+      id: 'role_frost_doctor',
+      mode: 'role',
+      npcId: 'npc_doctor',
+      roleName: '白芷',
+      title: '穹顶首席医师 · 人道底线',
+      oneLiner: '医疗站孩子的血氧每小时都在掉，而总督把最后的新滤芯死锁在 C 区铁门后。',
+      goalSummary: '撬开 C 区救命滤芯、拉住暴躁矿工，一个不落熬到破冰车队',
+      accentColor: '#4BA39B',
+    },
+    {
+      id: 'role_frost_miner',
+      mode: 'role',
+      npcId: 'npc_miner_boss',
+      roleName: '雷震',
+      title: '反应堆工团领袖 · 炉膛硬汉',
+      oneLiner: '在六十度炉膛边铲霜十二年，透过 C 区门缝瞥见成箱罐头的那刻火气彻底冲顶。',
+      goalSummary: '讨回公平与透明账本，同时别让冲动砸毁全舱供氧主阀',
+      accentColor: '#E07A5F',
+    },
+    {
+      id: 'role_frost_god',
+      mode: 'god',
+      roleName: '极夜导演',
+      title: '上帝视角 · 执掌霜环七号',
+      oneLiner: '掌控极夜暴雪、广播电波与配给规则，考验零下七十度下的人性底线。',
+      goalSummary: '自由编排 72 小时极夜求生，见证共识破冰还是铁腕军管',
+      accentColor: '#5B9BD5',
+    },
+  ],
+  echo_valley: [
+    {
+      id: 'role_echo_journalist',
+      mode: 'role',
+      npcId: 'npc_journalist',
+      roleName: '林知微',
+      title: '《回声日报》主笔 · 真相猎手',
+      oneLiner: '排污录音有 AI 剪辑断层，可财团环评也藏了鬼——同时拆穿两边意味着两头挨骂。',
+      goalSummary: '集齐双面实锤真相，把撕裂的海港公投拉回理性轨道',
+      accentColor: '#8B7FD6',
+    },
+    {
+      id: 'role_echo_mayor',
+      mode: 'role',
+      npcId: 'npc_mayor',
+      roleName: '温明哲',
+      title: '回声谷镇长 · 夹缝调停者',
+      oneLiner: '老港在衰老、财政见底，而乡亲骂你拿回扣——你必须用三成渔民基金赢回信任。',
+      goalSummary: '化解渔民与财团对立，促成小镇发展与海湾生态双赢',
+      accentColor: '#5B9BD5',
+    },
+    {
+      id: 'role_echo_god',
+      mode: 'god',
+      roleName: '幕后导演',
+      title: '上帝视角 · 操控公投舆论战',
+      oneLiner: '把玩真相与谣言流向，亲眼观察一座海港小镇如何在 48 小时内分裂或和解。',
+      goalSummary: '导演回声谷选前风暴，解锁真相核查或后真相狂潮结局',
+      accentColor: '#D4A359',
+    },
+  ],
+};
+
+export function buildDefaultRolesForScenario(
+  scenario: Pick<ScenarioTemplate, 'id' | 'title' | 'npcs' | 'playableRoles'>
+): PlayableRoleOption[] {
+  if (scenario.playableRoles && scenario.playableRoles.length > 0) {
+    return deepClone(scenario.playableRoles);
+  }
+  const preset = DEFAULT_ROLES_BY_SCENARIO[scenario.id];
+  if (preset) {
+    return deepClone(preset);
+  }
+  const roles: PlayableRoleOption[] = [];
+  const leadA = scenario.npcs[0];
+  const leadB = scenario.npcs[1];
+  if (leadA) {
+    roles.push({
+      id: `role_${scenario.id}_${leadA.id}`,
+      mode: 'role',
+      npcId: leadA.id,
+      roleName: leadA.name,
+      title: leadA.role,
+      oneLiner: leadA.bio.slice(0, 56),
+      goalSummary: leadA.secretAgenda.slice(0, 38),
+      accentColor: leadA.avatarColor || '#D4A359',
+    });
+  }
+  if (leadB) {
+    roles.push({
+      id: `role_${scenario.id}_${leadB.id}`,
+      mode: 'role',
+      npcId: leadB.id,
+      roleName: leadB.name,
+      title: leadB.role,
+      oneLiner: leadB.bio.slice(0, 56),
+      goalSummary: leadB.secretAgenda.slice(0, 38),
+      accentColor: leadB.avatarColor || '#4BA39B',
+    });
+  }
+  roles.push({
+    id: `role_${scenario.id}_god`,
+    mode: 'god',
+    roleName: '幕后导演',
+    title: `上帝视角 · 执掌《${scenario.title.slice(0, 12)}》`,
+    oneLiner: '跳出单一身份，偷听全员心声、打出剧情牌，亲手把故事推向截然不同的终局。',
+    goalSummary: '自由编排全局风波，探索平行世界线的多重结局',
+    accentColor: '#C94A4A',
+  });
+  return roles;
+}
+
+function buildPersonaFromRole(role: PlayableRoleOption): PlayerPersona {
+  return {
+    mode: role.mode,
+    roleId: role.id,
+    npcId: role.npcId,
+    roleName: role.roleName,
+    title: role.title,
+    goalSummary: role.goalSummary,
+  };
+}
+
+function trimCleanBeatText(raw: string, maxLen = 44): string {
+  const cleaned = sanitizeEventTitleForSpeech(raw)
+    .replace(/[“”"「」【】]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  return `${cleaned.slice(0, maxLen - 1)}…`;
+}
+
+const MOOD_SHIFT_PHRASE: Record<DominantMood, string> = {
+  panicked: '彻底慌了神',
+  angry: '动了真怒',
+  scheming: '暗起算计',
+  hopeful: '重燃一线希望',
+  determined: '铁了心硬刚到底',
+  anxious: '愈发坐立难安',
+  calm: '强自镇定下来',
+};
 
 function safeClamp(v: number, min: number, max: number, fallback = min): number {
   if (!Number.isFinite(v)) return fallback;
@@ -146,6 +389,9 @@ export class SimulationEngine {
     };
 
     const rawMissions = buildMissionsForScenario(scenario.id);
+    const playableRoles = buildDefaultRolesForScenario(scenario);
+    const defaultGodRole = playableRoles.find((r) => r.mode === 'god') || playableRoles[0];
+    const initialPersona: PlayerPersona | null = defaultGodRole ? buildPersonaFromRole(defaultGodRole) : null;
 
     const world: WorldState = {
       worldId,
@@ -225,6 +471,10 @@ export class SimulationEngine {
       ending: null,
       unlockedEndingIds: [],
       contradictionsDetected: 0,
+      latestTurnBeat: null,
+      turnBeats: [],
+      playableRoles,
+      playerPersona: initialPersona,
     };
 
     // Hydrate rich 60-character depth (personalStory, vulnerability, named bonds) & mission progress
@@ -306,6 +556,223 @@ export class SimulationEngine {
     return managed.active;
   }
 
+  public updateSettings(
+    worldId: string,
+    patch: {
+      playMode?: PlayMode;
+      cognitionMode?: CognitionMode;
+      speedMs?: number;
+      rules?: Partial<WorldState['environment']['rules']>;
+      playerPersona?: PlayerPersona | null;
+    }
+  ): WorldState | undefined {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) return undefined;
+    const world = managed.active;
+    this.ensureV2State(world);
+
+    if (patch.playMode) {
+      world.playMode = patch.playMode;
+    }
+    if (patch.cognitionMode) {
+      world.cognitionMode = patch.cognitionMode;
+      this.providerManager.updateConfig({ cognitionMode: patch.cognitionMode });
+      world.aiStats.activeProviderLabel = this.providerManager.getEffectiveEngineLabel();
+    }
+    if (typeof patch.speedMs === 'number') {
+      world.speedMs = safeClamp(patch.speedMs, 450, 8000, 2200);
+      if (world.status === 'running') {
+        this.stopTimer(managed);
+        this.startTimer(managed);
+      }
+    }
+    if (patch.rules) {
+      const r = world.environment.rules;
+      if (patch.rules.informationTransparency !== undefined) {
+        r.informationTransparency = safeClamp(
+          patch.rules.informationTransparency,
+          0,
+          100,
+          r.informationTransparency
+        );
+      }
+      if (patch.rules.resourceScarcity !== undefined) {
+        r.resourceScarcity = safeClamp(patch.rules.resourceScarcity, 0, 100, r.resourceScarcity);
+      }
+      if (patch.rules.rumorVirality !== undefined) {
+        r.rumorVirality = safeClamp(patch.rules.rumorVirality, 0, 100, r.rumorVirality);
+      }
+      if (patch.rules.orderEnforcement !== undefined) {
+        r.orderEnforcement = safeClamp(patch.rules.orderEnforcement, 0, 100, r.orderEnforcement);
+      }
+    }
+    if (patch.playerPersona !== undefined) {
+      world.playerPersona = patch.playerPersona ? deepClone(patch.playerPersona) : null;
+      if (patch.playerPersona) {
+        if (patch.playerPersona.mode === 'role') {
+          world.player.name = patch.playerPersona.roleName;
+          world.player.role = patch.playerPersona.title;
+          if (!patch.playMode) {
+            world.playMode = 'player';
+          }
+          if (patch.playerPersona.npcId) {
+            const roleNpc = world.npcs.find((n) => n.id === patch.playerPersona!.npcId);
+            if (roleNpc) {
+              SpatialEngine.movePlayer(world, undefined, roleNpc.zoneId);
+            }
+          }
+        } else {
+          world.player.name = SCENARIO_PLAYER_ROLES[world.scenarioId] || patch.playerPersona.roleName;
+          world.player.role = patch.playerPersona.title;
+          if (!patch.playMode) {
+            world.playMode = 'god';
+          }
+        }
+      }
+    }
+
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
+    return world;
+  }
+
+  /**
+   * Records a 1-on-1 NPC interview exchange onto the live WorldState (Story Drama Feed,
+   * NPC bubble, conversation history, and WorldEvent) and broadcasts the update immediately.
+   */
+  public recordInterviewDialogue(
+    worldId: string,
+    npcId: string,
+    question: string,
+    reply: string,
+    innerThought: string,
+    engineUsed: string
+  ): WorldState | undefined {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) return undefined;
+    const world = managed.active;
+    this.ensureV2State(world);
+
+    const npc = world.npcs.find((n) => n.id === npcId);
+    if (!npc) return world;
+
+    const tick = world.environment.tick;
+    const zone = SpatialEngine.findZoneById(world, npc.zoneId) || world.zones[0];
+    const zoneName = zone?.name || '现场';
+    const persona = world.playerPersona;
+    const isRoleSpeaker = Boolean(persona && persona.mode === 'role' && persona.npcId !== npc.id);
+    const speakerName = isRoleSpeaker ? persona!.roleName : world.player.name;
+    const speakerRole = isRoleSpeaker ? persona!.title : world.player.role;
+    const speakerId = isRoleSpeaker && persona?.npcId ? persona.npcId : 'player';
+
+    if (isRoleSpeaker && zone) {
+      SpatialEngine.movePlayer(world, undefined, zone.id);
+    }
+
+    world.player.lastStatement = question;
+
+    if (!npc.playerConversationHistory) npc.playerConversationHistory = [];
+    npc.playerConversationHistory.push({
+      tick,
+      playerText: question,
+      npcReply: reply,
+    });
+    if (npc.playerConversationHistory.length > 12) {
+      npc.playerConversationHistory.shift();
+    }
+
+    npc.currentBubble = {
+      text: reply.slice(0, 42) + (reply.length > 42 ? '…' : ''),
+      kind: 'speech',
+      tick,
+    };
+
+    const stamp = Date.now().toString(36);
+    const mappedEngine: 'system1_local' | 'system2_acp' | 'system2_llm' | 'system2_local' =
+      engineUsed.includes('acp')
+        ? 'system2_acp'
+        : engineUsed.includes('Local') || engineUsed === 'system2_local'
+          ? 'system2_local'
+          : 'system2_llm';
+
+    // Record player's line first, then NPC's spoken response above it (unshift = newest first)
+    world.posts.unshift({
+      id: `post_int_q_${tick}_${stamp}`,
+      tick,
+      clockLabel: world.environment.clockLabel,
+      authorId: speakerId,
+      authorName: speakerName,
+      authorRole: speakerRole,
+      authorFactionId: 'player',
+      channel: 'player_voice',
+      content: `对 ${npc.name} 说：「${question}」`,
+      sentiment: 0,
+      likes: 1,
+      reposts: 0,
+      replies: [],
+      zoneId: npc.zoneId,
+      tags: [zoneName, '你的介入'],
+      engineUsed: 'system1_local',
+    });
+
+    world.posts.unshift({
+      id: `post_int_a_${tick}_${stamp}`,
+      tick,
+      clockLabel: world.environment.clockLabel,
+      authorId: npc.id,
+      authorName: npc.name,
+      authorRole: npc.role,
+      authorFactionId: npc.factionId,
+      channel: 'insider_channel',
+      content: reply,
+      innerSubtext: innerThought,
+      sentiment: 0,
+      likes: Math.max(2, npc.influence),
+      reposts: 0,
+      replies: [],
+      zoneId: npc.zoneId,
+      tags: [zoneName, `回应${speakerName}`],
+      engineUsed: mappedEngine,
+    });
+    while (world.posts.length > 80) world.posts.pop();
+
+    const ev: WorldEvent = {
+      id: `ev_int_${tick}_${stamp}`,
+      tick,
+      clockLabel: world.environment.clockLabel,
+      kind: 'player_action',
+      title: `${speakerName}与${npc.name}私下交谈`,
+      description: `${speakerName}在${zoneName}追问「${question.slice(0, 32)}」，${npc.name}回应：「${reply.slice(0, 44)}」`,
+      zoneId: npc.zoneId,
+      actorIds: [npc.id],
+      impact: {},
+      severity: 'medium',
+    };
+    world.events.push(ev);
+
+    // Reflect fresh dialogue in current TurnBeat if one exists for this tick
+    if (world.latestTurnBeat && world.latestTurnBeat.tick === tick) {
+      const chatChange: TurnBeatChange = {
+        tag: '密谈',
+        actorName: speakerName,
+        targetName: npc.name,
+        zoneName,
+        summary: trimCleanBeatText(`${speakerName}私下追问${npc.name}，探出了对方的新口风`, 44),
+        tone: 'drama',
+      };
+      world.latestTurnBeat.changes = [chatChange, ...world.latestTurnBeat.changes.slice(0, 2)];
+      if (!world.latestTurnBeat.spotlightNpcIds.includes(npc.id)) {
+        world.latestTurnBeat.spotlightNpcIds = [npc.id, ...world.latestTurnBeat.spotlightNpcIds].slice(0, 3);
+      }
+    }
+
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
+    return world;
+  }
+
   public start(worldId: string): WorldState | undefined {
     const managed = this.ensureManaged(worldId);
     if (!managed) return undefined;
@@ -351,7 +818,17 @@ export class SimulationEngine {
       const world = managed.active;
       this.ensureV2State(world);
 
+      const prevVitals = {
+        order: world.environment.vitals.order,
+        trust: world.environment.vitals.trust,
+        resources: world.environment.vitals.resources,
+        panic: world.environment.vitals.panic,
+      };
+      const prevEventCount = world.events.length;
       const prevConfrontationCount = (world.confrontations || []).length;
+      const prevPostIds = new Set(world.posts.map((p) => p.id));
+      const prevRumorIds = new Set(world.rumors.map((r) => r.id));
+      const prevNpcMoods = new Map<string, DominantMood>(world.npcs.map((n) => [n.id, n.dominantMood]));
       const prevMissionStatus = world.activeMission?.status;
 
       // Regenerate tactical Fate Points each tick
@@ -480,6 +957,19 @@ export class SimulationEngine {
           });
         }
       }
+
+      // Synthesize a crisp, zero-jargon TurnBeat capturing ONLY what changed on THIS tick
+      const beat = this.synthesizeTurnBeat(world, {
+        prevVitals,
+        prevEventCount,
+        prevConfrontationCount,
+        prevPostIds,
+        prevRumorIds,
+        prevNpcMoods,
+      });
+      world.latestTurnBeat = beat;
+      if (!world.turnBeats) world.turnBeats = [];
+      world.turnBeats.push(beat);
 
       this.syncBranchMeta(managed);
       this.callbacks.onWorldUpdate(world, 'tick_delta');
@@ -708,6 +1198,26 @@ export class SimulationEngine {
     world.events.push(resolveEvent);
     LocalTemporalGraphRAG.recordEventIntoGraph(world.graph, resolveEvent);
     LocalTemporalGraphRAG.syncNpcRelations(world.graph, world.npcs, tick);
+
+    if (world.latestTurnBeat && world.latestTurnBeat.tick === tick) {
+      const dilemmaChange: TurnBeatChange = {
+        tag: '抉择',
+        actorName: world.playerPersona?.roleName || world.player.name,
+        zoneName: dilemma.zoneId ? SpatialEngine.findZoneById(world, dilemma.zoneId)?.name : undefined,
+        summary: trimCleanBeatText(`你拍板「${choice.stanceTag}」：${fx.outcomeNarrative}`, 44),
+        tone: (fx.vitals?.panic ?? 0) > 4 ? 'crisis' : (fx.vitals?.trust ?? 0) >= 8 ? 'positive' : 'twist',
+      };
+      world.latestTurnBeat.headline = trimCleanBeatText(fx.outcomeHeadline, 48);
+      world.latestTurnBeat.changes = [dilemmaChange, ...world.latestTurnBeat.changes.slice(0, 2)];
+      if (fx.vitals) {
+        world.latestTurnBeat.vitalDeltas = {
+          order: world.latestTurnBeat.vitalDeltas.order + Math.round(fx.vitals.order ?? 0),
+          trust: world.latestTurnBeat.vitalDeltas.trust + Math.round(fx.vitals.trust ?? 0),
+          resources: world.latestTurnBeat.vitalDeltas.resources + Math.round(fx.vitals.resources ?? 0),
+          panic: world.latestTurnBeat.vitalDeltas.panic + Math.round(fx.vitals.panic ?? 0),
+        };
+      }
+    }
 
     this.enforceWorldInvariants(world);
     this.refreshMissionProgress(world);
@@ -1265,6 +1775,16 @@ export class SimulationEngine {
       world.events.push(ev);
       world.environment.headline = `【突发干预】${card.title} — ${card.subtitle}`;
       LocalTemporalGraphRAG.recordEventIntoGraph(world.graph, ev);
+      if (world.latestTurnBeat && world.latestTurnBeat.tick === tick) {
+        const cardChange: TurnBeatChange = {
+          tag: '出招',
+          actorName: world.playerPersona?.roleName || world.player.name,
+          summary: trimCleanBeatText(`打出剧情牌「${card.title}」，${card.subtitle}`, 44),
+          tone: (card.effects.vitals?.panic ?? 0) > 0 ? 'crisis' : 'twist',
+        };
+        world.latestTurnBeat.headline = trimCleanBeatText(`${card.title}：${card.subtitle}`, 48);
+        world.latestTurnBeat.changes = [cardChange, ...world.latestTurnBeat.changes.slice(0, 2)];
+      }
       feedback = `命运卡牌【${card.title}】已降临世界！`;
     } else if (payload.kind === 'custom_event' && payload.message) {
       if (!budget.unlimitedSandbox) {
@@ -1590,6 +2110,263 @@ export class SimulationEngine {
     if (world.ending === undefined) world.ending = null;
     if (!world.unlockedEndingIds) world.unlockedEndingIds = [];
     if (world.contradictionsDetected === undefined) world.contradictionsDetected = 0;
+    if (!world.turnBeats) world.turnBeats = [];
+    if (world.latestTurnBeat === undefined) {
+      world.latestTurnBeat = world.turnBeats.length > 0 ? world.turnBeats[world.turnBeats.length - 1] : null;
+    }
+    if (!world.playableRoles || world.playableRoles.length === 0) {
+      world.playableRoles = buildDefaultRolesForScenario({
+        id: world.scenarioId,
+        title: world.title,
+        npcs: world.npcs,
+      });
+    }
+    if (world.playerPersona === undefined) {
+      const godRole = world.playableRoles.find((r) => r.mode === 'god') || world.playableRoles[0];
+      world.playerPersona = godRole ? buildPersonaFromRole(godRole) : null;
+    }
+  }
+
+  private synthesizeTurnBeat(
+    world: WorldState,
+    snapshot: {
+      prevVitals: { order: number; trust: number; resources: number; panic: number };
+      prevEventCount: number;
+      prevConfrontationCount: number;
+      prevPostIds: Set<string>;
+      prevRumorIds: Set<string>;
+      prevNpcMoods: Map<string, DominantMood>;
+    }
+  ): TurnBeat {
+    const tick = world.environment.tick;
+    const v = world.environment.vitals;
+    const vitalDeltas = {
+      order: Math.round(v.order - snapshot.prevVitals.order),
+      trust: Math.round(v.trust - snapshot.prevVitals.trust),
+      resources: Math.round(v.resources - snapshot.prevVitals.resources),
+      panic: Math.round(v.panic - snapshot.prevVitals.panic),
+    };
+
+    const tickEvents = world.events.slice(snapshot.prevEventCount);
+    const tickConfrontations = (world.confrontations || []).slice(snapshot.prevConfrontationCount);
+    const tickPosts = world.posts.filter((p) => !snapshot.prevPostIds.has(p.id) && p.tick === tick);
+    const tickRumors = world.rumors.filter((r) => !snapshot.prevRumorIds.has(r.id) && r.createdAtTick === tick);
+    const zoneNameById = (zId?: string) => (zId ? world.zones.find((z) => z.id === zId)?.name : undefined);
+    const npcById = new Map(world.npcs.map((n) => [n.id, n]));
+
+    const changes: TurnBeatChange[] = [];
+    const spotlightIds: string[] = [];
+    const seenActorKeys = new Set<string>();
+
+    const pushChange = (change: TurnBeatChange, actorIds: string[]) => {
+      if (changes.length >= 3) return;
+      const key = `${change.tag}:${change.actorName}`;
+      if (seenActorKeys.has(key)) return;
+      seenActorKeys.add(key);
+      changes.push({
+        ...change,
+        summary: trimCleanBeatText(change.summary, 44),
+      });
+      for (const id of actorIds) {
+        if (id && id !== 'player' && npcById.has(id) && !spotlightIds.includes(id)) {
+          spotlightIds.push(id);
+        }
+      }
+    };
+
+    // 1. Live NPC-to-NPC Confrontation this tick (highest drama!)
+    for (const scene of tickConfrontations) {
+      pushChange(
+        {
+          tag: '冲突',
+          actorName: scene.initiatorName,
+          targetName: scene.targetName,
+          zoneName: scene.zoneName,
+          summary: `${scene.initiatorName}与${scene.targetName}在${scene.zoneName}当面撕破脸`,
+          tone: 'crisis',
+        },
+        [scene.initiatorId, scene.targetId]
+      );
+    }
+
+    // 2. Character Breaking Point this tick
+    for (const ev of tickEvents.filter((e) => e.kind === 'breaking_point')) {
+      const actor = ev.actorIds[0] ? npcById.get(ev.actorIds[0]) : undefined;
+      const actorName = actor?.name || '关键人物';
+      const label = actor?.breakingPointLabel || sanitizeEventTitleForSpeech(ev.title);
+      pushChange(
+        {
+          tag: '变故',
+          actorName,
+          zoneName: zoneNameById(ev.zoneId || actor?.zoneId),
+          summary: `${actorName}忍无可忍：${label}`,
+          tone: 'twist',
+        },
+        actor ? [actor.id] : []
+      );
+    }
+
+    // 3. New Crisis Dilemma triggered this tick
+    if (world.activeDilemma && world.activeDilemma.triggeredAtTick === tick) {
+      const dil = world.activeDilemma;
+      pushChange(
+        {
+          tag: '抉择',
+          actorName: dil.speakerName,
+          zoneName: zoneNameById(dil.zoneId),
+          summary: `${dil.speakerName}等你拍板：${sanitizeEventTitleForSpeech(dil.title)}`,
+          tone: 'crisis',
+        },
+        [dil.speakerNpcId]
+      );
+    }
+
+    // 4. Delayed Ripple / Turning Point / Ending event
+    for (const ev of tickEvents.filter(
+      (e) => e.kind === 'turning_point' || e.kind === 'crisis' || (e.kind === 'dilemma' && e.title.startsWith('余波'))
+    )) {
+      const actor = ev.actorIds[0] ? npcById.get(ev.actorIds[0]) : undefined;
+      pushChange(
+        {
+          tag: ev.kind === 'dilemma' ? '抉择' : '变故',
+          actorName: actor?.name || '全局局势',
+          zoneName: zoneNameById(ev.zoneId),
+          summary: sanitizeEventTitleForSpeech(ev.title) || ev.description,
+          tone: (ev.impact?.panic ?? 0) > 0 ? 'crisis' : 'twist',
+        },
+        ev.actorIds
+      );
+    }
+
+    // 5. Newly hatched Rumor this tick
+    for (const r of tickRumors) {
+      const origin = npcById.get(r.originActorId);
+      pushChange(
+        {
+          tag: '谣言',
+          actorName: r.originActorName,
+          zoneName: zoneNameById(origin?.zoneId),
+          summary: `${r.originActorName}暗中放风：${r.title}`,
+          tone: r.emotionalCharge === 'hope' ? 'positive' : 'drama',
+        },
+        origin ? [origin.id] : []
+      );
+    }
+
+    // 6. High-salience NPC Speech / Move from this tick
+    for (const post of tickPosts) {
+      if (changes.length >= 3) break;
+      const author = npcById.get(post.authorId);
+      const zName = zoneNameById(post.zoneId);
+      const tag: TurnBeatChange['tag'] =
+        post.channel === 'street_gossip'
+          ? '谣言'
+          : post.channel === 'player_voice'
+            ? '密谈'
+            : post.channel === 'official_bulletin'
+              ? '出招'
+              : post.channel === 'public_square'
+                ? '出招'
+                : '密谈';
+      const tone: TurnBeatChange['tone'] =
+        post.sentiment >= 0.25 ? 'positive' : post.sentiment <= -0.45 ? 'crisis' : 'drama';
+      const snippet = trimCleanBeatText(post.content, 24);
+      pushChange(
+        {
+          tag,
+          actorName: post.authorName,
+          zoneName: zName,
+          summary: `${post.authorName}${zName ? `在${zName}` : ''}开口：${snippet}`,
+          tone,
+        },
+        author ? [author.id] : []
+      );
+    }
+
+    // 7. Noticeable NPC Mood Shift (fills up to 2-3 changes if tick was quieter)
+    for (const npc of world.npcs) {
+      if (changes.length >= 3) break;
+      const oldMood = snapshot.prevNpcMoods.get(npc.id);
+      if (oldMood && oldMood !== npc.dominantMood) {
+        const zName = zoneNameById(npc.zoneId);
+        const phrase = MOOD_SHIFT_PHRASE[npc.dominantMood] || '神色骤变';
+        pushChange(
+          {
+            tag: '心态波动',
+            actorName: npc.name,
+            zoneName: zName,
+            summary: `${npc.name}${phrase}，在${zName || '现场'}暗自重算后手`,
+            tone: npc.dominantMood === 'hopeful' || npc.dominantMood === 'calm' ? 'positive' : 'drama',
+          },
+          [npc.id]
+        );
+      }
+    }
+
+    // Guarantee at least 1 vivid beat even in ultra-calm ticks
+    if (changes.length === 0) {
+      const lead = [...world.npcs].sort((a, b) => b.lastSystem2Tick - a.lastSystem2Tick)[0] || world.npcs[0];
+      if (lead) {
+        const zName = zoneNameById(lead.zoneId);
+        pushChange(
+          {
+            tag: '变故',
+            actorName: lead.name,
+            zoneName: zName,
+            summary: `${lead.name}在${zName || '现场'}暗中试探风向，各方仍在静观其变`,
+            tone: 'drama',
+          },
+          [lead.id]
+        );
+      }
+    }
+
+    // Ensure 1..3 spotlightNpcIds
+    if (spotlightIds.length === 0) {
+      const activeIds = [...world.npcs]
+        .filter((n) => n.lastSystem2Tick === tick)
+        .slice(0, 3)
+        .map((n) => n.id);
+      spotlightIds.push(...(activeIds.length > 0 ? activeIds : world.npcs.slice(0, 2).map((n) => n.id)));
+    }
+
+    const phaseRotation = ['暗流初涌', '风声渐紧', '步步试探', '剑拔弩张', '局势反转', '暗度陈仓', '风雨欲来', '终局摊牌'];
+    let shortPhaseTitle = phaseRotation[(tick - 1) % phaseRotation.length];
+    if (world.status === 'completed' || tick >= world.environment.maxTicks) {
+      shortPhaseTitle = '终局定音';
+    } else if (tickConfrontations.length > 0) {
+      shortPhaseTitle = '正面交锋';
+    } else if (world.activeDilemma && world.activeDilemma.triggeredAtTick === tick) {
+      shortPhaseTitle = '生死拍板';
+    } else if (tickEvents.some((e) => e.kind === 'breaking_point')) {
+      shortPhaseTitle = '彻底破防';
+    } else if (vitalDeltas.panic >= 8) {
+      shortPhaseTitle = '风云突变';
+    } else if (vitalDeltas.trust >= 8) {
+      shortPhaseTitle = '破冰转机';
+    }
+
+    let headline = changes[0]?.summary || trimCleanBeatText(world.environment.headline, 44);
+    if (tickConfrontations[0]) {
+      headline = `${tickConfrontations[0].initiatorName}与${tickConfrontations[0].targetName}在${tickConfrontations[0].zoneName}公开翻脸！`;
+    } else if (world.activeDilemma && world.activeDilemma.triggeredAtTick === tick) {
+      headline = `关键抉择降临：${sanitizeEventTitleForSpeech(world.activeDilemma.title)}`;
+    } else if (tickEvents.find((e) => e.kind === 'breaking_point')) {
+      const bpEv = tickEvents.find((e) => e.kind === 'breaking_point')!;
+      headline = trimCleanBeatText(bpEv.title, 48);
+    } else if (world.status === 'completed' && world.ending) {
+      headline = `终局定音：${world.ending.ending.title}`;
+    }
+
+    return {
+      tick,
+      clockLabel: world.environment.clockLabel,
+      actTitle: `第 ${tick} 幕 · ${shortPhaseTitle}`,
+      headline,
+      changes,
+      vitalDeltas,
+      spotlightNpcIds: spotlightIds.slice(0, 3),
+    };
   }
 
   private applyVitalDelta(world: WorldState, delta: Partial<WorldState['environment']['vitals']>): void {

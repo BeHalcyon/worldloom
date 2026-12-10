@@ -50,6 +50,15 @@ export function createWorldloomServer() {
     onNotification: (worldId, payload) => {
       broadcastToWorld(worldId, { type: 'notification', payload });
     },
+    onDilemmaTriggered: (worldId, dilemma) => {
+      broadcastToWorld(worldId, { type: 'dilemma_triggered', payload: { worldId, dilemma } });
+    },
+    onConfrontationEvent: (worldId, scene) => {
+      broadcastToWorld(worldId, { type: 'confrontation_event', payload: { worldId, scene } });
+    },
+    onEndingUnlocked: (worldId, record) => {
+      broadcastToWorld(worldId, { type: 'ending_unlocked', payload: { worldId, record } });
+    },
   });
   const oracle = new OracleAgent(providerManager);
 

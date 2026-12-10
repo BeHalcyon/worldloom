@@ -281,7 +281,7 @@ describe('Worldloom Ruthless Logic, Causality & Reasoning Audit Suite', () => {
       expect(thoughtsWithCausalChain / totalThoughts).toBeGreaterThanOrEqual(0.95);
 
       const distinctSpeakers = new Set(speeches.map((s) => s.npcId));
-      expect(distinctSpeakers.size).toBeGreaterThanOrEqual(10);
+      expect(distinctSpeakers.size).toBeGreaterThanOrEqual(Math.min(sc.npcs.length, 10));
 
       // 1f. ZERO fourth-wall system meta title leaks in NPC speech or monologue
       const metaLeaks: string[] = [];
@@ -486,6 +486,8 @@ describe('Worldloom Ruthless Logic, Causality & Reasoning Audit Suite', () => {
   // ==========================================================================
   it('Audit 3: Counterfactual fork at Tick 3 (Alpha Relief vs Beta Crisis) produces >=15 panic/trust divergence & distinct endings across ALL 4 scenarios', async () => {
     const cardPairs: Record<string, { relief: string; crisis: string }> = {
+      palace_tea: { relief: 'card_palace_imperial_audit', crisis: 'card_palace_night_rumor' },
+      celebrity_scandal: { relief: 'card_scandal_sincere_apology', crisis: 'card_scandal_part2_drop' },
       layoff_eve: { relief: 'card_townhall_truth', crisis: 'card_anonymous_leak' },
       frost_ring: { relief: 'card_open_vault_c', crisis: 'card_sabotage_rumor' },
       echo_valley: { relief: 'card_fact_check', crisis: 'card_viral_deepfake' },
@@ -1087,7 +1089,7 @@ describe('Worldloom Ruthless Logic, Causality & Reasoning Audit Suite', () => {
     engine.disposeAll();
   });
 
-  it('Audit 7: All 5 scenarios (60 NPCs) have rich personal stories/bonds & ZERO AI-metric/anachronism leaks', async () => {
+  it('Audit 7: All 7 scenarios (72 NPCs) have rich personal stories/bonds & ZERO AI-metric/anachronism leaks', async () => {
     const FORBIDDEN_AI_LEAKS = [
       /\(互信[+-]?\d+\)/,
       /\(确信\d+%\)/,
@@ -1101,13 +1103,13 @@ describe('Worldloom Ruthless Logic, Causality & Reasoning Audit Suite', () => {
     ];
     const ANCIENT_ANACHRONISMS = [/加杠杆/, /反手做空/, /资金链崩盘/, /安禄山庄/];
 
-    expect(BUILTIN_SCENARIOS.length).toBe(5);
+    expect(BUILTIN_SCENARIOS.length).toBe(7);
     const { engine } = createAuditHarness();
 
     for (const sc of BUILTIN_SCENARIOS) {
       const world = engine.createWorldFromScenario({ ...sc, maxTicks: 12 });
       expect(world.player.name, `${sc.id} player should have grounded in-world persona`).not.toBe('潜行观察者');
-      expect(world.npcs.length).toBe(12);
+      expect(world.npcs.length).toBe(sc.isQuickStarter ? 6 : 12);
 
       for (const npc of world.npcs) {
         expect(npc.personalStory && npc.personalStory.length >= 20, `${npc.id} missing personalStory`).toBe(true);

@@ -339,6 +339,82 @@ export const SCENARIO_CLUES: ClueBlueprint[] = [
     reliability: 'verified',
     keywords: ['士族', '粮船', '陆绩', '吴郡', '张昭'],
   },
+
+  // ---- Palace Tea (深宫毒茶：凤仪宫三日) ------------------------------------
+  {
+    id: 'clue_palace_broken_earring',
+    scenarioId: 'palace_tea',
+    title: '小桃袖中藏匿的半枚碎翡翠耳坠',
+    summary: '冷宫偏院搜出的半枚翡翠耳坠刻着林氏旧纹，边缘还沾着御药房西柜独有的陈年松烟味——正是昨夜暗廊换药真凶遗落之物。',
+    sourceNpcId: 'npc_maid',
+    sourceNpcName: '小桃',
+    targetNpcId: 'npc_newcomer',
+    zoneId: 'zone_cold_palace',
+    reliability: 'smoking_gun',
+    keywords: ['耳坠', '翡翠', '小桃', '暗廊', '冷宫'],
+  },
+  {
+    id: 'clue_palace_mild_dose_record',
+    scenarioId: 'palace_tea',
+    title: '御药房银针验毒真录',
+    summary: '周济川压在案底的真实脉案写明：茶中半钱鹤顶砂剂量极轻只致腹痛绝不致命，且萧贵妃根本未曾咽下，当场晕倒实为苦肉演戏。',
+    sourceNpcId: 'npc_physician',
+    sourceNpcName: '周济川',
+    targetNpcId: 'npc_concubine',
+    zoneId: 'zone_medicine',
+    reliability: 'smoking_gun',
+    keywords: ['脉案', '毒量', '太医', '苦肉', '银针', '东珠'],
+  },
+  {
+    id: 'clue_palace_cold_court_grudge',
+    scenarioId: 'palace_tea',
+    title: '三年前冷宫雪夜旧案誊录',
+    summary: '御花园旧宫人供述：三年前林采女的亲姐姐因冲撞萧贵妃被罚跪雪地致死，彼时凤仪宫却息事宁人未曾追责，种下今日毒茶杀机。',
+    sourceNpcId: 'npc_eunuch',
+    sourceNpcName: '苏连海',
+    targetNpcId: 'npc_newcomer',
+    zoneId: 'zone_garden',
+    reliability: 'verified',
+    keywords: ['姐姐', '三年前', '旧案', '林晚晴', '复仇'],
+  },
+
+  // ---- Celebrity Scandal (顶流塌房 48 小时：热搜公关战) ---------------------
+  {
+    id: 'clue_scandal_tax_receipts',
+    scenarioId: 'celebrity_scandal',
+    title: '完整完税证明与 18 秒音频剪辑断层',
+    summary: '审计与音频频谱证实：所谓“阴阳合同”系狗仔王克恶意拼接两段不同年份对话，顾言税务合规，真正致命的另有旧情实锤。',
+    sourceNpcId: 'npc_brand',
+    sourceNpcName: '陆明轩',
+    targetNpcId: 'npc_paparazzi',
+    zoneId: 'zone_brand_hq',
+    reliability: 'smoking_gun',
+    keywords: ['税单', '阴阳合同', '剪辑', '频谱', '造假'],
+  },
+  {
+    id: 'clue_scandal_raw_chatlog',
+    scenarioId: 'celebrity_scandal',
+    title: '林初夏保存的未剪辑原始聊天录屏',
+    summary: '两年前完整录屏清楚记录：顾言走红前夜要求团队发通稿抹黑前女友为“私生饭”，并私下戏称熬夜打投的大粉“韭菜最好糊弄”。',
+    sourceNpcId: 'npc_ex',
+    sourceNpcName: '林初夏',
+    targetNpcId: 'npc_star',
+    zoneId: 'zone_paparazzi',
+    reliability: 'smoking_gun',
+    keywords: ['录屏', '聊天记录', '网暴', '韭菜', '前女友'],
+  },
+  {
+    id: 'clue_scandal_rival_blackmail',
+    scenarioId: 'celebrity_scandal',
+    title: '公关作战室撤热搜＋甩锅助理预案',
+    summary: '白板会议纪要曝光程岚准备花八位数买断狗仔或让无辜助理顶锅，一旦外泄将彻底引爆路人与大粉头周糖的反噬。',
+    sourceNpcId: 'npc_fanlead',
+    sourceNpcName: '周糖',
+    targetNpcId: 'npc_agent',
+    zoneId: 'zone_warroom',
+    reliability: 'verified',
+    keywords: ['撤热搜', '助理', '顶锅', '水军', '封口费'],
+  },
 ];
 
 // ============================================================================
@@ -1701,6 +1777,305 @@ export const SCENARIO_DILEMMAS: DilemmaBlueprint[] = [
       },
     ],
   },
+
+  // ======================== 6. PALACE TEA (2 Crisp 8-Tick Dilemmas) ==========
+  {
+    id: 'dil_palace_1_physician_pen',
+    scenarioId: 'palace_tea',
+    minTick: 2,
+    title: '太医不敢落笔：这张验毒脉案怎么写？',
+    subtitle: 'PALACE DILEMMA · 01',
+    urgency: 'critical',
+    speakerNpcId: 'npc_physician',
+    speakerName: '周济川',
+    speakerRole: '御药房首座太医',
+    zoneId: 'zone_medicine',
+    story:
+      '烛火摇曳的御药房内，周济川把验毒银针和那两匣东珠一并推到案边，声音压得极低：“茶里的鹤顶砂其实只够让人腹痛、绝不致命，可萧贵妃已经派人守在门外逼老臣写‘剧毒险丧命’；而端茶的小桃正在冷宫发抖。今晚这道脉案一落笔，明早六宫就得变天！”',
+    quote: '“写实话，得罪宠冠六宫的萧贵妃；写假话，凤仪宫明早便要翻天——你怎么拍板？”',
+    choices: [
+      {
+        id: 'ch_palace1_truth_record',
+        label: '令周济川如实呈报“微毒不致命”，当众拆穿贵妃苦肉计',
+        stanceTag: '直笔拆穿',
+        description: '立刻保住凤仪宫与无辜小宫女，大幅稳住人心，但萧贵妃必将狗急跳墙大闹御前。',
+        riskHint: '信任 +16 · 恐慌 -14 · 秩序 +10 / 萧贵妃彻底撕破脸',
+        immediateEffects: {
+          vitals: { trust: 16, panic: -14, order: 10, morale: 10 },
+          ruleDelta: { informationTransparency: 18, rumorVirality: -14 },
+          npcMoodShift: [
+            { npcId: 'npc_concubine', mood: 'angry', anger: 26, fear: 14 },
+            { npcId: 'npc_empress', mood: 'hopeful', stress: -16, trust: 16 },
+            { npcId: 'npc_physician', mood: 'calm', fear: -12 },
+          ],
+          relationshipDelta: [
+            { fromNpcId: 'npc_empress', toNpcId: 'npc_physician', delta: 18 },
+            { fromNpcId: 'npc_concubine', toNpcId: 'npc_physician', delta: -24 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_palace_mild_dose_record')!,
+          outcomeHeadline: '【银针昭雪】真实脉案呈送御前，萧贵妃演苦肉计逼宫当场吃瘪！',
+          outcomeNarrative: '周济川一纸实录压住流言，可真正换药的幕后黑手仍在暗处冷眼旁观。',
+        },
+        delayedRipple: {
+          delayTicks: 2,
+          title: '余波：贵妃怒斥御药房受贿，逼查西柜失窃',
+          description: '吃瘪的萧令仪反手把火烧向御药房西柜，反而意外逼近了当年换药留下的松烟线索！',
+          vitals: { panic: 6, trust: 6 },
+          headline: '【暗流逼近】贵妃反咬御药房失察，西柜松烟药香线索浮出水面！',
+        },
+      },
+      {
+        id: 'ch_palace1_blame_maid',
+        label: '暂缓揭穿苦肉计，先把端茶宫女小桃押入慎刑司替罪封口',
+        stanceTag: '弃卒稳局',
+        description: '迅速给寿宴前夜一个体面交代，短时压住御前风波，但真相被掩盖后暗潮更凶。',
+        riskHint: '秩序 +14 · 恐慌 -6 / 信任 -16 · 小桃绝望反扑',
+        immediateEffects: {
+          vitals: { order: 14, panic: -6, trust: -16, morale: -12 },
+          ruleDelta: { orderEnforcement: 18, informationTransparency: -14 },
+          npcMoodShift: [
+            { npcId: 'npc_maid', mood: 'panicked', fear: 26, anger: 20 },
+            { npcId: 'npc_eunuch', mood: 'calm', stress: -14 },
+            { npcId: 'npc_newcomer', mood: 'scheming', hope: 16 },
+          ],
+          outcomeHeadline: '【替罪封口】小桃被押赴偏院严审，凤仪宫暂时平静却人人自危',
+          outcomeNarrative: '宫门落锁暂时堵住了悠悠众口，可袖里那半枚碎耳坠随时可能引爆更大风浪。',
+        },
+        delayedRipple: {
+          delayTicks: 2,
+          title: '余波：冷宫传出小桃喊冤与碎耳坠风声',
+          description: '绝境中的小桃哭喊着抖出暗廊撞人细节，六宫流言瞬间二次炸锅！',
+          vitals: { panic: 14, trust: -10, order: -8 },
+          headline: '【冤声四起】冷宫传出真凶碎耳坠密闻，六宫上下皆疑另有黑手！',
+        },
+      },
+      {
+        id: 'ch_palace1_secret_probe',
+        label: '压住脉案半日不发，借松烟药味暗查真正换药人',
+        stanceTag: '顺藤摸瓜',
+        description: '不动声色放长线钓大鱼，既不替贵妃背书也不惊动真凶，暗中锁定耳坠与旧案线索。',
+        riskHint: '信任 +10 · 秩序 +8 · 获赠关键线索（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { trust: 10, order: 8, panic: -8, morale: 6 },
+          credibilityDelta: 8,
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_palace_broken_earring')!,
+          outcomeHeadline: '【暗线收网】脉案秘而不发，冷宫半枚碎翡翠耳坠落入掌控！',
+          outcomeNarrative: '真凶以为逃过一劫，殊不知半枚带着松烟味的碎耳坠已悄悄指明去向。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_palace_2_banquet_verdict',
+    scenarioId: 'palace_tea',
+    minTick: 5,
+    title: '寿宴将启终极对质：真凶现形还是借刀换天？',
+    subtitle: 'PALACE DILEMMA · FINALE',
+    urgency: 'critical',
+    speakerNpcId: 'npc_eunuch',
+    speakerName: '苏连海',
+    speakerRole: '御前大总管·苏公公',
+    zoneId: 'zone_phoenix_hall',
+    story:
+      '皇后寿宴鼓乐已备，凤仪宫正殿烛火通明。苏连海捧着御前空白奏折立在丹陛之下：萧贵妃盯着凤印势在必得，皇后冷笑攥着贵妃欺君把柄，林采女藏在阶下垂首不语，而小桃手里那半枚碎翡翠正握着全案生死。天子驾到之前，今夜由谁落马？',
+    quote: '“鼓点一响皇上便要驾临——是要真相昭雪、借刀废妃，还是彻底掀翻整座后宫？”',
+    choices: [
+      {
+        id: 'ch_palace2_full_truth',
+        label: '当殿亮出耳坠与三年前旧冤，既定换药真凶亦揭穿贵妃欺君',
+        stanceTag: '双案并清',
+        description: '不包庇任何一方：揭穿林晚晴换药复仇之因，也当殿戳破萧贵妃装病逼宫与三年前虐杀旧账，令六宫心服口服！',
+        riskHint: '信任 +20 · 秩序 +16 · 恐慌 -20 · 士气 +16',
+        immediateEffects: {
+          vitals: { trust: 20, order: 16, panic: -20, morale: 16, resources: 6 },
+          ruleDelta: { informationTransparency: 24, rumorVirality: -20 },
+          credibilityDelta: 10,
+          outcomeHeadline: '【凤仪明断】毒茶真相与三年前冷宫冤案同日昭雪，六宫肃然震服！',
+          outcomeNarrative: '萧贵妃欺君夺印梦碎，林家旧冤终于见天，凤仪宫灯火重归清明。',
+        },
+      },
+      {
+        id: 'ch_palace2_frame_concubine',
+        label: '顺水推舟借毒茶反咬萧贵妃自导自演，一举拔除宠妃势力',
+        stanceTag: '借刀除敌',
+        description: '替林晚晴悄悄抹去耳坠痕迹，把一切罪名精准扣回演戏的萧贵妃身上，冷酷狠辣却稳固权力。',
+        riskHint: '秩序 +18 · 资源 +10 / 信任 -10 · 暗藏血色心结',
+        immediateEffects: {
+          vitals: { order: 18, resources: 10, trust: -10, panic: -8, morale: 4 },
+          ruleDelta: { orderEnforcement: 16 },
+          outcomeHeadline: '【借刀倾妃】萧贵妃自食苦肉恶果被打入冷宫，凤仪宫权柄空前稳固！',
+          outcomeNarrative: '宿敌倒台，深宫再无人敢挑衅中宫，唯有林晚晴在廊下回眸一笑深不可测。',
+        },
+      },
+      {
+        id: 'ch_palace2_burn_court',
+        label: '借废后流言彻底掀桌，令两宫当殿撕破脸血洗六宫格局',
+        stanceTag: '掀翻棋盘',
+        description: '放弃所有体面调停，任由复仇与野心在寿宴当夜彻底爆发，改写整个深宫旧秩序！',
+        riskHint: '恐慌 +22 · 秩序 -18 · 信任 -18 · 直通混沌风暴结局',
+        immediateEffects: {
+          vitals: { panic: 22, order: -18, trust: -18, morale: -12 },
+          ruleDelta: { rumorVirality: 22 },
+          outcomeHeadline: '【寿宴大乱】毒茶旧怨当殿全面爆发，凤仪宫寿宴沦为后宫倾覆之夜！',
+          outcomeNarrative: '玉盏碎裂一地，皇后与贵妃双双卷入风波，谁也没有笑着走出今夜的凤仪宫。',
+        },
+      },
+    ],
+  },
+
+  // ======================== 7. CELEBRITY SCANDAL (2 Crisp 8-Tick Dilemmas) ===
+  {
+    id: 'dil_scandal_1_midnight_pr',
+    scenarioId: 'celebrity_scandal',
+    minTick: 2,
+    title: '凌晨两点的公关生死线：撤热搜反咬，还是亮税单道歉？',
+    subtitle: 'PR CRISIS DILEMMA · 01',
+    urgency: 'critical',
+    speakerNpcId: 'npc_agent',
+    speakerName: '程岚',
+    speakerRole: '金牌经纪人·程姐',
+    zoneId: 'zone_warroom',
+    story:
+      '凌晨两点，公关作战室的电话快被打爆。热搜第一阅读量已经破五亿，高奢品牌总监陆明轩刚发来最后通牒，而狗仔老K 在茶室等着八位数报价，前女友林初夏则死攥着完整未剪辑聊天录屏。程岚把三份拟好的公关通稿拍在桌上：“再拖一小时，明天早高峰全网就定性塌房了——现在选哪条路？”',
+    quote: '“要么花大钱压热搜甩锅对家，要么把完整税单摊开、逼顾言低头认错——选吧！”',
+    choices: [
+      {
+        id: 'ch_scandal1_honest_pivot',
+        label: '立刻晒完整完税证明拆穿假料，同时向林初夏诚恳公开道歉',
+        stanceTag: '真诚破局',
+        description: '一刀切开“税务造假”与“感情过错”，直接废掉狗仔手里的筹码，挽回路人盘与大粉头信任。',
+        riskHint: '信任 +18 · 恐慌 -16 · 士气 +12 / 短期形象震荡（资源 -6）',
+        immediateEffects: {
+          vitals: { trust: 18, panic: -16, morale: 12, order: 10, resources: -6 },
+          ruleDelta: { informationTransparency: 22, rumorVirality: -16 },
+          npcMoodShift: [
+            { npcId: 'npc_ex', mood: 'calm', anger: -24, trust: 18 },
+            { npcId: 'npc_brand', mood: 'hopeful', trust: 18, stress: -16 },
+            { npcId: 'npc_paparazzi', mood: 'angry', hope: -22 },
+          ],
+          relationshipDelta: [
+            { fromNpcId: 'npc_ex', toNpcId: 'npc_star', delta: 20 },
+            { fromNpcId: 'npc_brand', toNpcId: 'npc_agent', delta: 16 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_scandal_tax_receipts')!,
+          outcomeHeadline: '【真诚止血】完整完税证明＋公开致歉登顶热搜，舆论风向奇迹反转！',
+          outcomeNarrative: '狗仔拼出来的假合同当场翻车，林初夏也收回了放原片的倒计时。',
+        },
+        delayedRipple: {
+          delayTicks: 2,
+          title: '余波：品牌方评估“诚恳担责”路人好感反升',
+          description: '危机应对被各大公关号列为年度范本，品牌总监陆明轩罕见松口保留了官宣排期。',
+          vitals: { trust: 8, resources: 8, panic: -6 },
+          headline: '【口碑回暖】真诚道歉意外赢得路人好感，高奢官宣重现一线生机！',
+        },
+      },
+      {
+        id: 'ch_scandal1_suppress_and_smear',
+        label: '豪掷公关费强撤热搜，发律师函反咬前女友恶意敲诈',
+        stanceTag: '铁血控盘',
+        description: '用资本硬压词条并把锅甩给“素人敲诈＋狗仔炒作”，短期压住热度但彻底激怒握有实锤的林初夏！',
+        riskHint: '秩序 +12 · 恐慌 -4 / 资源 -12 · 信任 -18 · 极高反噬打脸风险',
+        immediateEffects: {
+          vitals: { order: 12, resources: -12, trust: -18, panic: 8, morale: -10 },
+          ruleDelta: { orderEnforcement: 20, informationTransparency: -16 },
+          npcMoodShift: [
+            { npcId: 'npc_ex', mood: 'angry', anger: 30, trust: -26 },
+            { npcId: 'npc_fanlead', mood: 'anxious', stress: 14 },
+            { npcId: 'npc_agent', mood: 'determined', stress: -8 },
+          ],
+          spawnRumor: {
+            title: '工作室撤热搜反咬前女友，疑似还有更大实锤',
+            content: '热搜词条离奇消失反激发全网逆反，吃瓜群众全跑去狗仔茶室蹲下集原片！',
+            truthfulness: 84,
+            virality: 92,
+            emotionalCharge: 'anger',
+          },
+          outcomeHeadline: '【强撤热搜】律师函与水军齐飞，热搜短暂降榜却彻底激怒林初夏！',
+          outcomeNarrative: '强硬公关保住了前半夜体面，却把林初夏手里的未剪辑原片彻底推上了膛。',
+        },
+        delayedRipple: {
+          delayTicks: 2,
+          title: '余波：全网吐槽“律师函废纸”，前女友预告实名放原片！',
+          description: '撤热搜引发史翠珊效应，热搜广场清一色刷屏催更“下集实锤”。',
+          vitals: { panic: 14, trust: -12, order: -10 },
+          headline: '【史翠珊反噬】撤热搜反把热度拱破十亿，实名反杀进入倒计时！',
+        },
+      },
+      {
+        id: 'ch_scandal1_buy_paparazzi',
+        label: '私下派人去狗仔茶室密谈买断，并暗中摸清原片底细',
+        stanceTag: '私下议价',
+        description: '稳住贪财的老K、套出林初夏手机里的真实致命点，为下一步反杀攒足情报筹码。',
+        riskHint: '秩序 +8 · 信任 +6 · 获赠致命实锤线索（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { order: 8, trust: 6, panic: -8, resources: -6 },
+          credibilityDelta: 8,
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_scandal_raw_chatlog')!,
+          outcomeHeadline: '【茶室暗交易】老K 暂缓放料，前女友手机里的致命录屏底细落入视野',
+          outcomeNarrative: '花钱买来了宝贵的 12 小时喘息，但所有人都清楚这颗雷还没真正拆掉。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_scandal_2_final_48h',
+    scenarioId: 'celebrity_scandal',
+    minTick: 5,
+    title: '高奢官宣前最后倒计时：直播反转封神，还是全网彻底塌房？',
+    subtitle: 'PR CRISIS DILEMMA · FINALE',
+    urgency: 'critical',
+    speakerNpcId: 'npc_brand',
+    speakerName: '陆明轩',
+    speakerRole: '高奢品牌总监·陆总',
+    zoneId: 'zone_brand_hq',
+    story:
+      '距离高奢全球官宣只剩最后几小时。陆明轩把解约函和巨幕广告启动令并排摆在会议室桌上；热搜广场上百万大粉头周糖屏息等待最后定调；林初夏与狗仔老K 的发布键都已悬在屏幕上。这一步，将决定 48 小时公关战的终极结局！',
+    quote: '“全城巨幕广告已经上电——你是交出一场漂亮反转，还是看着热搜彻底埋葬他？”',
+    choices: [
+      {
+        id: 'ch_scandal2_live_reconcile',
+        label: '促成顾言与林初夏体面和解＋公开公益赔付，起诉狗仔造谣收官',
+        stanceTag: '教科书翻盘',
+        description: '正面承担旧情过错换取林初夏谅解，同时拿完税铁证把造假狗仔老K 告到底，保住高奢代言与粉丝真心！',
+        riskHint: '信任 +22 · 秩序 +16 · 恐慌 -22 · 士气 +18',
+        immediateEffects: {
+          vitals: { trust: 22, order: 16, panic: -22, morale: 18, resources: 10 },
+          ruleDelta: { informationTransparency: 24, rumorVirality: -22 },
+          credibilityDelta: 10,
+          outcomeHeadline: '【公关封神】顶流担责和解＋铁证起诉造谣狗仔，48 小时奇迹翻盘！',
+          outcomeNarrative: '林初夏公开发文接受道歉，高奢巨幕如期点亮，老K 因恶意剪辑诽谤收到法院传票。',
+        },
+      },
+      {
+        id: 'ch_scandal2_cold_cut',
+        label: '冷酷资本止损：买断词条强推新戏转移焦点，任由粉圈洗牌',
+        stanceTag: '资本硬压',
+        description: '死守商业合同与核心秩序，用海量营销通稿强行洗地翻篇，保住商业盘却永久透支路人缘。',
+        riskHint: '秩序 +16 · 资源 +14 / 信任 -12 · 士气 -10',
+        immediateEffects: {
+          vitals: { order: 16, resources: 14, trust: -12, morale: -10, panic: -6 },
+          ruleDelta: { orderEnforcement: 18 },
+          outcomeHeadline: '【资本翻篇】热搜一夜换血，高奢如期上刊却留下一地冷嘲热讽',
+          outcomeNarrative: '报表和代言都保住了，但所有吃瓜网友心里都记住了那副冰冷的公关嘴脸。',
+        },
+      },
+      {
+        id: 'ch_scandal2_full_expose',
+        label: '彻底放开全部未剪辑真料！让大粉回踩与品牌解约同时炸穿热搜',
+        stanceTag: '全网核爆',
+        description: '拒绝任何公关粉饰，把私下嘲讽粉丝与抹黑旧爱的完整录屏推上榜首，见证顶流彻底塌房！',
+        riskHint: '恐慌 +24 · 信任 -20 · 资源 -20 · 直通史诗级塌房结局',
+        immediateEffects: {
+          vitals: { panic: 24, trust: -20, resources: -20, order: -18, morale: -16 },
+          ruleDelta: { rumorVirality: 24 },
+          outcomeHeadline: '【彻底塌房】完整原录屏引爆热搜熔断，高奢光速解约、百万粉圈一夜反水！',
+          outcomeNarrative: '四千万顶流神话在凌晨崩成废墟，这一夜成了内娱史上最轰动的 48 小时。',
+        },
+      },
+    ],
+  },
 ];
 
 // ============================================================================
@@ -1803,12 +2178,15 @@ function buildForgedDilemma(world: WorldState, sequenceIndex: number): CrisisDil
 export function pickNextDilemma(world: WorldState): CrisisDilemma | null {
   if (world.activeDilemma) return null;
   const tick = world.environment.tick;
-  if (tick < 3 || tick >= world.environment.maxTicks) return null;
+  const isShortArc = world.environment.maxTicks <= 10;
+  const earliestAllowed = isShortArc ? 2 : 3;
+  const minSpacing = isShortArc ? 3 : 4;
+  if (tick < earliestAllowed || tick >= world.environment.maxTicks) return null;
 
   const resolvedIds = new Set((world.resolvedDilemmas || []).map((r) => r.dilemmaId));
   const lastResolvedTick = (world.resolvedDilemmas || []).reduce((max, r) => Math.max(max, r.tick), -99);
-  // Keep comfortable dramatic pacing: at least 4 ticks between dilemmas
-  if (tick - lastResolvedTick < 4) return null;
+  // Keep crisp pacing: 3 ticks apart for 8-tick starter arcs, 4 ticks apart for 24-tick epics
+  if (tick - lastResolvedTick < minSpacing) return null;
 
   const pool = SCENARIO_DILEMMAS.filter((d) => d.scenarioId === world.scenarioId && !resolvedIds.has(d.id));
   if (pool.length > 0) {

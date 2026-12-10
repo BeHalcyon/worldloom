@@ -30,6 +30,7 @@ export interface CognitiveResponse {
 
 export interface NpcDeliberationContext {
   worldTitle: string;
+  scenarioId?: string;
   theme: WorldState['theme'];
   npc: NpcAgent;
   zone: WorldZone;

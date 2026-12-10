@@ -24,6 +24,7 @@ interface Props {
   selectedNpcId: string | null;
   selectedZoneId: string | null;
   liveThoughtToast: { npcName: string; text: string; kind: 'thought' | 'message' } | null;
+  compactStoryMode?: boolean;
   onSelectNpc: (npcId: string) => void;
   onSelectZone: (zoneId: string) => void;
   onMovePlayer: (pos: Vec2) => void;
@@ -601,7 +602,9 @@ function drawExpressiveNpcSprite(
   t: number,
   isSelected: boolean,
   isHovered: boolean,
-  factionColor: string
+  factionColor: string,
+  isPlayerRole = false,
+  isSpotlight = false
 ) {
   const speed = Math.hypot(anim.vx, anim.vy);
   const walking = speed > 0.35;
@@ -616,6 +619,42 @@ function drawExpressiveNpcSprite(
   const isBroken = Boolean(npc.breakingPointTriggered);
   const x = anim.x + panicJitter;
   const y = anim.y;
+
+  // 0. Pulsing Golden Spotlight Halo for this turn's key drama actors!
+  if (isSpotlight) {
+    const spotPulse = 27 + Math.sin(t * 4.4 + npc.avatarSeed) * 3.5;
+    const spotGrad = ctx.createRadialGradient(x, y - 2, 4, x, y - 2, spotPulse + 8);
+    spotGrad.addColorStop(0, 'rgba(246, 212, 132, 0.34)');
+    spotGrad.addColorStop(0.55, 'rgba(212, 163, 89, 0.14)');
+    spotGrad.addColorStop(1, 'rgba(212, 163, 89, 0)');
+    ctx.fillStyle = spotGrad;
+    ctx.beginPath();
+    ctx.arc(x, y - 2, spotPulse + 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(x, y - 1);
+    ctx.rotate(-t * 0.65);
+    ctx.strokeStyle = 'rgba(248, 214, 134, 0.86)';
+    ctx.lineWidth = 1.9;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, spotPulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // 0b. Warm Gold Player-Role Floor Aura
+  if (isPlayerRole) {
+    const roleGrad = ctx.createRadialGradient(x, y + 8, 2, x, y + 8, 26);
+    roleGrad.addColorStop(0, 'rgba(245, 208, 122, 0.42)');
+    roleGrad.addColorStop(1, 'rgba(212, 163, 89, 0)');
+    ctx.fillStyle = roleGrad;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 10, 22, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // 1. Ground Shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
@@ -1027,11 +1066,51 @@ function drawExpressiveNpcSprite(
   ctx.lineWidth = 1.1;
   ctx.stroke();
 
-  if (isVip) {
+  if (isVip && !isPlayerRole) {
     ctx.fillStyle = '#F2CE82';
     ctx.font = 'bold 9.5px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('★', x - 10, y - 13 + bob);
+  }
+
+  // 12b. Distinctive Golden Crown/Badge "★ 你" above player's played NPC
+  if (isPlayerRole) {
+    const floatY = y - 38 + bob + Math.sin(t * 3.4) * 1.4;
+    const badgeLabel = '★ 你';
+    ctx.save();
+    ctx.font = '800 10px "Noto Sans SC", sans-serif';
+    const bw = ctx.measureText(badgeLabel).width + 14;
+    const bh = 17;
+    const bx = x - bw / 2;
+    const by = floatY - bh / 2;
+
+    const goldGrad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+    goldGrad.addColorStop(0, '#FAE09B');
+    goldGrad.addColorStop(1, '#D49E48');
+    ctx.shadowColor = 'rgba(242, 206, 130, 0.72)';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = goldGrad;
+    drawRoundedRect(ctx, bx, by, bw, bh, 8.5);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = '#FFF3CE';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // Small downward pointer stem
+    ctx.fillStyle = '#E5B45F';
+    ctx.beginPath();
+    ctx.moveTo(x - 3.5, by + bh - 0.5);
+    ctx.lineTo(x, by + bh + 4);
+    ctx.lineTo(x + 3.5, by + bh - 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#140E05';
+    ctx.textAlign = 'center';
+    ctx.fillText(badgeLabel, x, by + 12);
+    ctx.restore();
   }
 
   // 13. Crisp Editorial Nameplate with Faction Emblem Pip (concise label for long titles)
@@ -1039,23 +1118,36 @@ function drawExpressiveNpcSprite(
     npc.name.length > 7
       ? (npc.name.includes('·') ? npc.name.split('·')[1] : npc.name).slice(0, 5)
       : npc.name;
-  ctx.font = isSelected || isHovered ? '700 10.5px "Noto Sans SC", sans-serif' : '500 9.5px "Noto Sans SC", sans-serif';
+  ctx.font =
+    isSelected || isHovered || isPlayerRole
+      ? '700 10.5px "Noto Sans SC", sans-serif'
+      : '500 9.5px "Noto Sans SC", sans-serif';
   ctx.textAlign = 'center';
   const tw = ctx.measureText(displayName).width + 16;
-  ctx.fillStyle = isSelected ? 'rgba(212, 163, 89, 0.94)' : 'rgba(10, 14, 20, 0.84)';
+  ctx.fillStyle = isSelected
+    ? 'rgba(212, 163, 89, 0.94)'
+    : isPlayerRole
+      ? 'rgba(34, 26, 14, 0.94)'
+      : 'rgba(10, 14, 20, 0.84)';
   drawRoundedRect(ctx, x - tw / 2, y + 14, tw, 15.5, 4.5);
   ctx.fill();
-  ctx.strokeStyle = isSelected ? '#F5D692' : `${factionColor}66`;
-  ctx.lineWidth = 0.9;
+  ctx.strokeStyle = isSelected
+    ? '#F5D692'
+    : isPlayerRole
+      ? '#F2CE82'
+      : isSpotlight
+        ? 'rgba(242, 206, 130, 0.85)'
+        : `${factionColor}66`;
+  ctx.lineWidth = isPlayerRole || isSpotlight ? 1.25 : 0.9;
   ctx.stroke();
 
   // Faction diamond emblem left of name
-  ctx.fillStyle = isSelected ? '#161008' : factionColor;
+  ctx.fillStyle = isSelected ? '#161008' : isPlayerRole ? '#F2CE82' : factionColor;
   ctx.beginPath();
   ctx.arc(x - tw / 2 + 6, y + 21.6, 2.3, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = isSelected ? '#0E0B06' : '#EDE5D2';
+  ctx.fillStyle = isSelected ? '#0E0B06' : isPlayerRole ? '#FCE6AE' : '#EDE5D2';
   ctx.fillText(displayName, x + 3, y + 25);
   ctx.textAlign = 'left';
 }
@@ -1155,6 +1247,7 @@ export const WorldCanvas2D: React.FC<Props> = ({
   selectedNpcId,
   selectedZoneId,
   liveThoughtToast,
+  compactStoryMode = false,
   onSelectNpc,
   onSelectZone,
   onMovePlayer,
@@ -1163,6 +1256,9 @@ export const WorldCanvas2D: React.FC<Props> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const worldRef = useRef(world);
   worldRef.current = world;
+
+  const compactStoryModeRef = useRef(compactStoryMode);
+  compactStoryModeRef.current = compactStoryMode;
 
   const selectedNpcRef = useRef(selectedNpcId);
   selectedNpcRef.current = selectedNpcId;
@@ -1179,6 +1275,7 @@ export const WorldCanvas2D: React.FC<Props> = ({
 
   // Camera transform in screen pixels
   const camRef = useRef({ zoom: 1, panX: 0, panY: 0, initialized: false });
+  const userMovedCamRef = useRef(false);
   const dragRef = useRef({ dragging: false, moved: false, startX: 0, startY: 0, origPanX: 0, origPanY: 0 });
 
   // Smooth interpolated visual positions + velocity + facing for all NPCs + Player
@@ -1199,21 +1296,30 @@ export const WorldCanvas2D: React.FC<Props> = ({
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const scaleX = (rect.width - 14) / 932;
-    const scaleY = (rect.height - 92) / 596;
-    const zoom = Math.max(0.68, Math.min(1.36, Math.min(scaleX, scaleY)));
+    if (rect.width < 10 || rect.height < 10) return;
+    const isStory = compactStoryModeRef.current;
+    const scaleX = (rect.width - (isStory ? 12 : 14)) / (isStory ? 968 : 932);
+    const scaleY = (rect.height - (isStory ? 24 : 92)) / (isStory ? 616 : 596);
+    const zoom = Math.max(0.55, Math.min(1.36, Math.min(scaleX, scaleY)));
     camRef.current = {
       zoom,
       panX: (rect.width - WORLD_W * zoom) / 2,
-      panY: (rect.height - WORLD_H * zoom) / 2 - 4,
+      panY: (rect.height - WORLD_H * zoom) / 2 - (isStory ? 0 : 4),
       initialized: true,
     };
+    userMovedCamRef.current = false;
   };
 
-  // Keyboard WASD / Arrow support in Player Mode!
+  // Re-fit camera smoothly when switching world or Story/Director canvas layout
+  useEffect(() => {
+    resetCamera();
+  }, [world.worldId, compactStoryMode]);
+
+  // Keyboard WASD / Arrow support in Director Player Mode (skip when inhabiting a cast NPC role)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (worldRef.current.playMode !== 'player') return;
+      if (compactStoryModeRef.current || worldRef.current.playerPersona?.mode === 'role') return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const step = 38;
@@ -1249,7 +1355,9 @@ export const WorldCanvas2D: React.FC<Props> = ({
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
       canvas.style.width = `${rect.width}px`;
       canvas.style.height = `${rect.height}px`;
-      if (!camRef.current.initialized) resetCamera();
+      if (!camRef.current.initialized || (compactStoryModeRef.current && !userMovedCamRef.current)) {
+        resetCamera();
+      }
     };
 
     resize();
@@ -1423,7 +1531,7 @@ export const WorldCanvas2D: React.FC<Props> = ({
       }
 
       // 4. Draw 2.5D Oblique Architectural Zones + Rich Interior Floor Props
-      const curOverlay = overlayRef.current;
+      const curOverlay: MapOverlayMode = compactStoryModeRef.current ? 'diorama' : overlayRef.current;
       const factionColorMap = new Map(curWorld.factions.map((f) => [f.id, f.color]));
       const isDark = curWorld.environment.hourOfDay < 7 || curWorld.environment.hourOfDay >= 18;
 
@@ -1755,6 +1863,12 @@ export const WorldCanvas2D: React.FC<Props> = ({
       });
 
       const bubblesToDraw: Array<{ npc: NpcAgent; x: number; y: number }> = [];
+      const playerRoleNpcId =
+        curWorld.playerPersona?.mode === 'role' ? curWorld.playerPersona.npcId : undefined;
+      const spotlightSet = new Set(curWorld.latestTurnBeat?.spotlightNpcIds || []);
+      const hasEmbeddedRoleNpc = Boolean(
+        playerRoleNpcId && curWorld.npcs.some((n) => n.id === playerRoleNpcId)
+      );
 
       for (const npc of sortedNpcs) {
         const anim = animPosRef.current.get(npc.id) || {
@@ -1766,18 +1880,20 @@ export const WorldCanvas2D: React.FC<Props> = ({
         };
         const isSel = selectedNpcRef.current === npc.id;
         const isHov = hoveredNpcRef.current === npc.id;
+        const isRoleNpc = Boolean(playerRoleNpcId && npc.id === playerRoleNpcId);
+        const isSpot = spotlightSet.has(npc.id);
         const profile = getCharacterVisualProfile(npc, curWorld.theme);
         const fc = factionColorMap.get(npc.factionId) || npc.avatarColor;
 
-        drawExpressiveNpcSprite(ctx, npc, profile, anim, t, isSel, isHov, fc);
+        drawExpressiveNpcSprite(ctx, npc, profile, anim, t, isSel, isHov, fc, isRoleNpc, isSpot);
 
         if (npc.currentBubble) {
-          bubblesToDraw.push({ npc, x: anim.x, y: anim.y - 26 });
+          bubblesToDraw.push({ npc, x: anim.x, y: anim.y - (isRoleNpc ? 44 : 26) });
         }
       }
 
-      // 8. Draw Protagonist Avatar in Player Mode (Stylized Cloaked Investigator Sprite!)
-      if (curWorld.playMode === 'player') {
+      // 8. Draw Protagonist Avatar in Player Mode (only when NOT inhabiting a cast NPC role)
+      if (curWorld.playMode === 'player' && !hasEmbeddedRoleNpc) {
         const pp = animPosRef.current.get('__player__') || {
           x: curWorld.player.position.x,
           y: curWorld.player.position.y,
@@ -1870,6 +1986,17 @@ export const WorldCanvas2D: React.FC<Props> = ({
           (p) => x < p.x + p.w + 10 && x + w + 10 > p.x && y < p.y + p.h + 10 && y + h + 10 > p.y
         );
 
+      const zoneHeaderBoxes = curWorld.zones.map((z) => ({
+        x: z.x + 2,
+        y: z.y,
+        w: z.width - 4,
+        h: 44,
+      }));
+      const overlapsZoneHeader = (x: number, y: number, w: number, h: number) =>
+        zoneHeaderBoxes.some(
+          (p) => x < p.x + p.w + 4 && x + w + 4 > p.x && y < p.y + p.h + 4 && y + h + 4 > p.y
+        );
+
       for (const b of selectedBubbles) {
         const bubble = b.npc.currentBubble;
         if (!bubble) continue;
@@ -1881,17 +2008,26 @@ export const WorldCanvas2D: React.FC<Props> = ({
 
         const clampX = (vx: number) => Math.max(24, Math.min(WORLD_W - bw - 24, vx));
         const clampY = (vy: number) => Math.max(20, Math.min(WORLD_H - bh - 24, vy));
+        const npcZone = zoneMap.get(b.npc.zoneId);
+        const belowHeaderY = npcZone ? Math.max(b.y + 4, npcZone.y + 48) : b.y + 10;
 
-        // Try multiple non-overlapping slots (above, higher above, right-above, left-above, below feet)
+        // Try multiple non-overlapping slots (preferring clear of zone headers in Story Mode)
         const candidates: Array<{ x: number; y: number; below: boolean }> = [
           { x: clampX(b.x - bw / 2), y: clampY(b.y - bh - 12), below: false },
-          { x: clampX(b.x - bw / 2), y: clampY(b.y - bh - 34), below: false },
+          { x: clampX(b.x - bw / 2), y: clampY(b.y + 56), below: true },
+          { x: clampX(b.x + 20), y: clampY(belowHeaderY), below: true },
+          { x: clampX(b.x - bw - 20), y: clampY(belowHeaderY), below: true },
           { x: clampX(b.x + 18), y: clampY(b.y - bh - 8), below: false },
           { x: clampX(b.x - bw - 18), y: clampY(b.y - bh - 8), below: false },
-          { x: clampX(b.x - bw / 2), y: clampY(b.y + 56), below: true },
+          { x: clampX(b.x - bw / 2), y: clampY(b.y - bh - 34), below: false },
         ];
 
-        const chosen = candidates.find((c) => !boxOverlaps(c.x, c.y, bw, bh));
+        const chosen =
+          (compactStoryModeRef.current
+            ? candidates.find(
+                (c) => !boxOverlaps(c.x, c.y, bw, bh) && !overlapsZoneHeader(c.x, c.y, bw, bh)
+              )
+            : undefined) || candidates.find((c) => !boxOverlaps(c.x, c.y, bw, bh));
         if (!chosen) continue;
         const bx = chosen.x;
         const by = chosen.y;
@@ -2038,7 +2174,10 @@ export const WorldCanvas2D: React.FC<Props> = ({
     if (d.dragging) {
       const dx = e.clientX - d.startX;
       const dy = e.clientY - d.startY;
-      if (Math.hypot(dx, dy) > 4) d.moved = true;
+      if (Math.hypot(dx, dy) > 4) {
+        d.moved = true;
+        userMovedCamRef.current = true;
+      }
       camRef.current.panX = d.origPanX + dx;
       camRef.current.panY = d.origPanY + dy;
       return;
@@ -2061,7 +2200,10 @@ export const WorldCanvas2D: React.FC<Props> = ({
       return;
     }
 
-    if (world.playMode === 'player') {
+    const hasEmbeddedRole =
+      world.playerPersona?.mode === 'role' &&
+      Boolean(world.playerPersona.npcId && world.npcs.some((n) => n.id === world.playerPersona?.npcId));
+    if (world.playMode === 'player' && !hasEmbeddedRole && !compactStoryMode) {
       onMovePlayer(wp);
       return;
     }
@@ -2087,6 +2229,7 @@ export const WorldCanvas2D: React.FC<Props> = ({
     cam.panX = mx - ((mx - cam.panX) / cam.zoom) * nextZoom;
     cam.panY = my - ((my - cam.panY) / cam.zoom) * nextZoom;
     cam.zoom = nextZoom;
+    userMovedCamRef.current = true;
   };
 
   const hoveredNpc = hoveredNpcId ? world.npcs.find((n) => n.id === hoveredNpcId) : null;
@@ -2110,31 +2253,33 @@ export const WorldCanvas2D: React.FC<Props> = ({
         }}
       />
 
-      {/* Top-left floating Play Mode hint */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 12,
-          left: 12,
-          display: 'flex',
-          gap: 6,
-          pointerEvents: 'none',
-        }}
-      >
+      {/* Top-left floating Play Mode hint (hidden in Story Mode for clean theater look) */}
+      {!compactStoryMode && (
         <div
-          className="pill"
           style={{
-            background: 'rgba(13, 18, 26, 0.85)',
-            borderColor: 'rgba(212, 163, 89, 0.35)',
-            color: '#EDE5D2',
+            position: 'absolute',
+            top: 12,
+            left: 12,
+            display: 'flex',
+            gap: 6,
+            pointerEvents: 'none',
           }}
         >
-          <Compass size={12} color="#D4A359" />
-          {world.playMode === 'player'
-            ? '潜行者模式：点击地图或按 WASD 移动，点击 NPC 交谈'
-            : '造物主模式：点击任意角色透视内心独白 · 滚轮缩放拖拽平移'}
+          <div
+            className="pill"
+            style={{
+              background: 'rgba(13, 18, 26, 0.85)',
+              borderColor: 'rgba(212, 163, 89, 0.35)',
+              color: '#EDE5D2',
+            }}
+          >
+            <Compass size={12} color="#D4A359" />
+            {world.playMode === 'player'
+              ? '潜行者模式：点击地图或按 WASD 移动，点击 NPC 交谈'
+              : '造物主模式：点击任意角色透视内心独白 · 滚轮缩放拖拽平移'}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Live Antigravity ACP Streaming Thought Banner */}
       {liveThoughtToast && (() => {
@@ -2243,99 +2388,149 @@ export const WorldCanvas2D: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Bottom-left Tactical Lens Switcher + Camera Controls */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: 12,
-          left: 12,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          background: 'rgba(13, 18, 26, 0.9)',
-          border: '1px solid rgba(232, 223, 200, 0.14)',
-          borderRadius: 10,
-          padding: 4,
-          backdropFilter: 'blur(8px)',
-        }}
-      >
-        {(
-          [
-            { id: 'diorama', label: '沙盘实景', icon: Eye },
-            { id: 'emotion', label: '情绪热力', icon: Flame },
-            { id: 'rumor', label: '谣言流向', icon: Radio },
-            { id: 'faction', label: '阵营势力', icon: Shield },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = overlay === item.id;
-          return (
-            <button
-              key={item.id}
-              className={`btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
-              onClick={() => setOverlay(item.id)}
-              style={{ padding: '4px 9px' }}
-            >
-              <Icon size={12} />
-              {item.label}
-            </button>
-          );
-        })}
-
-        <div style={{ width: 1, height: 18, background: 'rgba(232, 223, 200, 0.14)', margin: '0 2px' }} />
-
-        <button
-          className="btn btn-sm btn-ghost"
-          title="放大"
-          onClick={() => {
-            camRef.current.zoom = Math.min(2.0, camRef.current.zoom * 1.15);
+      {/* Bottom Controls: Clean minimal corner zoom controls in Story Mode; full lens + legend in Director Mode */}
+      {compactStoryMode ? (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 10,
+            right: 10,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 2,
+            background: 'rgba(12, 16, 24, 0.78)',
+            border: '1px solid rgba(232, 223, 200, 0.12)',
+            borderRadius: 8,
+            padding: 3,
+            backdropFilter: 'blur(8px)',
           }}
         >
-          <ZoomIn size={13} />
-        </button>
-        <button
-          className="btn btn-sm btn-ghost"
-          title="缩小"
-          onClick={() => {
-            camRef.current.zoom = Math.max(0.5, camRef.current.zoom * 0.87);
-          }}
-        >
-          <ZoomOut size={13} />
-        </button>
-        <button className="btn btn-sm btn-ghost" title="重置视角" onClick={resetCamera}>
-          <Maximize2 size={13} />
-        </button>
-      </div>
-
-      {/* Bottom-right compact faction legend */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: 12,
-          right: 12,
-          display: 'flex',
-          gap: 5,
-          flexWrap: 'wrap',
-          justifyContent: 'flex-end',
-          maxWidth: 320,
-          pointerEvents: 'none',
-        }}
-      >
-        {world.factions.map((f) => (
-          <span
-            key={f.id}
-            className="pill"
-            style={{ background: 'rgba(12, 16, 24, 0.86)', borderColor: `${f.color}55`, color: '#EDE5D2', fontSize: 10, padding: '2px 7px' }}
+          <button
+            className="btn btn-sm btn-ghost"
+            title="放大舞台"
+            style={{ padding: '4px 6px' }}
+            onClick={() => {
+              camRef.current.zoom = Math.min(2.0, camRef.current.zoom * 1.15);
+            }}
           >
-            <span style={{ width: 6, height: 6, borderRadius: '50%', background: f.color }} />
-            {f.name}
-          </span>
-        ))}
-        <span className="pill" style={{ background: 'rgba(12, 16, 24, 0.86)', color: '#9BA4B5', fontSize: 10, padding: '2px 7px' }}>
-          <Network size={10} color="#D4A359" />
-          {world.graph.nodes.length}N / {world.graph.edges.length}E
-        </span>
-      </div>
+            <ZoomIn size={13} />
+          </button>
+          <button
+            className="btn btn-sm btn-ghost"
+            title="缩小舞台"
+            style={{ padding: '4px 6px' }}
+            onClick={() => {
+              camRef.current.zoom = Math.max(0.5, camRef.current.zoom * 0.87);
+            }}
+          >
+            <ZoomOut size={13} />
+          </button>
+          <button
+            className="btn btn-sm btn-ghost"
+            title="重置舞台视角"
+            style={{ padding: '4px 6px' }}
+            onClick={resetCamera}
+          >
+            <Maximize2 size={13} />
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Bottom-left Tactical Lens Switcher + Camera Controls */}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 12,
+              left: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              background: 'rgba(13, 18, 26, 0.9)',
+              border: '1px solid rgba(232, 223, 200, 0.14)',
+              borderRadius: 10,
+              padding: 4,
+              backdropFilter: 'blur(8px)',
+            }}
+          >
+            {(
+              [
+                { id: 'diorama', label: '沙盘实景', icon: Eye },
+                { id: 'emotion', label: '情绪热力', icon: Flame },
+                { id: 'rumor', label: '谣言流向', icon: Radio },
+                { id: 'faction', label: '阵营势力', icon: Shield },
+              ] as const
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = overlay === item.id;
+              return (
+                <button
+                  key={item.id}
+                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-ghost'}`}
+                  onClick={() => setOverlay(item.id)}
+                  style={{ padding: '4px 9px' }}
+                >
+                  <Icon size={12} />
+                  {item.label}
+                </button>
+              );
+            })}
+
+            <div style={{ width: 1, height: 18, background: 'rgba(232, 223, 200, 0.14)', margin: '0 2px' }} />
+
+            <button
+              className="btn btn-sm btn-ghost"
+              title="放大"
+              onClick={() => {
+                camRef.current.zoom = Math.min(2.0, camRef.current.zoom * 1.15);
+              }}
+            >
+              <ZoomIn size={13} />
+            </button>
+            <button
+              className="btn btn-sm btn-ghost"
+              title="缩小"
+              onClick={() => {
+                camRef.current.zoom = Math.max(0.5, camRef.current.zoom * 0.87);
+              }}
+            >
+              <ZoomOut size={13} />
+            </button>
+            <button className="btn btn-sm btn-ghost" title="重置视角" onClick={resetCamera}>
+              <Maximize2 size={13} />
+            </button>
+          </div>
+
+          {/* Bottom-right compact faction legend */}
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 12,
+              right: 12,
+              display: 'flex',
+              gap: 5,
+              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
+              maxWidth: 320,
+              pointerEvents: 'none',
+            }}
+          >
+            {world.factions.map((f) => (
+              <span
+                key={f.id}
+                className="pill"
+                style={{ background: 'rgba(12, 16, 24, 0.86)', borderColor: `${f.color}55`, color: '#EDE5D2', fontSize: 10, padding: '2px 7px' }}
+              >
+                <span style={{ width: 6, height: 6, borderRadius: '50%', background: f.color }} />
+                {f.name}
+              </span>
+            ))}
+            <span className="pill" style={{ background: 'rgba(12, 16, 24, 0.86)', color: '#9BA4B5', fontSize: 10, padding: '2px 7px' }}>
+              <Network size={10} color="#D4A359" />
+              {world.graph.nodes.length}N / {world.graph.edges.length}E
+            </span>
+          </div>
+        </>
+      )}
     </div>
   );
 };

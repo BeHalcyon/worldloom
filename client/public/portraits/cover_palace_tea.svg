@@ -1,0 +1,242 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240">
+  <defs>
+    <!-- Deep crimson & obsidian palace twilight sky -->
+    <linearGradient id="palaceSky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14080D"/>
+      <stop offset="48%" stop-color="#2D0F16"/>
+      <stop offset="100%" stop-color="#190A0D"/>
+    </linearGradient>
+    <!-- Warm gilded palace hall backlight -->
+    <radialGradient id="hallGlow" cx="36%" cy="52%" r="44%">
+      <stop offset="0%" stop-color="#D97236" stop-opacity="0.46"/>
+      <stop offset="50%" stop-color="#8C1D24" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#190A0D" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Moon aura -->
+    <radialGradient id="moonAura" cx="17%" cy="22%" r="24%">
+      <stop offset="0%" stop-color="#F7DFB0" stop-opacity="0.52"/>
+      <stop offset="60%" stop-color="#D49A5A" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#14080D" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Eerie celadon-emerald & crimson poison mist glow -->
+    <radialGradient id="poisonAura" cx="72%" cy="66%" r="32%">
+      <stop offset="0%" stop-color="#4FD4A6" stop-opacity="0.42"/>
+      <stop offset="48%" stop-color="#C93245" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#190A0D" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Lacquer table gradient -->
+    <linearGradient id="lacquerTable" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#241013"/>
+      <stop offset="35%" stop-color="#15090B"/>
+      <stop offset="100%" stop-color="#0B0507"/>
+    </linearGradient>
+    <!-- Celadon porcelain glaze -->
+    <linearGradient id="celadonGlaze" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9AD6C2"/>
+      <stop offset="45%" stop-color="#539483"/>
+      <stop offset="100%" stop-color="#244B44"/>
+    </linearGradient>
+    <!-- Poison tea liquid inside cup -->
+    <linearGradient id="teaSurface" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2C6B57"/>
+      <stop offset="52%" stop-color="#54C99E"/>
+      <stop offset="100%" stop-color="#C83446"/>
+    </linearGradient>
+    <!-- Poison mist ribbon gradients -->
+    <linearGradient id="mistEmerald" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#65E0B5" stop-opacity="0.72"/>
+      <stop offset="55%" stop-color="#47B892" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#47B892" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mistCrimson" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#E84556" stop-opacity="0.65"/>
+      <stop offset="58%" stop-color="#B8263C" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#B8263C" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Lantern glow -->
+    <radialGradient id="lanternCore" cx="50%" cy="46%" r="55%">
+      <stop offset="0%" stop-color="#FFF0B8"/>
+      <stop offset="45%" stop-color="#F26C44"/>
+      <stop offset="100%" stop-color="#A61C24"/>
+    </radialGradient>
+    <!-- Shattered jade gradient -->
+    <linearGradient id="jadeShard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A7F0D3"/>
+      <stop offset="50%" stop-color="#3DA382"/>
+      <stop offset="100%" stop-color="#195241"/>
+    </linearGradient>
+    <!-- Edge vignette -->
+    <linearGradient id="edgeVignette" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#090406" stop-opacity="0.4"/>
+      <stop offset="35%" stop-color="#090406" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#090406" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Base atmospheric sky -->
+  <rect width="640" height="240" fill="url(#palaceSky)"/>
+  <rect width="640" height="240" fill="url(#hallGlow)"/>
+  <rect width="640" height="240" fill="url(#moonAura)"/>
+  <rect width="640" height="240" fill="url(#poisonAura)"/>
+
+  <!-- Autumn palace moon behind dark vermilion night clouds -->
+  <circle cx="108" cy="52" r="21" fill="#F5DCB0" opacity="0.86"/>
+  <circle cx="108" cy="52" r="28" fill="none" stroke="#E5B96B" stroke-opacity="0.24" stroke-width="1"/>
+  <path d="M54 63 Q96 52 138 62 Q166 68 194 58" fill="none" stroke="#220C11" stroke-width="7" stroke-linecap="round" opacity="0.72"/>
+  <path d="M88 42 Q122 36 154 44" fill="none" stroke="#301118" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- Distant imperial palace wall & courtyard silhouettes -->
+  <path d="M0 156 L0 124 L42 124 L48 112 L72 112 L78 124 L152 124 L152 156 Z" fill="#18090D" opacity="0.88"/>
+  <path d="M490 156 L490 120 L548 120 L562 104 L608 104 L622 120 L640 120 L640 156 Z" fill="#16080C" opacity="0.85"/>
+
+  <!-- Phoenix Hall (凤仪宫) tiered upturned eaves silhouette -->
+  <g>
+    <!-- Upper ornate phoenix roof with sharp upturned flying eaves -->
+    <path d="M126 78 C154 74 188 60 226 42 C264 60 298 74 326 78 C312 84 294 86 278 86 L174 86 C158 86 140 84 126 78 Z" fill="#12070A" stroke="#D4A359" stroke-opacity="0.58" stroke-width="1.2"/>
+    <!-- Roof ridge ornament -->
+    <path d="M214 44 Q226 34 238 44" fill="none" stroke="#E8BE76" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="226" cy="37" r="2.6" fill="#F0C774"/>
+    <!-- Upper gallery & warm glowing lattice window -->
+    <rect x="178" y="86" width="96" height="26" fill="#1A0B0F" stroke="#D4A359" stroke-opacity="0.35" stroke-width="0.9"/>
+    <rect x="194" y="92" width="64" height="14" rx="1.5" fill="#E39042" fill-opacity="0.44" stroke="#E8BE76" stroke-opacity="0.6" stroke-width="0.8"/>
+    <line x1="210" y1="92" x2="210" y2="106" stroke="#240D11" stroke-width="1.2"/>
+    <line x1="226" y1="92" x2="226" y2="106" stroke="#240D11" stroke-width="1.2"/>
+    <line x1="242" y1="92" x2="242" y2="106" stroke="#240D11" stroke-width="1.2"/>
+    <line x1="194" y1="99" x2="258" y2="99" stroke="#240D11" stroke-width="1"/>
+
+    <!-- Lower sweeping grand upturned eaves -->
+    <path d="M84 118 C128 114 166 104 226 98 C286 104 324 114 368 118 C350 127 328 130 308 130 L144 130 C124 130 102 127 84 118 Z" fill="#110609" stroke="#E5B96B" stroke-opacity="0.62" stroke-width="1.3"/>
+    <!-- Eave gold tips -->
+    <path d="M84 118 Q77 112 75 107" fill="none" stroke="#F0C774" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M368 118 Q375 112 377 107" fill="none" stroke="#F0C774" stroke-width="1.4" stroke-linecap="round"/>
+
+    <!-- Main Hall pillars & crimson glowing doors -->
+    <rect x="142" y="130" width="168" height="44" fill="#18090D"/>
+    <rect x="196" y="136" width="60" height="36" rx="2" fill="#D96B38" fill-opacity="0.34" stroke="#E8BE76" stroke-opacity="0.52" stroke-width="1"/>
+    <line x1="226" y1="136" x2="226" y2="172" stroke="#1E0A0E" stroke-width="2"/>
+    <!-- Vermilion palace columns -->
+    <rect x="150" y="130" width="6" height="44" fill="#59151B"/>
+    <rect x="182" y="130" width="6" height="44" fill="#59151B"/>
+    <rect x="264" y="130" width="6" height="44" fill="#59151B"/>
+    <rect x="296" y="130" width="6" height="44" fill="#59151B"/>
+  </g>
+
+  <!-- Right-side sweeping palace corridor eaves framing the upper right -->
+  <path d="M466 64 C526 58 584 44 640 30 L640 72 C588 76 530 78 466 64 Z" fill="#12070A" stroke="#D4A359" stroke-opacity="0.48" stroke-width="1.1"/>
+  <path d="M466 64 Q459 58 456 52" fill="none" stroke="#E8BE76" stroke-width="1.3" stroke-linecap="round"/>
+
+  <!-- Swaying Red Palace Lanterns (宫灯) with golden frames & breeze-tilted tassels -->
+  <!-- Left large foreground eave lantern -->
+  <g transform="translate(56, 4) rotate(5 0 0)">
+    <line x1="0" y1="0" x2="0" y2="38" stroke="#E8BE76" stroke-width="1.3"/>
+    <rect x="-12" y="38" width="24" height="4" rx="1.5" fill="#D4A359"/>
+    <ellipse cx="0" cy="58" rx="15" ry="18" fill="url(#lanternCore)" stroke="#F0C774" stroke-width="1.2"/>
+    <path d="M-7 41 Q-10 58 -7 75 M7 41 Q10 58 7 75" fill="none" stroke="#8C181F" stroke-width="1" opacity="0.72"/>
+    <rect x="-10" y="75" width="20" height="3.5" rx="1.2" fill="#D4A359"/>
+    <path d="M0 79 Q4 90 7 98" fill="none" stroke="#E0463F" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="0" cy="58" r="24" fill="#FF6E40" opacity="0.16"/>
+  </g>
+
+  <!-- Mid-left hall lantern -->
+  <g transform="translate(114, 124) rotate(6 0 0)">
+    <line x1="0" y1="0" x2="0" y2="10" stroke="#E8BE76" stroke-width="1"/>
+    <ellipse cx="0" cy="21" rx="8.5" ry="11" fill="url(#lanternCore)" stroke="#F0C774" stroke-width="0.9"/>
+    <path d="M0 32 Q3 39 5 44" fill="none" stroke="#E0463F" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Mid-right hall lantern -->
+  <g transform="translate(338, 124) rotate(7 0 0)">
+    <line x1="0" y1="0" x2="0" y2="10" stroke="#E8BE76" stroke-width="1"/>
+    <ellipse cx="0" cy="21" rx="8.5" ry="11" fill="url(#lanternCore)" stroke="#F0C774" stroke-width="0.9"/>
+    <path d="M0 32 Q3 39 5 44" fill="none" stroke="#E0463F" stroke-width="1.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Upper-right swaying eave lantern -->
+  <g transform="translate(566, 62) rotate(5 0 0)">
+    <line x1="0" y1="0" x2="0" y2="18" stroke="#E8BE76" stroke-width="1.2"/>
+    <rect x="-10" y="18" width="20" height="3.5" rx="1" fill="#D4A359"/>
+    <ellipse cx="0" cy="35" rx="13" ry="15" fill="url(#lanternCore)" stroke="#F0C774" stroke-width="1.1"/>
+    <path d="M-6 21 Q-8 35 -6 49 M6 21 Q8 35 6 49" fill="none" stroke="#8C181F" stroke-width="0.9" opacity="0.72"/>
+    <rect x="-8" y="49" width="16" height="3" rx="1" fill="#D4A359"/>
+    <path d="M0 52 Q3 62 6 69" fill="none" stroke="#E0463F" stroke-width="1.9" stroke-linecap="round"/>
+    <circle cx="0" cy="35" r="22" fill="#FF6E40" opacity="0.16"/>
+  </g>
+
+  <!-- Foreground dark lacquered palace tea table -->
+  <rect x="0" y="170" width="640" height="70" fill="url(#lacquerTable)"/>
+  <line x1="0" y1="170.5" x2="640" y2="170.5" stroke="#D4A359" stroke-opacity="0.45" stroke-width="1.4"/>
+  <line x1="0" y1="174" x2="640" y2="174" stroke="#8C2229" stroke-opacity="0.35" stroke-width="1"/>
+  <!-- Soft emerald & crimson glow reflections on lacquer surface -->
+  <ellipse cx="458" cy="212" rx="92" ry="14" fill="#4FD4A6" opacity="0.14"/>
+  <ellipse cx="326" cy="210" rx="54" ry="8" fill="#52C99D" opacity="0.12"/>
+  <ellipse cx="220" cy="196" rx="108" ry="10" fill="#D96B38" opacity="0.1"/>
+
+  <!-- Curling Emerald-Crimson Poison Mist rising from the Celadon Teacup -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M446 164 C434 142 468 128 450 102 C436 82 466 64 446 38" stroke="url(#mistEmerald)" stroke-width="10" opacity="0.65"/>
+    <path d="M466 162 C484 138 452 120 474 94 C490 74 468 54 484 26" stroke="url(#mistCrimson)" stroke-width="8" opacity="0.62"/>
+    <path d="M456 160 C448 134 480 112 460 84 C446 66 472 48 462 20" stroke="url(#mistEmerald)" stroke-width="3.5" opacity="0.8"/>
+    <path d="M460 163 C472 146 446 132 458 112 C466 98 446 84 454 66" stroke="url(#mistCrimson)" stroke-width="2.2" opacity="0.78"/>
+  </g>
+  <!-- Subtle toxic mist particles -->
+  <g opacity="0.72">
+    <circle cx="436" cy="124" r="2.2" fill="#7BF0C5"/>
+    <circle cx="482" cy="108" r="1.8" fill="#FF6B78"/>
+    <circle cx="448" cy="78" r="2" fill="#7BF0C5"/>
+    <circle cx="476" cy="62" r="1.6" fill="#FF6B78"/>
+    <circle cx="458" cy="44" r="1.5" fill="#A6F7DA"/>
+  </g>
+
+  <!-- Hero Glowing Celadon Teacup (青瓷毒茶盏) -->
+  <g transform="translate(458, 178)">
+    <!-- Celadon saucer shadow & plate -->
+    <ellipse cx="0" cy="34" rx="56" ry="11" fill="#070305" opacity="0.72"/>
+    <ellipse cx="0" cy="31" rx="52" ry="10" fill="#2A544B" stroke="#85CBB6" stroke-opacity="0.6" stroke-width="1.2"/>
+    <ellipse cx="0" cy="30" rx="36" ry="6" fill="#1B3934" stroke="#E8BE76" stroke-opacity="0.35" stroke-width="0.8"/>
+    <!-- Cup foot -->
+    <path d="M-18 24 L18 24 L15 31 L-15 31 Z" fill="#244840"/>
+    <!-- Flared Celadon Cup Body -->
+    <path d="M-38 -12 C-37 14 -24 27 0 27 C24 27 37 14 38 -12 Z" fill="url(#celadonGlaze)" stroke="#A7E3CE" stroke-opacity="0.72" stroke-width="1.2"/>
+    <!-- Subtle lotus petal glaze relief -->
+    <path d="M-24 -3 C-20 14 -10 22 0 22 C10 22 20 14 24 -3" fill="none" stroke="#C5F5E4" stroke-opacity="0.28" stroke-width="1"/>
+    <!-- Gold rim -->
+    <ellipse cx="0" cy="-12" rx="38" ry="10" fill="#1F403A" stroke="#F0C774" stroke-width="1.6"/>
+    <!-- Tea liquid with eerie emerald-crimson swirl -->
+    <ellipse cx="0" cy="-11" rx="33" ry="7.6" fill="url(#teaSurface)"/>
+    <path d="M-20 -12 Q-4 -7 8 -13 Q18 -16 24 -10" fill="none" stroke="#FF5E6D" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+    <ellipse cx="-12" cy="-13" rx="10" ry="2.2" fill="#D4FFF0" opacity="0.38"/>
+    <!-- Porcelain specular highlight -->
+    <path d="M-30 -2 C-28 9 -21 17 -14 20" fill="none" stroke="#E2FFF5" stroke-width="2.2" stroke-linecap="round" opacity="0.45"/>
+  </g>
+
+  <!-- Half a Shattered Jade Earring (半枚碎翡翠耳坠) resting on lacquer table -->
+  <g transform="translate(314, 202) rotate(-14)">
+    <!-- Soft shadow -->
+    <ellipse cx="10" cy="11" rx="28" ry="7" fill="#060204" opacity="0.72"/>
+    <!-- Gold phoenix hook & filigree clasp -->
+    <path d="M-24 -2 C-30 -10 -18 -17 -10 -10 C-6 -6 -6 0 -10 2" fill="none" stroke="#F0C774" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="-10" cy="2" r="3.4" fill="#E8BE76" stroke="#8C5E22" stroke-width="0.9"/>
+    <!-- Fractured half-jade drop with crisp jagged break line -->
+    <path d="M-6 2 C2 -9 18 -11 26 -2 L19 2 L24 7 L14 10 L18 15 C6 17 -4 11 -6 2 Z" fill="url(#jadeShard)" stroke="#C2FCE6" stroke-opacity="0.85" stroke-width="1.1"/>
+    <!-- Bright fracture edge sheen -->
+    <polyline points="26,-2 19,2 24,7 14,10 18,15" fill="none" stroke="#ECFFF8" stroke-width="1.4"/>
+    <!-- Scattered tiny jade & pearl shards -->
+    <polygon points="32,0 38,-2 36,4" fill="#6BE0B8" opacity="0.9"/>
+    <polygon points="28,13 34,11 33,17" fill="#4BB592" opacity="0.85"/>
+    <polygon points="41,9 45,8 44,12" fill="#9AF7D8" opacity="0.78"/>
+    <circle cx="-2" cy="14" r="2.2" fill="#FFF3D6" stroke="#D4A359" stroke-width="0.7"/>
+  </g>
+
+  <!-- Drifting golden palace embers & night blossoms -->
+  <g fill="#F4CC80" opacity="0.72">
+    <circle cx="164" cy="36" r="1.4"/>
+    <circle cx="288" cy="28" r="1.6"/>
+    <circle cx="394" cy="46" r="1.3"/>
+    <circle cx="518" cy="96" r="1.5"/>
+    <circle cx="94" cy="146" r="1.2"/>
+    <circle cx="604" cy="138" r="1.4"/>
+  </g>
+
+  <!-- Atmospheric cinematic vignette -->
+  <rect width="640" height="240" fill="url(#edgeVignette)"/>
+</svg>

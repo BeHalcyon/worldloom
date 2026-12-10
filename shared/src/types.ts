@@ -538,6 +538,50 @@ export interface ChatMessage {
 
 // ---- Complete Scenario & World State ---------------------------------------
 
+export interface TurnBeatChange {
+  tag: '密谈' | '冲突' | '谣言' | '出招' | '心态波动' | '抉择' | '变故';
+  actorName: string;
+  targetName?: string;
+  zoneName?: string;
+  summary: string;
+  tone: 'drama' | 'crisis' | 'twist' | 'positive';
+}
+
+export interface TurnBeat {
+  tick: number;
+  clockLabel: string;
+  actTitle: string;
+  headline: string;
+  changes: TurnBeatChange[];
+  vitalDeltas: {
+    order: number;
+    trust: number;
+    resources: number;
+    panic: number;
+  };
+  spotlightNpcIds: string[];
+}
+
+export interface PlayableRoleOption {
+  id: string;
+  mode: 'role' | 'god';
+  npcId?: string;
+  roleName: string;
+  title: string;
+  oneLiner: string;
+  goalSummary: string;
+  accentColor: string;
+}
+
+export interface PlayerPersona {
+  mode: 'role' | 'god';
+  roleId: string;
+  npcId?: string;
+  roleName: string;
+  title: string;
+  goalSummary: string;
+}
+
 export interface ScenarioTemplate {
   id: string;
   title: string;
@@ -565,6 +609,10 @@ export interface ScenarioTemplate {
   playerRoleName?: string;
   /** Marks true historical counterfactual simulation scenarios */
   isHistorical?: boolean;
+  /** Marks quick-start 6-character, 8-tick high-drama starter scenarios */
+  isQuickStarter?: boolean;
+  /** Curated playable protagonist & director roles for instant 3-second entry */
+  playableRoles?: PlayableRoleOption[];
 }
 
 export interface WorldState {
@@ -612,6 +660,11 @@ export interface WorldState {
   ending?: UnlockedEndingRecord | null;
   unlockedEndingIds?: string[];
   contradictionsDetected?: number;
+  // ---- V3 Story Mode Turn Beats & Playable Role Personas -------------------
+  latestTurnBeat?: TurnBeat | null;
+  turnBeats?: TurnBeat[];
+  playerPersona?: PlayerPersona | null;
+  playableRoles?: PlayableRoleOption[];
 }
 
 // ---- V2 Gameplay Loop: Dilemmas, Missions, Clues, Confrontations & Endings -

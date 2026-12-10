@@ -1,23 +1,58 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Compass,
-  GitBranch,
+  Check,
   Play,
   Sparkles,
+  Target,
   User,
   Wand2,
   X,
 } from 'lucide-react';
-import type { PlayMode, WorldState } from '@worldloom/shared';
+import type { PlayMode, PlayableRoleOption, PlayerPersona, WorldState } from '@worldloom/shared';
 import { getScenarioGuide } from '../data/scenarioGuides.js';
 import { CharacterPortrait } from './CharacterPortrait.js';
 
 interface Props {
   world: WorldState;
   isFirstEntry?: boolean;
-  onStartWithMode: (mode: PlayMode, runFirstTick: boolean) => void;
+  onStartWithMode: (mode: PlayMode, runFirstTick: boolean, persona?: PlayerPersona) => void;
   onClose: () => void;
+}
+
+function buildFallbackRoles(world: WorldState): PlayableRoleOption[] {
+  const options: PlayableRoleOption[] = [];
+  const palette = ['#E8BE76', '#4BA39B'];
+
+  world.npcs.slice(0, 2).forEach((npc, idx) => {
+    const fac = world.factions.find((f) => f.id === npc.factionId);
+    options.push({
+      id: `role_${npc.id}`,
+      mode: 'role',
+      npcId: npc.id,
+      roleName: npc.name,
+      title: npc.role,
+      oneLiner: npc.bio ? npc.bio.slice(0, 38) : `以${npc.role}的身份卷入这场风波核心`,
+      goalSummary: npc.secretAgenda
+        ? npc.secretAgenda.slice(0, 28)
+        : idx === 0
+          ? '查清暗流真相并守住己方局面'
+          : '在多方试探中夺取关键主动权',
+      accentColor: fac?.color || palette[idx % palette.length],
+    });
+  });
+
+  options.push({
+    id: 'role_director_god',
+    mode: 'god',
+    roleName: '幕后导演',
+    title: '上帝视角 · 自由拨弄命运',
+    oneLiner: '俯瞰全局与每人内心算盘，随时出牌改写剧情走向',
+    goalSummary: '暗中推波助澜，亲手导演你最想看的大结局',
+    accentColor: '#8B7FD6',
+  });
+
+  return options;
 }
 
 export const StoryBriefingModal: React.FC<Props> = ({
@@ -26,239 +61,403 @@ export const StoryBriefingModal: React.FC<Props> = ({
   onStartWithMode,
   onClose,
 }) => {
-  const [chosenMode, setChosenMode] = useState<PlayMode>(world.playMode === 'player' ? 'player' : 'god');
   const guide = getScenarioGuide(world.scenarioId, world.title);
-  const castSpotlight = world.npcs.slice(0, 6);
+
+  const roles = useMemo<PlayableRoleOption[]>(() => {
+    if (world.playableRoles && world.playableRoles.length > 0) {
+      return world.playableRoles;
+    }
+    if (guide.defaultRoles && guide.defaultRoles.length > 0) {
+      return guide.defaultRoles;
+    }
+    return buildFallbackRoles(world);
+  }, [world, guide]);
+
+  const initialRoleId = useMemo(() => {
+    if (!isFirstEntry && world.playerPersona) {
+      const matched = roles.find(
+        (r) =>
+          r.id === world.playerPersona?.roleId ||
+          (r.npcId && r.npcId === world.playerPersona?.npcId) ||
+          (r.mode === 'god' && world.playerPersona?.mode === 'god')
+      );
+      if (matched) return matched.id;
+    }
+    return roles[0]?.id || 'role_director_god';
+  }, [isFirstEntry, world.playerPersona, roles]);
+
+  const [selectedRoleId, setSelectedRoleId] = useState<string>(initialRoleId);
+
+  const selectedRole = roles.find((r) => r.id === selectedRoleId) || roles[0];
+  const isOpeningAct = isFirstEntry && world.environment.tick === 0;
+
+  const handleConfirm = () => {
+    if (!selectedRole) return;
+    const persona: PlayerPersona = {
+      mode: selectedRole.mode,
+      roleId: selectedRole.id,
+      npcId: selectedRole.npcId,
+      roleName: selectedRole.roleName,
+      title: selectedRole.title,
+      goalSummary: selectedRole.goalSummary,
+    };
+    onStartWithMode(selectedRole.mode === 'god' ? 'god' : 'player', isOpeningAct, persona);
+  };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={onClose} data-testid="role-picker-modal">
       <div
         className="modal-card"
-        style={{ width: 'min(860px, 95vw)', maxHeight: '90vh' }}
+        style={{
+          width: 'min(860px, 94vw)',
+          maxHeight: '90vh',
+          borderColor: 'rgba(212, 163, 89, 0.52)',
+          boxShadow: '0 28px 90px rgba(0, 0, 0, 0.72), 0 0 40px rgba(212, 163, 89, 0.08)',
+        }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="modal-header" style={{ padding: '14px 20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Compass size={19} color="#E8BE76" />
-            <div>
-              <div className="serif" style={{ fontSize: 18, fontWeight: 900, color: '#F6EBD6' }}>
-                《{world.title}》· 序幕故事与 30 秒上手指引
-              </div>
-              <div style={{ fontSize: 11.5, color: '#9BA4B5' }}>
-                先看懂发生了什么、会走向哪些未来，再选一个身份下场改写结局
-              </div>
+        {/* Top Header: Scenario Title + 1-Sentence Punchy Hook */}
+        <div
+          className="modal-header"
+          style={{
+            padding: '18px 24px 16px',
+            alignItems: 'flex-start',
+            background: 'linear-gradient(135deg, rgba(212, 163, 89, 0.12), rgba(16, 22, 33, 0.4))',
+          }}
+        >
+          <div style={{ minWidth: 0, paddingRight: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+              <h2 className="serif" style={{ margin: 0, fontSize: 21, fontWeight: 900, color: '#FAF4E6' }}>
+                《{world.title}》
+              </h2>
+              <span
+                className="pill mono"
+                style={{
+                  borderColor: 'rgba(212, 163, 89, 0.42)',
+                  color: '#E8BE76',
+                  background: 'rgba(212, 163, 89, 0.1)',
+                  fontSize: 11,
+                }}
+              >
+                {world.npcs.length} 位角色 · {world.environment.maxTicks} 幕
+              </span>
             </div>
+            <p
+              style={{
+                margin: 0,
+                fontSize: 13.5,
+                color: '#C5D0E0',
+                lineHeight: 1.55,
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+              }}
+            >
+              {guide.hookOneLiner}
+            </p>
           </div>
-          <button className="btn btn-sm btn-ghost" onClick={onClose}>
-            <X size={16} />
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={onClose}
+            aria-label="关闭选角窗口"
+            style={{ flexShrink: 0, padding: 6 }}
+          >
+            <X size={17} />
           </button>
         </div>
 
-        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 20px' }}>
-          {/* 1. Story Hook + Cast Strip */}
-          <div
-            className="section-card"
-            style={{
-              borderColor: 'rgba(212, 163, 89, 0.4)',
-              background: 'linear-gradient(135deg, rgba(212,163,89,0.1), rgba(16,22,32,0.86))',
-            }}
-          >
-            <div className="section-title" style={{ marginBottom: 6 }}>
-              <span>一、这个剧本讲什么故事？</span>
-              <span className="mono">{world.npcs.length} 位立体角色 · {world.zones.length} 处地标</span>
+        {/* Main Body: 3-Second Role Picker */}
+        <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '18px 24px 20px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+            <div className="serif" style={{ fontSize: 15.5, fontWeight: 800, color: '#F6EBD6' }}>
+              你想以谁的身份走进这场戏？
             </div>
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: '#F5ECDA', lineHeight: 1.55, marginBottom: 6 }}>
-              {guide.hookOneLiner}
-            </div>
-            <div style={{ fontSize: 12, color: '#B5C0D2', lineHeight: 1.58, marginBottom: 10 }}>
-              <strong style={{ color: '#E8BE76' }}>局中暗战：</strong>
-              {guide.conflictParties}
-            </div>
-
-            {/* Key Cast Portraits */}
-            <div style={{ display: 'flex', gap: 10, overflowX: 'auto', paddingTop: 4 }}>
-              {castSpotlight.map((npc) => {
-                const fac = world.factions.find((f) => f.id === npc.factionId);
-                return (
-                  <div
-                    key={npc.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 7,
-                      padding: '5px 8px',
-                      borderRadius: 8,
-                      background: 'rgba(10, 14, 20, 0.65)',
-                      border: '1px solid var(--border-subtle)',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <CharacterPortrait
-                      npc={npc}
-                      theme={world.theme}
-                      factionColor={fac?.color}
-                      size="xs"
-                      shape="circle"
-                      showMoodBadge={false}
-                    />
-                    <div>
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: '#EDE5D2' }}>{npc.name}</div>
-                      <div style={{ fontSize: 10, color: '#8F9BB0' }}>{npc.role.slice(0, 8)}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <span style={{ fontSize: 11.5, color: '#8F9BB0' }}>点选卡片切换身份，开演后随时可换</span>
           </div>
 
-          {/* 2. Three Possible Story Trajectories */}
-          <div>
-            <div className="section-title" style={{ marginBottom: 7 }}>
-              <span>二、局势会怎么发展？（你的选择将把故事推向截然不同的结局）</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-              {guide.trajectories.map((tr) => (
-                <div
-                  key={tr.title}
-                  style={{
-                    background: 'rgba(15, 20, 30, 0.85)',
-                    border: `1px solid ${tr.color}44`,
-                    borderTop: `3px solid ${tr.color}`,
-                    borderRadius: 10,
-                    padding: '10px 11px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 800, color: '#F5ECDA' }}>{tr.title}</span>
-                    <span className="pill" style={{ borderColor: `${tr.color}66`, color: tr.color, fontSize: 10 }}>
-                      {tr.tag}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11.4, color: '#A4AEC0', lineHeight: 1.5 }}>{tr.desc}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 3. Choose Your Playstyle + 3-Step Ultra-Clear Controls */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <div
-              onClick={() => setChosenMode('god')}
-              style={{
-                cursor: 'pointer',
-                padding: '12px 14px',
-                borderRadius: 11,
-                background: chosenMode === 'god' ? 'rgba(212, 163, 89, 0.14)' : 'rgba(14, 19, 28, 0.72)',
-                border: `1.5px solid ${chosenMode === 'god' ? '#E8BE76' : 'var(--border-subtle)'}`,
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 800, fontSize: 13.5, color: '#F5ECDA' }}>
-                  <Wand2 size={15} color="#E8BE76" />
-                  玩法 A：幕后造物主（推荐新手）
-                </span>
-                {chosenMode === 'god' && (
-                  <span className="pill" style={{ borderColor: '#E8BE76', color: '#E8BE76', fontSize: 10 }}>
-                    已选
-                  </span>
-                )}
-              </div>
-              <div style={{ fontSize: 11.8, color: '#AEB8C9', lineHeight: 1.55 }}>
-                上帝视角偷看所有人<strong>真实内心独白</strong> → 左侧打出<strong>命运卡牌</strong>、给指定角色<strong>悄悄托梦</strong>、拉动世界法则滑块 → 拍板危机抉择看蝴蝶效应！
-              </div>
-            </div>
-
-            <div
-              onClick={() => setChosenMode('player')}
-              style={{
-                cursor: 'pointer',
-                padding: '12px 14px',
-                borderRadius: 11,
-                background: chosenMode === 'player' ? 'rgba(75, 163, 155, 0.16)' : 'rgba(14, 19, 28, 0.72)',
-                border: `1.5px solid ${chosenMode === 'player' ? '#4BA39B' : 'var(--border-subtle)'}`,
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 800, fontSize: 13.5, color: '#F5ECDA' }}>
-                  <User size={15} color="#4BA39B" />
-                  玩法 B：潜入调查员（角色扮演）
-                </span>
-                {chosenMode === 'player' && (
-                  <span className="pill" style={{ borderColor: '#4BA39B', color: '#8EE0D8', fontSize: 10 }}>
-                    已选
-                  </span>
-                )}
-              </div>
-              <div style={{ fontSize: 11.8, color: '#AEB8C9', lineHeight: 1.55 }}>
-                化身调查员在 2.5D 地图里走动（点击或 WASD）→ <strong>搜集隐藏线索</strong> → <strong>当面与 NPC 聊天或出示铁证质询</strong>，小心两面撒谎会被拆穿！
-              </div>
-            </div>
-          </div>
-
-          {/* 3-Step Visual Cheat Sheet */}
+          {/* 3 Visual Clickable Role Cards Side-by-Side */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: 8,
-              padding: '10px 12px',
-              borderRadius: 10,
-              background: 'rgba(10, 14, 20, 0.72)',
-              border: '1px solid var(--border-subtle)',
-              fontSize: 11.5,
-              color: '#C2CCE0',
+              gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, roles.length))}, minmax(0, 1fr))`,
+              gap: 14,
             }}
           >
-            <div>
-              <strong style={{ color: '#E8BE76' }}>第 1 步 · 启动观察</strong>
-              <div style={{ color: '#8F9BB0', marginTop: 2 }}>点顶部「推演」或「单步」，点击地图人物即可偷看 TA 的心智独白。</div>
-            </div>
-            <div>
-              <strong style={{ color: '#8EE0D8' }}>第 2 步 · 实时改写</strong>
-              <div style={{ color: '#8F9BB0', marginTop: 2 }}>左侧出牌 / 托梦 / 搜证质询，遇【危机抉择】弹窗亲自拍板。</div>
-            </div>
-            <div>
-              <strong style={{ color: '#C7BBFF' }}>第 3 步 · 分裂与特刊</strong>
-              <div style={{ color: '#8F9BB0', marginTop: 2 }}>
-                <GitBranch size={11} style={{ verticalAlign: 'middle', marginRight: 3 }} />
-                去右侧「世界线」分裂对比平行结局，点「特刊」一键导出报刊海报！
-              </div>
-            </div>
+            {roles.slice(0, 3).map((role, idx) => {
+              const isSelected = selectedRole?.id === role.id;
+              const accent = role.accentColor || (role.mode === 'god' ? '#8B7FD6' : '#D4A359');
+              const matchedNpc =
+                role.mode === 'role' && role.npcId
+                  ? world.npcs.find((n) => n.id === role.npcId)
+                  : undefined;
+              const npcFaction = matchedNpc
+                ? world.factions.find((f) => f.id === matchedNpc.factionId)
+                : undefined;
+
+              return (
+                <div
+                  key={role.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  data-testid={`role-card-${role.id}`}
+                  onClick={() => setSelectedRoleId(role.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedRoleId(role.id);
+                    }
+                  }}
+                  style={{
+                    position: 'relative',
+                    cursor: 'pointer',
+                    borderRadius: 14,
+                    padding: '16px 16px 15px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    textAlign: 'center',
+                    background: isSelected
+                      ? `linear-gradient(180deg, ${accent}22 0%, rgba(18, 24, 36, 0.96) 52%, rgba(13, 18, 28, 0.98) 100%)`
+                      : 'linear-gradient(180deg, rgba(21, 27, 39, 0.85) 0%, rgba(13, 18, 27, 0.92) 100%)',
+                    border: `2px solid ${isSelected ? accent : 'rgba(232, 223, 200, 0.1)'}`,
+                    boxShadow: isSelected
+                      ? `0 12px 32px rgba(0, 0, 0, 0.45), 0 0 22px ${accent}2E`
+                      : '0 6px 18px rgba(0, 0, 0, 0.25)',
+                    transform: isSelected ? 'translateY(-2px)' : 'none',
+                    transition: 'all 0.18s ease',
+                    outline: 'none',
+                  }}
+                >
+                  {/* Top Pill Row */}
+                  <div
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginBottom: 10,
+                    }}
+                  >
+                    <span
+                      className="pill"
+                      style={{
+                        fontSize: 10.5,
+                        padding: '2px 8px',
+                        borderColor: role.mode === 'god' ? 'rgba(139,127,214,0.45)' : `${accent}55`,
+                        color: role.mode === 'god' ? '#C9BFFF' : '#F3E5C8',
+                        background: 'rgba(10, 14, 21, 0.65)',
+                      }}
+                    >
+                      {role.mode === 'god' ? <Wand2 size={10} /> : <User size={10} />}
+                      {role.mode === 'god' ? '上帝视角' : '扮演角色'}
+                    </span>
+
+                    {isSelected ? (
+                      <span
+                        className="pill"
+                        style={{
+                          fontSize: 10.5,
+                          padding: '2px 8px',
+                          background: accent,
+                          borderColor: accent,
+                          color: '#0E0B07',
+                          fontWeight: 800,
+                        }}
+                      >
+                        <Check size={11} strokeWidth={3} />
+                        已选
+                      </span>
+                    ) : idx === 0 ? (
+                      <span
+                        style={{
+                          fontSize: 10.5,
+                          color: '#8F9BB0',
+                          fontWeight: 600,
+                        }}
+                      >
+                        推荐首玩
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {/* Visual Centerpiece Portrait or Gilded Director Emblem */}
+                  <div
+                    style={{
+                      borderRadius: '50%',
+                      padding: 3,
+                      background: isSelected
+                        ? `linear-gradient(135deg, ${accent}, rgba(232, 190, 118, 0.55))`
+                        : 'rgba(232, 223, 200, 0.14)',
+                      boxShadow: isSelected ? `0 0 24px ${accent}44` : 'none',
+                      transition: 'all 0.2s ease',
+                    }}
+                  >
+                    {matchedNpc ? (
+                      <CharacterPortrait
+                        npc={matchedNpc}
+                        theme={world.theme}
+                        factionColor={npcFaction?.color || accent}
+                        size="lg"
+                        shape="circle"
+                        showMoodBadge={false}
+                        style={{ width: 84, height: 84 }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: 84,
+                          height: 84,
+                          borderRadius: '50%',
+                          background:
+                            'radial-gradient(circle at 32% 28%, rgba(232, 190, 118, 0.34), rgba(26, 22, 46, 0.96) 72%)',
+                          border: `1.5px solid ${accent}88`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          position: 'relative',
+                        }}
+                      >
+                        <Sparkles
+                          size={14}
+                          color="#F4D38B"
+                          style={{ position: 'absolute', top: 15, right: 17, opacity: 0.9 }}
+                        />
+                        <Wand2 size={32} color="#E8BE76" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bold Role Name & Short Title */}
+                  <div
+                    className="serif"
+                    style={{
+                      marginTop: 12,
+                      fontSize: 19,
+                      fontWeight: 900,
+                      color: '#FAF4E6',
+                      lineHeight: 1.2,
+                    }}
+                  >
+                    {role.roleName}
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 3,
+                      fontSize: 12,
+                      fontWeight: 600,
+                      color: accent,
+                    }}
+                  >
+                    {role.title}
+                  </div>
+
+                  {/* Character Hook */}
+                  <p
+                    style={{
+                      margin: '10px 0 14px',
+                      fontSize: 12.2,
+                      color: '#B5C0D2',
+                      lineHeight: 1.52,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 3,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      minHeight: 37,
+                    }}
+                  >
+                    {role.oneLiner}
+                  </p>
+
+                  {/* Highlighted 本局目标 Box */}
+                  <div
+                    style={{
+                      marginTop: 'auto',
+                      width: '100%',
+                      textAlign: 'left',
+                      padding: '9px 11px',
+                      borderRadius: 10,
+                      background: isSelected ? `${accent}1A` : 'rgba(10, 14, 21, 0.62)',
+                      border: `1px solid ${isSelected ? `${accent}55` : 'rgba(232, 223, 200, 0.1)'}`,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        color: accent,
+                        marginBottom: 3,
+                        letterSpacing: '0.03em',
+                      }}
+                    >
+                      <Target size={11} />
+                      本局目标
+                    </div>
+                    <div style={{ fontSize: 11.8, color: '#EFE6D2', lineHeight: 1.45 }}>
+                      {role.goalSummary}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
+          {/* Minimal 1-Line Rhythm Strip */}
+          <div
+            style={{
+              padding: '9px 14px',
+              borderRadius: 10,
+              background: 'rgba(9, 13, 20, 0.72)',
+              border: '1px solid rgba(232, 223, 200, 0.08)',
+              fontSize: 12,
+              color: '#A6B2C6',
+              textAlign: 'center',
+              lineHeight: 1.5,
+            }}
+          >
+            玩法很简单：<strong style={{ color: '#F3E7CE' }}>① 找人说话或出招</strong> →{' '}
+            <strong style={{ color: '#F3E7CE' }}>② 点「推进下一幕」看变故</strong> →{' '}
+            <strong style={{ color: '#F3E7CE' }}>③ 关键节点亲自拍板</strong>
+          </div>
+
+          {/* Single Bold Gold CTA Footer */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              paddingTop: 4,
+              justifyContent: 'flex-end',
+              gap: 10,
+              paddingTop: 2,
             }}
           >
-            <div style={{ fontSize: 11.8, color: '#D4A359', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Sparkles size={13} />
-              <span>{guide.firstMoveTip}</span>
-            </div>
-
-            <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-              {!isFirstEntry && (
-                <button className="btn" onClick={onClose}>
-                  回到沙盘
-                </button>
-              )}
-              <button
-                className="btn btn-primary"
-                style={{ padding: '10px 18px', fontSize: 13 }}
-                onClick={() => onStartWithMode(chosenMode, isFirstEntry && world.environment.tick === 0)}
-              >
-                <Play size={14} />
-                {isFirstEntry && world.environment.tick === 0 ? '进入沙盘并开启第 1 刻' : '按所选身份继续游玩'}
-                <ArrowRight size={14} />
+            {!isFirstEntry && (
+              <button type="button" className="btn" onClick={onClose}>
+                先不换了
               </button>
-            </div>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="start-role-btn"
+              onClick={handleConfirm}
+              style={{
+                padding: '11px 22px',
+                fontSize: 14,
+                borderRadius: 9,
+                boxShadow: '0 8px 26px rgba(212, 163, 89, 0.34)',
+              }}
+            >
+              <Play size={14} fill="currentColor" />
+              {isOpeningAct
+                ? `以「${selectedRole?.roleName || '主角'}」开演第 1 幕`
+                : `以「${selectedRole?.roleName || '主角'}」继续演绎`}
+              <ArrowRight size={15} />
+            </button>
           </div>
         </div>
       </div>

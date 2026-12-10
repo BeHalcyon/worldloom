@@ -1,14 +1,16 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type {
   CognitionMode,
   InterventionPayload,
   PlayMode,
+  PlayerPersona,
   ProviderConfig,
   ThemeStyle,
   Vec2,
+  WorldEnvironment,
 } from '@worldloom/shared';
 import type { OracleAgent } from '../engine/oracleAgent.js';
-import type { SimulationEngine } from '../engine/simulationEngine.js';
+import { buildDefaultRolesForScenario, type SimulationEngine } from '../engine/simulationEngine.js';
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import type { ProviderManager } from '../llm/providerManager.js';
 import { BUILTIN_SCENARIOS, getScenarioById } from '../scenarios/index.js';
@@ -123,6 +125,9 @@ export function createApiRouter(deps: {
         durationLabel: s.durationLabel,
         coverAccent: s.coverAccent,
         premise: s.premise,
+        isQuickStarter: Boolean(s.isQuickStarter),
+        maxTicks: s.maxTicks,
+        playableRoles: buildDefaultRolesForScenario(s),
         npcCount: s.npcs.length,
         zoneCount: s.zones.length,
         factionCount: s.factions.length,
@@ -217,22 +222,30 @@ export function createApiRouter(deps: {
     }
   });
 
-  router.post('/worlds/:worldId/settings', (req, res) => {
-    const { playMode, cognitionMode, speedMs } = req.body as {
+  const handleUpdateSettings = (req: Request, res: Response) => {
+    const worldId = String(req.params.worldId || '');
+    const { playMode, cognitionMode, speedMs, rules, playerPersona } = req.body as {
       playMode?: PlayMode;
       cognitionMode?: CognitionMode;
       speedMs?: number;
+      rules?: Partial<WorldEnvironment['rules']>;
+      playerPersona?: PlayerPersona | null;
     };
-    let world = engine.getWorld(req.params.worldId);
+    const world = engine.updateSettings(worldId, {
+      playMode,
+      cognitionMode,
+      speedMs,
+      rules,
+      playerPersona,
+    });
     if (!world) {
       res.status(404).json({ error: 'World not found' });
       return;
     }
-    if (playMode) world = engine.setPlayMode(req.params.worldId, playMode) || world;
-    if (cognitionMode) world = engine.setCognitionMode(req.params.worldId, cognitionMode) || world;
-    if (typeof speedMs === 'number') world = engine.setSpeed(req.params.worldId, speedMs) || world;
     res.json({ world });
-  });
+  };
+  router.post('/worlds/:worldId/settings', handleUpdateSettings);
+  router.patch('/worlds/:worldId/settings', handleUpdateSettings);
 
   // ---- Real-Time Player & God Interventions --------------------------------
 
@@ -448,6 +461,14 @@ export function createApiRouter(deps: {
         return;
       }
       const result = await oracle.interviewNpc(world, npc, question);
+      engine.recordInterviewDialogue(
+        world.worldId,
+        npc.id,
+        question,
+        result.reply,
+        result.innerThought,
+        result.engineUsed
+      );
       res.json(result);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
