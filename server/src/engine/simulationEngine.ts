@@ -365,7 +365,7 @@ export class SimulationEngine {
   public createWorldFromScenario(scenario: ScenarioTemplate): WorldState {
     const worldId = `w_${scenario.id}_${Date.now().toString(36)}`;
     const branchId = 'branch_alpha';
-    const clockLabel = formatClockLabel(1, scenario.startHour);
+    const clockLabel = scenario.clockLabels?.[0] || formatClockLabel(1, scenario.startHour);
 
     const clonedZones = deepClone(scenario.zones);
     const clonedNpcs = deepClone(scenario.npcs);
@@ -446,6 +446,8 @@ export class SimulationEngine {
         tick: 0,
         maxTicks: scenario.maxTicks,
         clockLabel,
+        clockLabels: scenario.clockLabels ? [...scenario.clockLabels] : undefined,
+        hoursPerTick: scenario.hoursPerTick,
         hourOfDay: scenario.startHour,
         day: 1,
         weather: scenario.weather,
@@ -2267,17 +2269,22 @@ export class SimulationEngine {
         ? `混沌·${shortName.slice(0, 2)}`
         : `${end.rank}·${shortName.slice(0, 4)}`;
 
+    const isExternalAiReport = Boolean(
+      report.aiVerdict || (report.engineUsed && !/Local/i.test(report.engineUsed))
+    );
+
     return {
       ...report,
       archetypeBadge: badge,
       archetypeTitle: `${end.rank}级结局 · ${end.title}`,
       dramaticHeadline: `${end.title}：《${world.title}》${
-        rec.missionCompleted ? '使命达成收官' : `第${rec.unlockedAtTick}刻终局定音`
+        rec.missionCompleted ? '使命达成收官' : `第${rec.unlockedAtTick}幕终局定音`
       }`,
       subHeadline: `${rec.worldlineLabel} · 评分 ${rec.score}/1000 · 关键线索 ${rec.keyStats.cluesFound} 条 · 危机抉择 ${rec.keyStats.dilemmasResolved} 次`,
-      executiveSummary: report.executiveSummary?.includes(end.title)
-        ? report.executiveSummary
-        : `${end.verdict} ${report.executiveSummary || end.epilogue}`,
+      executiveSummary:
+        isExternalAiReport || report.executiveSummary?.includes(end.title)
+          ? report.executiveSummary
+          : `${end.verdict} ${report.executiveSummary || end.epilogue}`,
     };
   }
 
@@ -2551,7 +2558,10 @@ export class SimulationEngine {
     } else if (world.activeDilemma && world.activeDilemma.triggeredAtTick === tick) {
       shortPhaseTitle = '生死拍板';
     } else if (tickEvents.some((e) => e.kind === 'breaking_point')) {
-      shortPhaseTitle = '彻底破防';
+      shortPhaseTitle =
+        world.theme === 'changan' || world.scenarioId === 'ming_silk_reform' || world.scenarioId === 'chibi_eve' || world.scenarioId === 'palace_tea'
+          ? '孤注一掷'
+          : '彻底破防';
     } else if (vitalDeltas.panic >= 8) {
       shortPhaseTitle = '风云突变';
     } else if (vitalDeltas.trust >= 8) {

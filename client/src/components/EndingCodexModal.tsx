@@ -947,7 +947,14 @@ export const EndingCodexModal: React.FC<Props> = ({
                 </span>
               </div>
               <div style={{ fontSize: 11.5, color: '#9BA4B5', marginTop: 2 }}>
-                《{world.title}》 · 已跨世界线解锁 {unlockedIds.length} / {catalog.length || 12} 种命运结局
+                {(() => {
+                  const scenarioCatalog = catalog.filter((c) => c.scenarioId === world.scenarioId);
+                  if (scenarioCatalog.length > 0) {
+                    const scenarioUnlocked = scenarioCatalog.filter((c) => unlockedIds.includes(c.id)).length;
+                    return `《${world.title}》 · 本剧本已解锁 ${scenarioUnlocked} / ${scenarioCatalog.length} 种结局 · 全剧场累计 ${unlockedIds.length} / ${catalog.length} 种`;
+                  }
+                  return `《${world.title}》 · 已跨世界线解锁 ${unlockedIds.length} / ${catalog.length || 12} 种命运结局`;
+                })()}
               </div>
             </div>
           </div>

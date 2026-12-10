@@ -92,6 +92,10 @@ export interface WorldEnvironment {
   maxTicks: number;
   /** Formatted in-world time label e.g. "第1天 · 14:00" */
   clockLabel: string;
+  /** Optional scenario-authored per-tick clock labels (e.g. 7-day Ming shichen arc across 10 acts) */
+  clockLabels?: string[];
+  /** Optional custom in-world hours elapsed per tick (default 1.5) */
+  hoursPerTick?: number;
   /** 0..24 hour of day for dynamic lighting */
   hourOfDay: number;
   day: number;
@@ -507,6 +511,8 @@ export interface SimulationReport {
   dramaticHeadline: string;
   subHeadline: string;
   executiveSummary: string;
+  /** Dedicated standalone AI zinger verdict (never prefixed with static ending text) */
+  aiVerdict?: string;
   keyTurningPoints: Array<{
     tick: number;
     clockLabel: string;
@@ -648,6 +654,10 @@ export interface ScenarioTemplate {
   weather: WeatherType;
   startHour: number;
   maxTicks: number;
+  /** Optional scenario-authored per-tick clock labels (index 0..maxTicks) */
+  clockLabels?: string[];
+  /** Optional custom hours advanced per tick (default 1.5) */
+  hoursPerTick?: number;
   initialVitals: WorldVitals;
   initialRules: WorldEnvironment['rules'];
   zones: WorldZone[];

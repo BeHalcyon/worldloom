@@ -101,6 +101,7 @@ interface PosterModel {
   rankLabel: string;
   rankColor: string;
   score: number;
+  scoreScaleLabel: string;
   verdict: string;
   isAiVerdict: boolean;
   totalChats: number;
@@ -222,6 +223,20 @@ function deriveArchetypeTitle(
   const flags = world.narrativeFlags || [];
   const sc = world.scenarioId;
 
+  if (sc === 'ming_silk_reform') {
+    if (flags.includes('ming_counterfactual_reform') || world.ending?.ending.id === 'ending_ming_grain_for_silk') {
+      return world.playerPersona?.npcId === 'npc_hairui' ? '青天护堤 · 以粮换桑' : '东南柱石 · 以粮换桑';
+    }
+    if (flags.includes('ming_expose_yan_faction') || world.ending?.ending.id === 'ending_ming_thunder_memorial') {
+      return '铁面直臣 · 震动西苑';
+    }
+    if (rank === 'CHAOS' || flags.includes('dike_breached')) {
+      return '堤毁风急 · 浙西惊变';
+    }
+    if (world.playerPersona?.npcId === 'npc_huzongxian') return '夹缝定海 · 抗倭督抚';
+    if (world.playerPersona?.npcId === 'npc_hairui') return '七品铁骨 · 死守大明律';
+    return '嘉靖朝局 · 硬账破局人';
+  }
   if (sc === 'celebrity_scandal') {
     if (flags.includes('scandal_reconciled') || (v.trust >= 62 && v.panic <= 45)) return '热搜逆转操盘手';
     if (rank === 'CHAOS' || v.panic >= 70) return '塌房夜吃瓜纵火犯';
@@ -644,6 +659,14 @@ function buildCastFates(world: WorldState): PosterCastFate[] {
     const moodSpec = MOOD_VISUALS[npc.dominantMood] || MOOD_VISUALS.calm;
     const isHighRankEnding =
       world.ending?.ending.rank === 'S' || world.ending?.ending.rank === 'A';
+    const isHeroicTriumph =
+      npc.emotions.trust >= 70 && npc.emotions.hope >= 70 && npc.emotions.fear <= 38;
+    const isMingSWin =
+      world.scenarioId === 'ming_silk_reform' &&
+      (world.ending?.ending.id === 'ending_ming_grain_for_silk' ||
+        world.ending?.ending.id === 'ending_ming_thunder_memorial');
+    const isMingDefeatedYan =
+      isMingSWin && ['npc_yangjinshui', 'npc_zhengmichang', 'npc_hemaocai'].includes(npc.id);
     const isRecoveredMood =
       (npc.dominantMood === 'calm' || npc.dominantMood === 'hopeful') &&
       npc.emotions.stress < 60 &&
@@ -651,19 +674,23 @@ function buildCastFates(world: WorldState): PosterCastFate[] {
       npc.emotions.anger < 62;
     const isRecoveredHighRank =
       isHighRankEnding &&
-      npc.emotions.stress < 65 &&
-      npc.emotions.fear < 60 &&
-      npc.emotions.anger < 65;
+      (isHeroicTriumph ||
+        (npc.emotions.stress < 65 && npc.emotions.fear < 60 && npc.emotions.anger < 65));
     const stillBroken = Boolean(
       npc.breakingPointTriggered &&
+        !isHeroicTriumph &&
         (world.ending?.ending.rank === 'CHAOS' || (!isRecoveredMood && !isRecoveredHighRank))
     );
     const recoveredAfterShock = Boolean(npc.breakingPointTriggered && !stillBroken);
 
     let fateLabel = '暗中观望';
     if (isPlayerRole) fateLabel = '由你执掌';
-    else if (stillBroken) fateLabel = '防线崩裂';
-    else if (recoveredAfterShock) {
+    else if (isMingDefeatedYan) {
+      fateLabel = npc.id === 'npc_yangjinshui' ? '急忙切割' : stillBroken ? '失势退场' : '被迫收手';
+    } else if (stillBroken) fateLabel = '防线崩裂';
+    else if (isHeroicTriumph && world.scenarioId === 'ming_silk_reform') {
+      fateLabel = npc.id === 'npc_hairui' ? '铁骨定局' : '功成不移';
+    } else if (recoveredAfterShock) {
       fateLabel = npc.emotions.trust >= 62 || npc.dominantMood === 'calm' ? '绝境稳盘' : '化险为夷';
     } else if (npc.emotions.trust >= 74 && npc.emotions.hope >= 70) fateLabel = '鼎力力挺';
     else if (npc.emotions.trust >= 68 && npc.dominantMood === 'calm') fateLabel = '稳住阵脚';
@@ -781,13 +808,15 @@ function buildPosterModel(worldRaw: WorldState, aiVerdictOverride: string | null
   const deltaOrder = endOrder - Math.round(startPt.order);
   const deltaPanic = endPanic - Math.round(startPt.panic);
 
-  // Sharp 2-Line Verdict (Zero Boilerplate!)
+  // Sharp Verdict (Always prefer dedicated standalone aiVerdict — NEVER truncated behind static ending text!)
   const cachedAiVerdict =
     !aiVerdictOverride &&
-    world.latestReport?.executiveSummary &&
-    world.latestReport.engineUsed &&
-    !/Local/i.test(world.latestReport.engineUsed)
-      ? world.latestReport.executiveSummary
+    world.latestReport &&
+    (world.latestReport.aiVerdict ||
+      (world.latestReport.executiveSummary &&
+        world.latestReport.engineUsed &&
+        !/Local/i.test(world.latestReport.engineUsed)))
+      ? world.latestReport.aiVerdict || world.latestReport.executiveSummary
       : null;
 
   const lastDilemma = world.resolvedDilemmas?.[world.resolvedDilemmas.length - 1];
@@ -811,7 +840,7 @@ function buildPosterModel(worldRaw: WorldState, aiVerdictOverride: string | null
   }
 
   const finalVerdictRaw = aiVerdictOverride || cachedAiVerdict || defaultVerdict;
-  const verdict = trimAtBoundary(finalVerdictRaw, 78);
+  const verdict = trimAtBoundary(finalVerdictRaw, 106);
 
   const now = new Date();
   const dateStamp = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
@@ -829,6 +858,7 @@ function buildPosterModel(worldRaw: WorldState, aiVerdictOverride: string | null
     rankLabel,
     rankColor,
     score,
+    scoreScaleLabel: world.ending ? `${score}/1000` : `${score}/100`,
     verdict,
     isAiVerdict: Boolean(aiVerdictOverride || cachedAiVerdict),
     totalChats,
@@ -1406,8 +1436,8 @@ function drawRankSeal(
 
   // Score micro-badge
   ctx.fillStyle = '#EFE5D0';
-  ctx.font = `700 13px ${FONT_MONO}`;
-  ctx.fillText(`SCORE ${model.score}`, cx, cy + 40);
+  ctx.font = `700 12px ${FONT_MONO}`;
+  ctx.fillText(`SCORE ${model.scoreScaleLabel}`, cx, cy + 40);
 
   // Small tag underneath medallion
   ctx.fillStyle = isDarkPoster ? '#C9B896' : '#3C3630';
@@ -1619,17 +1649,17 @@ function renderPosterCanvas(
   // Right Metallic Rank & Score Seal
   drawRankSeal(ctx, POSTER_W - PAD - 92, 232, 74, model, isDark);
 
-  // Full-width Sharp 2-Line Verdict below hero badges (Y = 354 .. 416)
+  // Full-width Sharp 2~3-Line Verdict below hero badges (Y = 348 .. 422)
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = isDark ? 'rgba(212, 163, 89, 0.7)' : '#C83728';
-  ctx.fillRect(PAD, 356, 4, 52);
+  ctx.fillRect(PAD, 350, 4, 68);
 
   ctx.fillStyle = isDark ? '#D7E0EE' : '#262A33';
-  ctx.font = `500 20.5px ${FONT_SANS}`;
+  ctx.font = `500 19px ${FONT_SANS}`;
   const verdictPrefix = model.isAiVerdict ? 'AI 毒舌总评 · ' : '';
-  const verdictLines = wrapLines(ctx, `${verdictPrefix}${model.verdict}`, CW - 20, 2);
-  drawLines(ctx, verdictLines, PAD + 18, 354, 29);
+  const verdictLines = wrapLines(ctx, `${verdictPrefix}${model.verdict}`, CW - 20, 3);
+  drawLines(ctx, verdictLines, PAD + 18, 348, 24);
   ctx.restore();
 
   // ==========================================================================
@@ -2067,7 +2097,9 @@ export const ChroniclePosterModal: React.FC<Props> = ({ world, onClose, onReport
         enhanceWithAi?: boolean
       ) => Promise<{ report: SimulationReport }>;
       const res = await generateReportFn(world.worldId, true);
-      const sharpQuote = cleanLine(res.report?.executiveSummary || res.report?.futureForecast || '');
+      const sharpQuote = cleanLine(
+        res.report?.aiVerdict || res.report?.executiveSummary || res.report?.futureForecast || ''
+      );
       if (sharpQuote) {
         setAiVerdict(sharpQuote);
         setUseAiVerdict(true);

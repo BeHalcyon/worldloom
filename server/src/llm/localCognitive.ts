@@ -2080,6 +2080,7 @@ export class LocalCognitiveEngine {
       zoneName: zone.name,
       targetZoneName,
       targetPeer,
+      nearbyNpcs,
       topRumor,
       latestEventLabel,
       primaryBeliefStatement: primaryBelief?.statement,
@@ -2173,6 +2174,7 @@ export class LocalCognitiveEngine {
     zoneName: string;
     targetZoneName: string;
     targetPeer?: NpcAgent;
+    nearbyNpcs?: NpcAgent[];
     topRumor?: RumorEntity;
     latestEventLabel: string;
     primaryBeliefStatement?: string;
@@ -2189,6 +2191,7 @@ export class LocalCognitiveEngine {
       zoneName,
       targetZoneName,
       targetPeer,
+      nearbyNpcs = [],
       topRumor,
       latestEventLabel,
       primaryBeliefStatement,
@@ -2198,24 +2201,60 @@ export class LocalCognitiveEngine {
       seed,
     } = params;
 
-    const op = (i: number) => voice.speechOpeners[(seed + i) % voice.speechOpeners.length];
+    // Filter out openers that directly address an absent character (preventing cross-county shouts!)
+    const presentNames = new Set(nearbyNpcs.map((n) => n.name));
+    const absentAddressChecks: Array<{ pat: RegExp; targetName: string }> = [
+      { pat: /^杨公公/, targetName: '杨金水' },
+      { pat: /^郑藩台|^郑大人/, targetName: '郑泌昌' },
+      { pat: /^何臬台|^何大人/, targetName: '何茂才' },
+      { pat: /^海知县|^海大人|^海青天/, targetName: '海瑞' },
+      { pat: /^胡部堂|^胡大人|^汝贞兄/, targetName: '胡宗宪' },
+      { pat: /^沈东家|^沈掌柜/, targetName: '沈一石' },
+      { pat: /^谭知府/, targetName: '谭纶' },
+      { pat: /^齐大柱/, targetName: '齐大柱' },
+    ];
+    const safeOpeners = voice.speechOpeners.filter((line) => {
+      for (const chk of absentAddressChecks) {
+        if (chk.pat.test(line) && !presentNames.has(chk.targetName)) return false;
+      }
+      return true;
+    });
+    const openerPool = safeOpeners.length > 0 ? safeOpeners : voice.speechOpeners;
+    const op = (i: number) => openerPool[(seed + i) % openerPool.length];
     const lex = (i: number) => voice.lexicon[(seed + i) % voice.lexicon.length];
     const peerName = targetPeer?.name;
+    const peerRel = targetPeer ? (npc.relationships[targetPeer.id] ?? 0) : 0;
     const peerCall = peerName ? `${peerName}，` : '';
     const rumorHook = topRumor ? `“${topRumor.title}”` : `${zoneName}里飘着的风声`;
     const eventHook = latestEventLabel ? `“${extractNaturalSnippet(latestEventLabel, 18)}”` : `${lex(1)}这波异动`;
-    const beliefHook = primaryBeliefStatement ? extractNaturalSnippet(primaryBeliefStatement, 26) : `必须守住${lex(0)}底线`;
+    // NEVER leak private secret/conspiracy beliefs into public speech!
+    const isPrivateConspiracyBelief = Boolean(
+      primaryBeliefStatement &&
+        /春汛把稻田冲了|分水堤一决|水淹两县|刁民不卖地|抄家顶罪|装疯|替人上断头台|榨成了空壳|推人顶罪|白手套|偷换|苦肉计|假脉案|民意很容易引导/.test(
+          primaryBeliefStatement
+        )
+    );
+    const beliefHook =
+      primaryBeliefStatement && !isPrivateConspiracyBelief
+        ? extractNaturalSnippet(primaryBeliefStatement, 26)
+        : `须照章程稳住${lex(0)}大局`;
     const timeCue = getTimeFlavor(environment.hourOfDay, theme, seed, scenarioId);
 
     if (isDeceptive) {
       const m0 = voice.deceptiveMasks[seed % voice.deceptiveMasks.length];
       const m1 = voice.deceptiveMasks[(seed + 1) % voice.deceptiveMasks.length];
       const m2 = voice.deceptiveMasks[(seed + 2) % voice.deceptiveMasks.length];
+      // Never use warm/friendly phrasing toward hostile rivals (`peerRel < 10`), and never splice two unrelated full sentences!
+      const peerLead = peerName
+        ? peerRel >= 10
+          ? `跟${peerName}交个心底：`
+          : `${peerName}且听清了：`
+        : `${timeCue}，劝各位一句：`;
       return [
-        `${op(0)}${peerCall}${m0}`,
-        `${peerName ? `跟${peerName}交个心底：` : `${timeCue}，劝各位一句：`}${m1}`,
-        `${op(2)}把${rumorHook}放大成定局太草率了——${m2}`,
-        `围绕${lex(0)}咱们的根子其实拧在一处：${m0}`,
+        `${peerCall}${m0}`,
+        `${peerLead}${m1}`,
+        `${timeCue}，在${zoneName}把${rumorHook}放大成定局太草率了——${m2}`,
+        `围绕${lex(0)}凡事自有章程可循：${m0}`,
         `${timeCue}，刚在${zoneName}听了一圈风声，围绕${lex(0)}大局远未失控——${m1}`,
       ];
     }
@@ -2329,12 +2368,27 @@ export class LocalCognitiveEngine {
     const l3 = voice.lexicon[(k + 3) % voice.lexicon.length];
     const timeCue = getTimeFlavor(environment.hourOfDay, theme, k, scenarioId);
     const peer = targetPeer?.name;
+    const peerRel = targetPeer ? (npc.relationships[targetPeer.id] ?? 0) : 0;
+    const peerAdviceLead = peer
+      ? peerRel >= 10
+        ? `私下劝${peer}一句：`
+        : `${peer}莫要误判局势：`
+      : `在${zoneName}多嘴提醒一声：`;
     const anchor = topRumor
       ? `“${topRumor.title}”`
       : latestEventLabel
         ? `“${extractNaturalSnippet(latestEventLabel, 14)}”`
         : `${l2}的暗流`;
-    const beliefShort = primaryBeliefStatement ? extractNaturalSnippet(primaryBeliefStatement, 20) : `绝不拿${l2}冒进`;
+    const isPrivateBelief = Boolean(
+      primaryBeliefStatement &&
+        /春汛把稻田冲了|分水堤一决|水淹两县|刁民不卖地|抄家顶罪|装疯|替人上断头台|榨成了空壳|推人顶罪|白手套|偷换|苦肉计|假脉案/.test(
+          primaryBeliefStatement
+        )
+    );
+    const beliefShort =
+      primaryBeliefStatement && !isPrivateBelief
+        ? extractNaturalSnippet(primaryBeliefStatement, 20)
+        : `绝不拿${l2}冒进`;
     const mask = voice.deceptiveMasks[k % voice.deceptiveMasks.length];
 
     if (isDeceptive) {
@@ -2354,7 +2408,7 @@ export class LocalCognitiveEngine {
           `${peer ? `${peer}且息怒，` : `诸位主子且慢动气，`}围绕${l1}须讲规矩与实证，${mask}`,
           `寿宴在即，${timeCue}，切莫因几句闲话惊扰了${zoneName}体面。`,
           `${mask}至于${anchor}，待太医院与御前核明，自会水落石出。`,
-          `${peer ? `私下劝${peer}一句：` : `在${zoneName}多嘴提醒一声：`}此刻守稳${l1}与${l3}方为上策，切忌先露破绽。`,
+          `${peerAdviceLead}此刻守稳${l1}与${l3}方为上策，切忌先露破绽。`,
           `谁把${anchor}传得这般骇人？照眼下${l1}的章程，远没到撕破脸那一步。`,
           `${timeCue}，人心易浮，${l2}之事断不可听信一面之词。`,
           `且容此事再缓缓，单凭${l1}的片面风声——${mask}`,
@@ -2364,7 +2418,7 @@ export class LocalCognitiveEngine {
           `${peer ? `${peer}且息怒，` : `诸位同僚且慢动气，`}围绕${l1}须顾及东南大局与朝廷体面，${mask}`,
           `春汛丝期两相催逼，${timeCue}，切莫因市井流言搅乱了${zoneName}章程。`,
           `${mask}至于${anchor}，待核明实账与堤防，自会上疏陈明。`,
-          `${peer ? `私下劝${peer}一句：` : `在${zoneName}多嘴提醒一声：`}此刻稳住${l1}与${l3}方为上策，切忌先落人口实。`,
+          `${peerAdviceLead}此刻稳住${l1}与${l3}方为上策，切忌先落人口实。`,
           `谁把${anchor}传得这般危言耸听？照眼下${l1}的公文实数，远未到鱼死网破那一步。`,
           `${timeCue}，民心与圣意皆如薄冰，${l2}之事断不可凭一面之词妄断。`,
           `且容此事再议，单凭${l1}的片面传闻——${mask}`,
@@ -2375,7 +2429,7 @@ export class LocalCognitiveEngine {
         `${peer ? `${peer}先沉住气，` : `诸位且慢下结论，`}围绕${l1}我们很快会有正式交代，${mask}`,
         `眼下风声太杂，${timeCue}，先把${zoneName}的${l2}稳住再论长短。`,
         `${mask}至于${anchor}，过两刻真相明朗了，大伙自然看清曲直。`,
-        `${peer ? `私下劝${peer}一句：` : `在${zoneName}提醒一声：`}眼下把${l1}和${l3}稳住比什么都强，别替外人抬轿。`,
+        `${peerAdviceLead}眼下把${l1}和${l3}稳住比什么都强，别替外人抬轿。`,
         `谁把${anchor}传得这么玄乎？照我手里掌握的${l1}情况，远没到撕破脸那步。`,
         `${timeCue}，别让焦躁毁了${l2}，真要有什么变动，正式口径绝不会瞒着${zoneName}。`,
         `都冷静听我拆解下${l1}——${mask}`,
@@ -3274,7 +3328,18 @@ export class LocalCognitiveEngine {
     const seed = hashString(`${replier.id}:${author.id}:${tick}:${postContent.slice(0, 12)}`);
     const op = voice.speechOpeners[seed % voice.speechOpeners.length];
     const lex = voice.lexicon[seed % voice.lexicon.length];
-    const replierBelief = replier.beliefs[0]?.statement.slice(0, 20) || `守住${lex}`;
+    const rawReplierBelief = replier.beliefs[0]?.statement || '';
+    const isPrivateReplierBelief =
+      /春汛把稻田冲了|分水堤一决|水淹两县|刁民不卖地|抄家顶罪|装疯|替人上断头台|榨成了空壳|推人顶罪|白手套|偷换|苦肉计|假脉案/.test(
+        rawReplierBelief
+      );
+    const replierBelief =
+      rawReplierBelief && !isPrivateReplierBelief
+        ? extractNaturalSnippet(rawReplierBelief, 20)
+        : `守住${lex}底线`;
+    const authorRoleClean = author.role.split(/[·\s]/)[0];
+    const replierRoleClean = replier.role.split(/[·\s]/)[0];
+    const isAncientWorld = world.theme === 'changan';
 
     let candidates: string[];
     let sentiment: number;
@@ -3282,23 +3347,29 @@ export class LocalCognitiveEngine {
     if (peerTrust >= 18) {
       sentiment = 0.35;
       candidates = [
-        `${op}${author.name}这话说到${zoneName}的心坎上了——围绕${lex}早该有人把实情喊出来！`,
+        `${author.name}这话说到${zoneName}的心坎上了——围绕${lex}早该有人把实情喊出来！`,
         `我站${author.name}这边！同为盯着${lex}的人，${zoneName}眼下的蹊跷确实盖不住了。`,
         `${author.name}点得太准了，结合我一直认定的“${replierBelief}”，大伙真得齐心盯紧后续！`,
       ];
     } else if (peerTrust <= -18) {
       sentiment = -0.62;
-      candidates = [
-        `${op}${author.name}少在${zoneName}借${lex}带节奏——谁看不出你顶着${author.role}名头打的小算盘？`,
-        `听着真刺耳，${author.name}！在${zoneName}空口白牙放风前，先把${lex}的实账亮出来再说！`,
-        `别把众人当糊涂虫，${author.name}！照我${replier.role}看来，“${replierBelief}”才站得住脚，你那套话术骗不了人！`,
-      ];
+      candidates = isAncientWorld
+        ? [
+            `${author.name}休要在${zoneName}借${lex}混淆视听——谁看不出你心里打的什么算盘？`,
+            `听着真刺耳，${author.name}！在${zoneName}空口白牙放风前，先把${lex}的实账亮出来再说！`,
+            `别把众人当糊涂虫，${author.name}！在我看来，“${replierBelief}”才站得住脚，你那套官腔骗不了人！`,
+          ]
+        : [
+            `${op}${author.name}少在${zoneName}借${lex}煽风点火——谁看不出你顶着${authorRoleClean}名头打的小算盘？`,
+            `听着真刺耳，${author.name}！在${zoneName}空口白牙放风前，先把${lex}的实账亮出来再说！`,
+            `别把众人当糊涂虫，${author.name}！照我${replierRoleClean}看来，“${replierBelief}”才站得住脚，你那套话术骗不了人！`,
+          ];
     } else {
       sentiment = -0.15;
       candidates = [
-        `${op}${author.name}在${zoneName}抛的这番话有几分道理，不过牵扯到${lex}，恐怕水底还有没亮出来的筹码。`,
-        `暂且别把话说满，${author.name}——我站在${replier.role}角度看，关于${lex}还得再核对两刻动静。`,
-        `${author.name}提醒得及时，但就${zoneName}目前这气氛，我觉得“${replierBelief}”才是关键变量。`,
+        `${author.name}在${zoneName}抛的这番话有几分道理，不过牵扯到${lex}，恐怕水底还有没亮出来的筹码。`,
+        `暂且别把话说满，${author.name}——从${replierRoleClean}的角度看，关于${lex}还得再核对动静。`,
+        `${author.name}提醒得及时，但就${zoneName}目前这气氛，我觉得“${replierBelief}”才是关键。`,
       ];
     }
 
@@ -3652,10 +3723,19 @@ export class LocalCognitiveEngine {
       const addr = resolvePlayerAddressal(world, npc);
       const seed = hashString(`group:${npc.id}:${cleanMsg}:${tick}:${idx}`);
       const lex = voice.lexicon[seed % voice.lexicon.length];
-      const topBelief = extractNaturalSnippet(
-        npc.beliefs[0]?.statement || `守住${lex}这条底线`,
-        26
-      );
+      const rawTopBelief = npc.beliefs[0]?.statement || '';
+      const isPrivateGroupBelief =
+        /春汛把稻田冲了|分水堤一决|水淹两县|刁民不卖地|抄家顶罪|装疯|替人上断头台|榨成了空壳|推人顶罪|白手套|偷换|苦肉计|假脉案|民意很容易引导/.test(
+          rawTopBelief
+        );
+      const topBelief =
+        rawTopBelief && !isPrivateGroupBelief
+          ? extractNaturalSnippet(rawTopBelief, 26)
+          : world.scenarioId === 'ming_silk_reform'
+            ? ['npc_zhengmichang', 'npc_hemaocai', 'npc_yangjinshui'].includes(npc.id)
+              ? '五十万匹西洋丝绸事关朝廷国策，谁也担不起延误之罪'
+              : `凡事须以《大明律》与${lex}实账为凭`
+            : `守住${lex}这条底线`;
       const addressPrefix = addr.isRoleMode ? `${addr.addressal}，` : '';
       const secretHit = detectSecretOrSoftSpotHit(cleanMsg, npc, world.npcs);
 

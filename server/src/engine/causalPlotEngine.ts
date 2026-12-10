@@ -1146,7 +1146,7 @@ const SIGNATURE_BREAKING_POINTS: Record<string, BreakingPointBlueprint> = {
   npc_shenyishi: {
     label: '决绝掀开暗柜二十年官商分润真账并开私家米船济民',
     headline: '沈一石绝地掀桌！运河码头当众捧出二十年官商分润底册，满城衙门大震！',
-    actionSummary: '彻底看穿杨金水与郑泌昌准备抄家灭口的冷酷算计，沈一石不再充当替罪白手套，当众亮出记清织造局与严党抽成的真账本并开船平价放米。',
+    actionSummary: '彻底看穿杨金水与郑泌昌准备抄家灭口的冷酷算计，沈一石不再充当替罪皇商，当众亮出记清织造局与严党抽成的真账本并开船平价放米。',
     speech: '世人只骂我沈一石是囤田奸商，今天就把这二十年的真账翻给杭州城瞧瞧！织造局抽了多少、布政司吞了多少、我沈家早被掏成什么空壳——要我顶罪，咱们一块儿上西苑对账！',
     innerCause: '兔死狗烹绝境已至，与其含冤抄家不如掀翻黑幕自救',
     motiveEval: '唯有把所有人的名字摊在阳光下，自己和丝行老小才有一线生机',
@@ -1184,7 +1184,7 @@ function buildDynamicBreakingPoint(npc: NpcAgent, zoneName: string, theme: Theme
 
   return {
     label,
-    headline: `${npc.name}（${npc.role}）在${zoneName}情绪破防，当众亮出底牌采取极端行动！`,
+    headline: `${npc.name}（${npc.role.split('·')[0].trim()}）在${zoneName}忍无可忍，当众亮出底牌采取决绝行动！`,
     actionSummary: `${themeFlavor}，${npc.name}压力突破阈值，围绕自身隐秘目标（${agendaCore}）采取了破釜沉舟的公开动作。`,
     speech: highAnger
       ? `在${zoneName}忍到现在已经够久了！既然没人愿意把实话摆上台面，以我${npc.role}的身份，今天就把这件事彻底挑明——${npc.beliefs[0]?.statement || agendaCore}！`
@@ -1824,8 +1824,14 @@ export class CausalPlotEngine {
     }
 
     // Release a bit of pent-up stress after acting out; update activity & speech bubble
+    const isHistoricalStyle =
+      world.theme === 'changan' ||
+      world.scenarioId === 'ming_silk_reform' ||
+      world.scenarioId === 'palace_tea' ||
+      world.scenarioId === 'chibi_eve';
+    const bpTag = isHistoricalStyle ? '孤注一掷' : '破防抉择';
     chosen.emotions.stress = clamp(chosen.emotions.stress - 10, 5, 100);
-    chosen.currentActivity = `破防抉择：${bp.label}`;
+    chosen.currentActivity = `${bpTag}：${bp.label}`;
 
     const finalSpeech = uniquifySpeech ? uniquifySpeech([bp.speech], chosen.id) : bp.speech;
 
@@ -1891,7 +1897,7 @@ export class CausalPlotEngine {
       tick,
       clockLabel: world.environment.clockLabel,
       kind: 'breaking_point',
-      title: `破防抉择：${chosen.name} · ${bp.label}`,
+      title: `${bpTag}：${chosen.name} · ${bp.label}`,
       description: bp.actionSummary,
       zoneId: chosen.zoneId,
       actorIds: [chosen.id],
@@ -1922,7 +1928,7 @@ export class CausalPlotEngine {
       replies: [],
       zoneId: chosen.zoneId,
       rumorId: spawnedRumorId,
-      tags: [zone?.name || '现场', '破防抉择', bp.label],
+      tags: [zone?.name || '现场', bpTag, bp.label],
       engineUsed: 'system2_local',
     };
     world.posts.unshift(bpPost);
@@ -1955,7 +1961,9 @@ export class CausalPlotEngine {
           zoneId: chosen.zoneId,
           category: 'breaking_point',
           actorIds: [chosen.id],
-          summary: `亲眼目睹${chosen.name}破防触发【${bp.label}】`,
+          summary: isHistoricalStyle
+            ? `亲眼目睹${chosen.name}忍无可忍触发【${bp.label}】`
+            : `亲眼目睹${chosen.name}破防触发【${bp.label}】`,
           salience: 0.9,
           emotionalImpact: -0.45,
           verified: true,
@@ -2359,14 +2367,26 @@ export class CausalPlotEngine {
     const panicNum = Math.round(world.environment.vitals.panic);
     const trustNum = Math.round(world.environment.vitals.trust);
     const stripEndPunct = (s: string) => s.replace(/[。！？!?，,；;]+$/g, '').trim();
-    const cleanPublicBelief = (_actor: NpcAgent, raw: string): string => {
+    const cleanPublicBelief = (actor: NpcAgent, raw: string): string => {
       const cleaned = this.truncateClauseCleanly(raw, 38);
       // Scheming/low-agreeableness characters keep cynical private beliefs in innerThought and defend publicly!
-      const isCynicalPrivate = /民意很容易引导|越乱.*溢价|流量密码|没有永远的盟友|账本就是我的保命符|借账平掉|绝不敢轻易砸盘|硬通货/.test(
-        raw
-      );
+      const isCynicalPrivate =
+        /民意很容易引导|越乱.*溢价|流量密码|没有永远的盟友|账本就是我的保命符|借账平掉|绝不敢轻易砸盘|硬通货|春汛把稻田冲了|分水堤一决|水淹两县|刁民不卖地|抄家顶罪|装疯|替人上断头台|榨成了空壳|推人顶罪|白手套|偷换|苦肉计|假脉案/.test(
+          raw
+        );
       if (!isCynicalPrivate) return cleaned;
-      if (world.scenarioId === 'ming_silk_reform') return '凡事须以朝廷国策、东南大局与《大明律》为重，绝不容私心坏法';
+      if (world.scenarioId === 'ming_silk_reform') {
+        if (['npc_zhengmichang', 'npc_hemaocai', 'npc_yangjinshui'].includes(actor.id)) {
+          return '改稻为桑事关五十万匹西洋丝绸国策，浙江上下自当克期完差';
+        }
+        if (actor.id === 'npc_shenyishi') {
+          return '沈家丝行二十年奉公采办，只盼衙门照章核明真账';
+        }
+        if (actor.id === 'npc_qidazhu') {
+          return '只要官府护住新安江分水堤、先给平价口粮，俺们淳安乡亲绝不抗命';
+        }
+        return '凡事须以《大明律》、严州民命与东南抗倭大局为重，绝不容私心坏法';
+      }
       if (world.scenarioId === 'palace_tea') return '六宫之事皆须讲规矩、凭实证，绝不容私心妄断';
       if (world.scenarioId === 'celebrity_scandal') return '一切都以公开证据与最终结果说话';
       const publicDefenses: Record<ThemeStyle, string> = {
@@ -2514,37 +2534,152 @@ export class CausalPlotEngine {
       },
     };
 
-    const poolsByScenario: Record<string, { t1: string[]; t2: string[]; t3: string[]; t4: string[] }> = {
-      ming_silk_reform: {
-        t1: [
-          `${target.name}，且留步！在这${zone.name}当着众人面，关于“${topic}”休要再拿国策体面敷衍——${iBelief}，今日须把账本算个明白！`,
-          `好个冤家路窄啊，${target.name}！新安江春汛逼近、五十万匹丝绸死单压顶，“${topic}”闹得杭州人人自危，你在${zone.name}坐得住么？`,
-          `${target.name}，莫装糊涂了！淳安建德官仓余粮见底，“${topic}”分明关乎数十万百姓活命——${iBelief}，敢不敢当堂对质？`,
-          `巧得很，${target.name}！我正愁寻不着正主，“${topic}”背后到底藏着多少官商私账与田契猫腻，今日在${zone.name}一并摊开！`,
+    type MingCamp = 'yan' | 'qingliu' | 'merchant' | 'peasant';
+    const getMingCamp = (actor: NpcAgent): MingCamp => {
+      if (['npc_zhengmichang', 'npc_hemaocai', 'npc_yangjinshui'].includes(actor.id)) return 'yan';
+      if (actor.id === 'npc_shenyishi') return 'merchant';
+      if (actor.id === 'npc_qidazhu') return 'peasant';
+      return 'qingliu';
+    };
+    const isLateAct = world.environment.tick >= Math.max(6, (world.environment.maxTicks || 10) - 2);
+    const buildMingPool = (): { t1: string[]; t2: string[]; t3: string[]; t4: string[] } => {
+      const iCamp = getMingCamp(initiator);
+      const tCamp = getMingCamp(target);
+
+      const t1ByCamp: Record<MingCamp, string[]> = {
+        yan: [
+          `${target.name}，且留步！五十万匹西洋丝绸死单催得急如星火，你在${zone.name}借“${topic}”一再掣肘，误了国策你担待得起么？`,
+          `好个冤家路窄啊，${target.name}！朝廷国库空虚、织造局催文三日一至，你在${zone.name}拿“${topic}”阻挠改桑，居心何在？`,
+          `${target.name}，休在${zone.name}唱高调了！${iBelief}——你光顾着博清名，可曾想过交不出丝绸谁来顶罪？`,
+          `巧得很，${target.name}！省司与织造局都在等浙江实数，“${topic}”闹成这样，你在${zone.name}坐得住么？`,
+          `上下体统何在，${target.name}？国策当前你偏拿“${topic}”挑刺——${iBelief}，今日须在${zone.name}给个准信！`,
+        ],
+        qingliu: [
+          `${target.name}，且留步！在这${zone.name}当着众人面，关于“${topic}”休要再拿国策体面敷衍——${iBelief}，今日须把银粮真账算个明白！`,
           `大明律法与东南民命当前，${target.name}却借着“${topic}”在${zone.name}暗做文章！${iBelief}，真当满浙官民都是瞎子不成？`,
+          `${target.name}，莫装糊涂了！严州春荒余粮见底，“${topic}”关乎数十万生灵活命——${iBelief}，敢不敢当堂对质？`,
+          `巧得很，${target.name}！我正愁寻不着正主，“${topic}”背后到底藏着多少官商私账与田契猫腻，今日在${zone.name}一并摊开！`,
+          `新安江水情与抗倭后方皆系一线，${target.name}还在${zone.name}强推“${topic}”——${iBelief}，就不怕激起东南大变么？`,
         ],
-        t2: [
-          `${initiator.name}，休在${zone.name}含血喷人！空口白牙便欲拿大罪压朝廷命官？${tBelief}——有本事拿实账与题本说话！`,
+        merchant: [
+          `${target.name}，小人实在被逼到绝路了！沈家二十年银子七成进了衙门与织造局，如今“${topic}”还要拿我丝行垫背？`,
+          `${target.name}留步！在${zone.name}众目睽睽之下，关于“${topic}”总得给商号留条活路——${iBelief}，莫要兔死狗烹！`,
+          `世人只道我沈家富可敌国，${target.name}心里最清楚那全是空壳！围绕“${topic}”再逼下去，谁也别想体面收场！`,
+          `巧得很，${target.name}！我正要把这二十年采买往来与“${topic}”一笔笔核清——${iBelief}，可别拿草民当替罪羔羊！`,
+          `${target.name}，做生意讲究有来有往，哪有骂名我背、银子你们分的道理？在${zone.name}把“${topic}”说清楚吧！`,
+        ],
+        peasant: [
+          `${target.name}！俺们淳安庄稼人不是不肯种桑，可官仓没米娃儿吃啥？你们在${zone.name}拿“${topic}”逼乡亲卖祖田，天理何在！`,
+          `站住，${target.name}！俺在沿海跟着官军杀过倭寇，没死在倭刀下，倒要死在你们围绕“${topic}”耍的手段里么？`,
+          `${target.name}，别拿官威吓唬庄稼汉！新安江分水堤下是两县十万亩活命田，“${topic}”这笔血账俺今日在${zone.name}讨定了！`,
+          `俺齐大柱是个粗人，可分得清谁要俺们活、谁要俺们死！${target.name}，关于“${topic}”——${iBelief}！`,
+          `乡亲们都在堤口淋着雨等着活命，${target.name}却在${zone.name}打“${topic}”的算盘——真当淳安人任你们宰割不成？`,
+        ],
+      };
+
+      const t2ByCamp: Record<MingCamp, string[]> = {
+        yan: [
+          `${initiator.name}，休在${zone.name}含血喷人！空口白牙便欲污蔑朝廷命官？${tBelief}——有本事拿实据与题本说话！`,
           `呵，好一张利嘴啊，${initiator.name}！“${topic}”牵涉国库亏空与西苑圣意，你倒急着在${zone.name}唱高调——${tBelief}，休想扣大帽子！`,
-          `荒谬至极，${initiator.name}！我行事处处合乎朝廷章程与地方实情，关于“${topic}”岂容你一面之词污蔑？${tBelief}，寸步不让！`,
-          `莫把道听途说的流言当铁证，${initiator.name}！在${zone.name}慷慨陈词半日，可曾想过交不足丝绸、断了抗倭军饷谁来担责？${tBelief}！`,
           `真是站着说话不觉腰酸，${initiator.name}！你只顾着在${zone.name}博清名，可曾算过京城严府与司礼监这本难念的经？${tBelief}！`,
+          `莫把道听途说的流言当铁证，${initiator.name}！在${zone.name}慷慨陈词半日，可曾想过交不足丝绸谁来向朝廷交代？${tBelief}！`,
+          `荒谬至极，${initiator.name}！一切皆按朝廷章程办差，关于“${topic}”岂容你一面之词污蔑？${tBelief}，寸步不让！`,
         ],
-        t3: [
+        qingliu: [
+          `${initiator.name}，休拿“国策体面”压人！《大明律》白纸黑字写着害民者斩——${tBelief}，这根底线本官寸步不让！`,
+          `呵，好一个“体恤圣意”！${initiator.name}，逼反严州百姓、动摇抗倭后方才是真陷圣上于不义——${tBelief}！`,
+          `别把强买民田说得冠冕堂皇，${initiator.name}！在${zone.name}摆开严州实存粮簿算一算，${tBelief}，休想蒙蔽上下！`,
+          `清名与乌纱我都早置之度外，${initiator.name}！围绕“${topic}”只认民命与律法——${tBelief}，谁敢坏法本官奉陪到底！`,
+          `荒唐！${initiator.name}在${zone.name}只算官商私利、不算百姓口粮——${tBelief}，待实账呈上御案自有公断！`,
+        ],
+        merchant: [
+          `${initiator.name}息怒！草民不过夹在衙门与织造局中间的一介商贾，“${topic}”实非沈家所愿——${tBelief}！`,
+          `话可不能全往沈家头上扣啊，${initiator.name}！丝行账房里二十年白条摞得比人高，${tBelief}，莫把老实商人逼上绝路！`,
+          `${initiator.name}明鉴，在${zone.name}喊打喊杀凑不出半匹生丝！围绕“${topic}”，${tBelief}，真要掀账册谁都讨不了好！`,
+          `草民只求保住丝行上下一口安稳饭，${initiator.name}！关于“${topic}”，${tBelief}，何必把祸水全引到小人身上？`,
+          `笑话！${initiator.name}以为沈家真吞得了那十万亩田？${tBelief}，到了今天这步田地，小人手里的真账可不是吃素的！`,
+        ],
+        peasant: [
+          `${initiator.name}，少拿官话绕俺们庄稼人！官仓没米、河堤闹鬼，${tBelief}——俺们只要活路，不认什么强买契书！`,
+          `呵，你们老爷嘴里满是“国策”，可地里一粒新稻还没熟呢！${initiator.name}，${tBelief}，谁动分水堤俺们跟谁拼命！`,
+          `俺虽是一介草民，可《大明律》海青天给大伙念过！${initiator.name}，关于“${topic}”，${tBelief}，少拿通倭帽子压良民！`,
+          `别在${zone.name}吓唬庄稼汉，${initiator.name}！俺们扛过长刀杀过倭寇，${tBelief}，今天宁可站着死也不贱卖祖田！`,
+          `听听你说的多轻巧，${initiator.name}！有本事你去淳安啃两天树皮试试——${tBelief}，乡亲们绝不低头！`,
+        ],
+      };
+
+      const t3ByCamp: Record<MingCamp, string[]> = {
+        yan: [
+          `放肆，${target.name}！在${zone.name}公然阻挠“${topic}”，莫非真以为头顶乌纱铁打的不成？今日不配合完差休怪无情！`,
+          `好一个铁骨铮铮！${target.name}，待织造局与省司参劾题本递进京城，看你拿什么保住${zone.name}这摊差事！`,
+          `别在${zone.name}拿民怨当挡箭牌了，${target.name}！五十万匹死单迟一日便多一分罪责，“${topic}”由不得你意气用事！`,
+          `嘴上句句仁义道德，实则拖垮浙江钱粮！${target.name}，关于“${topic}”今日把话挑明，耽误国用你负全责！`,
+          `不识时务，${target.name}！围绕“${topic}”硬扛到底，最后只会连累满省同僚一起吃挂落！`,
+        ],
+        qingliu: [
           `事到如今还在巧舌如簧，${target.name}！在${zone.name}扯着“${topic}”打官腔，连淳安农夫都骗不过！今日不交实账绝不罢休！`,
-          `好一个“拿实账说话”！${target.name}，待“${topic}”的真凭实据随直奏密疏摆上御案，看你还能拿什么保住头顶这顶乌纱！`,
-          `每多拖延半日，严州便多一分决堤断炊之险、沿海便多一分欠饷之忧！${target.name}，你执意在${zone.name}捂着“${topic}”不松口，就不怕东南生变么？`,
-          `嘴上满是体恤圣心与筹措国用，暗地里净干些兼并民田、卸磨杀驴的勾当！${target.name}，今日在${zone.name}就“${topic}”把新账旧账算清！`,
+          `好一个“拿实据说话”！${target.name}，待“${topic}”的真凭实据随直奏密疏摆上御案，看你还能拿什么保住头顶乌纱！`,
+          `每多拖延半日，严州便多一分断炊之险、沿海便多一分欠饷之忧！${target.name}，你在${zone.name}执意捂着“${topic}”，不怕东南生变么？`,
+          `嘴上满是体恤圣心，暗地里净干些兼并民田、卸磨杀驴的勾当！${target.name}，今日在${zone.name}就“${topic}”把新账旧账算清！`,
           `别再拿朝廷体面当遮羞布了，${target.name}！“${topic}”早已把你们的算盘照得通透，这回在${zone.name}休想蒙混过关！`,
         ],
-        t4: [
-          `话不投机半句多，${initiator.name}！你尽管在${zone.name}大放厥词，待八百里加急题本抵京批红之时，且看${placeName}究竟是谁笑到最后！`,
-          `吓唬谁呢，${initiator.name}！既然你执意拿“${topic}”发难，那今日情面尽断——往后在浙江官场各凭实据与手段，走着瞧！`,
-          `狂言易出，收场难料！${initiator.name}，记好你此刻在${zone.name}说的每个字，莫等司礼监严查下来反噬自家头上才追悔莫及！`,
-          `哼，这点把戏也敢在${zone.name}卖弄！${initiator.name}，我手里的底牌尚未亮出一半，嘉靖四十年这局大棋才刚过中盘！`,
-          `是非曲直自有朝廷公论与青史明断！${initiator.name}，懒得在此与你作口舌之争，待西苑旨意南下再见真章！`,
+        merchant: [
+          `逼人太甚啊，${target.name}！在${zone.name}撕破了脸，真叫小人把“${topic}”背后二十年分润账册掀出来，大伙一起见官！`,
+          `好，既然${target.name}不肯给沈家留半寸活路，那“${topic}”这笔烂账今天就在${zone.name}彻底抖个底朝天！`,
+          `银子是沈家垫的，骂名是沈家背的，${target.name}如今还想在${zone.name}过河拆桥？这回草民绝不白白替人顶罪！`,
+          `别拿大狱吓唬草民了，${target.name}！进了大狱反倒省得夜里遭人灭口，“${topic}”的底账早有人替我留着副册！`,
+          `事已至此多说无益，${target.name}！围绕“${topic}”谁吃得最肥，满杭州丝行与码头人人心如明镜！`,
         ],
-      },
+        peasant: [
+          `少在${zone.name}拿官腔糊弄乡亲，${target.name}！围绕“${topic}”今天不给句准话，两县乡亲就在县衙和堤口讨个公道！`,
+          `俺们庄稼人认死理，${target.name}！你越是在${zone.name}遮掩“${topic}”，大伙儿越知道你们没安好心！`,
+          `有种就去把平价米运到严州码头，${target.name}！空口白牙拿“${topic}”压人，淳安百姓绝不吃这一套！`,
+          `俺肩头这刀疤是杀倭寇留的，不是让贪官欺负的！${target.name}，“${topic}”这笔账乡亲们记牢了！`,
+          `天塌下来大家一块扛，可想拿“${topic}”断两县百姓活路，${target.name}趁早死了这条心！`,
+        ],
+      };
+
+      const t4ByCamp: Record<MingCamp, string[]> = {
+        yan: [
+          `话不投机半句多，${initiator.name}！你尽管在${zone.name}放狠话，待八百里加急题本抵京批红之时，且看浙江官场谁笑到最后！`,
+          `狂言易出，收场难料！${initiator.name}，记好你此刻在${zone.name}说的每个字，莫等朝廷严查下来反噬自身！`,
+          `哼，这点把戏也敢在${zone.name}卖弄！${initiator.name}，${isLateAct ? '七日大局即将落子定音，咱们走着瞧！' : '嘉靖四十年这局大棋远未定盘，咱们拭目以待！'}`,
+          `吓唬谁呢，${initiator.name}！既然执意拿“${topic}”发难，今日情面尽断——往后各凭手段见真章！`,
+          `多说无益，${initiator.name}！是非功过自有内阁票拟与司礼监公断，咱们拭目以待！`,
+        ],
+        qingliu: [
+          `是非曲直自有《大明律》与青史明断！${initiator.name}，懒得在${zone.name}作口舌之争，待西苑圣裁南下再见真章！`,
+          `话不投机半句多，${initiator.name}！你尽管搬出京城靠山，${isLateAct ? '七日限期已近，真相很快便大白于天下！' : '公道自在人心，本官奉陪到底！'}`,
+          `记好你今日在${zone.name}的嘴脸，${initiator.name}！待严州实账与直奏密疏呈上御案，看谁还笑得出来！`,
+          `乌纱可丢，律法不可废！${initiator.name}，今日既然撕破脸，往后公堂之上只凭铁证说话！`,
+          `威胁吓不倒清白人，${initiator.name}！围绕“${topic}”本官一查到底，绝不姑息！`,
+        ],
+        merchant: [
+          `好，既然${initiator.name}在${zone.name}不留半分余地，那沈某也不再装傻——${isLateAct ? '大限将至，谁先上断头台还不一定！' : '往后各走各的阳关道，账本上见真章！'}`,
+          `多说无益，${initiator.name}！草民命贱，却绝不会糊里糊涂替人背黑账——今日一别，后会有期！`,
+          `官字两张口，小人辩不过${initiator.name}！可运河码头千双眼睛看着，“${topic}”的真账总有见天日的时候！`,
+          `承蒙${initiator.name}今日把话说透，沈某心里反倒亮堂了——往后是生是死，各自凭本事吧！`,
+          `茶凉人散，${initiator.name}保重！围绕“${topic}”这出戏，唱到散场才知谁最体面！`,
+        ],
+        peasant: [
+          `跟你这号官老爷多说一句都是废话，${initiator.name}！俺回堤口守着乡亲去，谁敢夜里动堤石，咱拿锄头见真章！`,
+          `吓唬谁呢，${initiator.name}！俺齐大柱连倭寇都不怕，还怕你在${zone.name}耍威风？走着瞧！`,
+          `好自为之吧，${initiator.name}！${isLateAct ? '七日工夫眼看就到头，老天爷和百姓都睁着眼看着呢！' : '大堤在俺们就在，休想叫淳安人低头！'}`,
+          `官话俺听不懂，俺只认海青天和实在米粮！${initiator.name}，今日话撂这儿了，乡亲们绝不让步！`,
+          `懒得在${zone.name}跟你磨牙，${initiator.name}！真要硬来，全严州庄稼汉陪你闹到底！`,
+        ],
+      };
+
+      return {
+        t1: t1ByCamp[iCamp],
+        t2: t2ByCamp[tCamp],
+        t3: t3ByCamp[iCamp],
+        t4: t4ByCamp[tCamp],
+      };
+    };
+
+    const poolsByScenario: Record<string, { t1: string[]; t2: string[]; t3: string[]; t4: string[] }> = {
+      ming_silk_reform: buildMingPool(),
       palace_tea: {
         t1: [
           `${target.name}，且留步！在这${zone.name}众目睽睽之下，关于“${topic}”休要再拿体面话搪塞——${iBelief}，今日须当面剖个明白！`,

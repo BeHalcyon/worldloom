@@ -323,7 +323,7 @@ const SCENARIO_MISSIONS: Record<string, MissionSpec[]> = {
       accentColor: '#4BA39B',
       conditions: [
         { id: 'c1', label: '官民信任 ≥ 54', metric: 'trust', comparator: '>=', targetValue: 54 },
-        { id: 'c2', label: '民变恐慌 ≤ 44', metric: 'panic', comparator: '<=', targetValue: 44 },
+        { id: 'c2', label: '民变恐慌 ≤ 48', metric: 'panic', comparator: '<=', targetValue: 48 },
         { id: 'c3', label: '关键拍板 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
       ],
     },
@@ -911,12 +911,23 @@ export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
   const score = Math.max(50, Math.min(1000, Math.round(vitalScore * 0.88 + agencyBonus)));
 
   const activeBranch = world.branches.find((b) => b.id === world.activeBranchId);
+  // Keep S-rank scenario counterfactual triumphs consistent with mission completion
+  const alignedMissionCompleted =
+    missionCompleted ||
+    (chosen.rank === 'S' &&
+      chosen.scenarioId === world.scenarioId &&
+      v.trust >= 54 &&
+      dilemmas.length >= 2);
+  if (alignedMissionCompleted && world.activeMission && world.activeMission.status !== 'completed') {
+    world.activeMission.status = 'completed';
+    world.activeMission.progressPercent = 100;
+  }
 
   return {
     ending: chosen,
     unlockedAtTick: world.environment.tick,
     worldlineLabel: activeBranch?.label || '世界线 α · 原点',
-    missionCompleted,
+    missionCompleted: alignedMissionCompleted,
     score,
     keyStats: {
       order: Math.round(v.order),

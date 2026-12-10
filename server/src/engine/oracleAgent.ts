@@ -320,11 +320,12 @@ export class OracleAgent {
     }
 
     let engineUsed = 'Instant Local Chronicle Synthesizer';
+    let aiVerdict: string | undefined;
 
     // Optional on-demand AI zinger polish ONLY when explicitly requested (`enhanceWithAi: true`)!
     if (enhanceWithAi && this.providerManager.canUseExternalAi()) {
       const prompt = [
-        `你是升级版 MiroFish 的首席推演先知（ReportAgent 2.0）。请根据以下真实通关数据，写一段极具锐度、电影感与人物洞察的中文复盘评语（JSON 格式：{ "executiveSummary": "65-110字犀利总评，必须点名玩家实际对话或抉择", "futureForecast": "45-85字余韵展望", "counterfactualSuggestion": "45-80字结合当前真实参数的反事实建议（严禁在透明度已>=75时建议提高透明度！）" }）：`,
+        `你是升级版 MiroFish 的首席推演先知（ReportAgent 2.0）。请根据以下真实通关数据，写一段极具锐度、电影感与人物洞察的中文复盘评语（严禁照抄静态结局词，直接犀利点评玩家的真实操盘与隐患！JSON 格式：{ "executiveSummary": "65-105字犀利毒舌总评，必须点名玩家实际对话或拍板", "futureForecast": "45-85字余韵展望", "counterfactualSuggestion": "45-80字结合当前真实参数的反事实建议（严禁在透明度已>=75时建议提高透明度！）" }）：`,
         `场景：${world.title} (${branchLabel}, 第 ${world.environment.tick} 幕) | 玩家扮演：${roleLabel}`,
         `结局原型：${archetype.title}`,
         `核心指标：秩序=${Math.round(v.order)}, 信任=${Math.round(v.trust)}, 资源=${Math.round(v.resources)}, 恐慌=${Math.round(v.panic)}`,
@@ -334,10 +335,12 @@ export class OracleAgent {
         `世界规则：透明度=${Math.round(rules.informationTransparency)}, 流言传染=${Math.round(rules.rumorVirality)}, 稀缺度=${Math.round(rules.resourceScarcity)}`,
         `关键转折：${topTurningPoints.map((e) => `${e.clockLabel} ${e.title}`).join('；')}`,
         `真实对话名场面：${iconicQuotes.map((q) => `${q.npcName}: ${q.quote.slice(0, 48)}`).join(' | ')}`,
-      ].join('\n');
+      ]
+        .filter(Boolean)
+        .join('\n');
 
       const aiRes = await this.providerManager.tryExternalGenerate({
-        systemPrompt: '你是顶级社会情景推演影评人与分析官，毒舌、精准、有电影感。请只输出合法 JSON。',
+        systemPrompt: '你是顶级社会情景推演影评人与分析官，毒舌、精准、有电影感。历史场景严禁串朝代词（如明代严禁用清代「密折」）。请只输出合法 JSON。',
         userPrompt: prompt,
         jsonMode: true,
         maxTokens: 600,
@@ -355,7 +358,10 @@ export class OracleAgent {
           const end = cleaned.lastIndexOf('}');
           if (start !== -1 && end > start) {
             const parsed = JSON.parse(cleaned.slice(start, end + 1)) as Record<string, string>;
-            if (parsed.executiveSummary) executiveSummary = parsed.executiveSummary;
+            if (parsed.executiveSummary) {
+              executiveSummary = parsed.executiveSummary;
+              aiVerdict = parsed.executiveSummary;
+            }
             if (parsed.futureForecast) futureForecast = parsed.futureForecast;
             if (parsed.counterfactualSuggestion) counterfactualSuggestion = parsed.counterfactualSuggestion;
             engineUsed = aiRes.model || aiRes.engineUsed;
@@ -376,6 +382,7 @@ export class OracleAgent {
       dramaticHeadline: archetype.headline,
       subHeadline: archetype.subHeadline,
       executiveSummary,
+      aiVerdict,
       keyTurningPoints: topTurningPoints,
       factionVerdicts,
       rumorAutopsy,

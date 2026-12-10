@@ -2281,38 +2281,39 @@ export const WorldCanvas2D: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Live Antigravity ACP Streaming Thought Banner */}
+      {/* Live Character Thinking Streaming Banner (Sanitized: ZERO raw JSON keys!) */}
       {liveThoughtToast && (() => {
         const raw = liveThoughtToast.text;
         let preview = '';
         if (liveThoughtToast.kind === 'thought') {
-          preview = raw.trim().slice(-120);
+          preview = raw.trim().slice(-110);
         } else {
           // Extract human-readable Chinese/text field from streamed JSON instead of showing raw JSON keys
           const matches = [
-            ...raw.matchAll(/"(?:innerMonologue|reply|publicSpeech|headline|answer|consequence)"\s*:\s*"([^"]*)/g),
+            ...raw.matchAll(
+              /"(?:innerMonologue|innerThought|reply|publicSpeech|speech|clashSummary|headline|answer|consequence)"\s*:\s*"([^"]*)/g
+            ),
           ];
           if (matches.length > 0) {
-            preview = matches[matches.length - 1][1].replace(/\\n/g, ' ').replace(/\\"/g, '"').trim().slice(-120);
-          } else {
-            preview = raw
-              .replace(/```json|```/g, '')
-              .replace(/[{}[\]"]/g, '')
-              .replace(/\b(?:isDeceptive|moodDelta|fear|anger|hope|trust|stress|actionType|targetZoneId|speechTone)\s*:\s*[^,\s]*/g, '')
-              .replace(/[,:]+/g, ' ')
-              .replace(/\s+/g, ' ')
+            preview = matches[matches.length - 1][1]
+              .replace(/\\n/g, ' ')
+              .replace(/\\"/g, '"')
               .trim()
               .slice(-110);
+          } else if (!/["{}[\]]|attitudeDelta|moodDelta|clashSummary|npcId|reactions|chosenAction|causalChain/.test(raw)) {
+            preview = raw.replace(/\s+/g, ' ').trim().slice(-110);
           }
         }
-        if (!preview) preview = '正在推演心理动机与下一步应对策略…';
+        if (!preview || /\b(?:attitudeDelta|moodDelta|clashSummary|reactions|npcId|isDeceptive|chosenAction|causalChain)\b/i.test(preview)) {
+          preview = '正在推演心理动机与下一步应对策略…';
+        }
         return (
           <div
             style={{
               position: 'absolute',
               top: 46,
               left: 12,
-              maxWidth: 420,
+              maxWidth: 380,
               background: 'rgba(20, 18, 36, 0.92)',
               border: '1px solid rgba(139, 127, 214, 0.55)',
               borderRadius: 10,
@@ -2325,7 +2326,7 @@ export const WorldCanvas2D: React.FC<Props> = ({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 3 }}>
               <Sparkles size={12} color="#9C8BF0" />
-              <span>Antigravity ACP 实时思考流 · {liveThoughtToast.npcName}</span>
+              <span>角色实时心声 · {liveThoughtToast.npcName}</span>
             </div>
             <div style={{ opacity: 0.9, lineHeight: 1.45 }}>{preview}</div>
           </div>

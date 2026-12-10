@@ -251,15 +251,15 @@ export class CognitiveCore {
     const tick = world.environment.tick + 1;
     world.environment.tick = tick;
 
-    // Advance in-world clock by 1.5 hours per tick for vivid day/night cycle
-    const rawHour = world.environment.hourOfDay + 1.5;
-    if (rawHour >= 24) {
-      world.environment.day += 1;
-      world.environment.hourOfDay = rawHour - 24;
-    } else {
-      world.environment.hourOfDay = rawHour;
-    }
-    world.environment.clockLabel = formatClockLabel(world.environment.day, world.environment.hourOfDay);
+    // Advance in-world clock (supports custom scenario hoursPerTick & authored clockLabels e.g. 7-day Ming arc!)
+    const stepHours = world.environment.hoursPerTick ?? 1.5;
+    const rawHour = world.environment.hourOfDay + stepHours;
+    const addedDays = Math.floor(rawHour / 24);
+    world.environment.day += addedDays;
+    world.environment.hourOfDay = rawHour - addedDays * 24;
+    world.environment.clockLabel =
+      world.environment.clockLabels?.[tick] ||
+      formatClockLabel(world.environment.day, world.environment.hourOfDay);
 
     // Ensure causal & memory states exist and are branch-isolated
     CausalPlotEngine.ensureInitialized(world);
@@ -880,14 +880,18 @@ export class CognitiveCore {
           priority: 'interactive',
           sessionKey: `group:${world.worldId}`,
           onDelta: onThoughtStream
-            ? (delta, kind) =>
-                onThoughtStream({
-                  worldId: world.worldId,
-                  npcId: targets[0].id,
-                  npcName: targets.map((t) => t.name).slice(0, 3).join('·'),
-                  delta,
-                  kind,
-                })
+            ? (delta, kind) => {
+                // Only forward clean thought tokens or extracted speech text (NEVER raw JSON keys like attitudeDelta/clashSummary!)
+                if (kind === 'thought') {
+                  onThoughtStream({
+                    worldId: world.worldId,
+                    npcId: targets[0].id,
+                    npcName: targets.map((t) => t.name).slice(0, 3).join(' · '),
+                    delta,
+                    kind,
+                  });
+                }
+              }
             : undefined,
         });
 
@@ -1675,14 +1679,33 @@ export class CognitiveCore {
 
   private selectSpotlightNpcs(world: WorldState, count: number): NpcAgent[] {
     const playedNpcId = this.getPlayedNpcId(world);
+    const tick = world.environment.tick;
     const scored = world.npcs
       .filter((npc) => !playedNpcId || npc.id !== playedNpcId)
       .map((npc) => {
         const whisperBonus = npc.pendingWhispers.length > 0 ? 1000 : 0;
-        const freshness = (world.environment.tick - npc.lastSystem2Tick) * 9;
-        const emotionalUrgency = npc.emotions.fear * 0.4 + npc.emotions.anger * 0.45 + npc.emotions.stress * 0.25;
-        const influenceBonus = npc.influence * 4;
-        return { npc, score: whisperBonus + freshness + emotionalUrgency + influenceBonus };
+        // Track recency of REAL external LLM turns so one high-stress NPC NEVER monopolizes 7/10 acts!
+        const lastExtRecord = [...npc.thoughtHistory]
+          .reverse()
+          .find((th) => th.engineUsed === 'system2_acp' || th.engineUsed === 'system2_llm');
+        const ticksSinceExt = lastExtRecord ? Math.max(0, tick - lastExtRecord.tick) : tick + 4;
+        const extCooldownPenalty =
+          lastExtRecord && ticksSinceExt <= 1 ? -140 : lastExtRecord && ticksSinceExt === 2 ? -70 : 0;
+        const extFreshnessBonus = Math.min(120, ticksSinceExt * 24);
+        const freshness = (tick - npc.lastSystem2Tick) * 12;
+        const emotionalUrgency =
+          npc.emotions.fear * 0.25 + npc.emotions.anger * 0.28 + npc.emotions.stress * 0.18;
+        const influenceBonus = npc.influence * 3;
+        return {
+          npc,
+          score:
+            whisperBonus +
+            extCooldownPenalty +
+            extFreshnessBonus +
+            freshness +
+            emotionalUrgency +
+            influenceBonus,
+        };
       });
     scored.sort((a, b) => b.score - a.score);
     return scored.slice(0, Math.min(count, scored.length)).map((s) => s.npc);
@@ -2068,10 +2091,8 @@ export class CognitiveCore {
   ): void {
     if (!this.providerManager.canUseExternalAi()) return;
     if (this.aiDirectorRunning.has(world.worldId)) return;
-    const recentPlayerTouch = world.events
-      .slice(-5)
-      .some((e) => (e.kind === 'player_action' || e.kind === 'intervention') && tick - e.tick <= 1);
-    if (tick % 3 !== 0 && !recentPlayerTouch) return;
+    // Run every 3 ticks (and never on the final tick) so background director calls NEVER collide with serial ACP queues!
+    if (tick % 3 !== 0 || tick >= world.environment.maxTicks) return;
 
     this.aiDirectorRunning.add(world.worldId);
     const snapshotPosts = newPosts.slice(0, 4);
@@ -2106,18 +2127,25 @@ export class CognitiveCore {
       .map((e) => `[${e.clockLabel}] ${e.title}`)
       .join('；');
 
+    const { rulesBlock, ledgerLine } = formatInstitutionalPromptBlock(world);
     const aiRes = await this.providerManager.tryExternalGenerate({
-      systemPrompt:
-        '你是社会沙盘《' +
-        world.title +
-        '》的世界演化导演（World Director）。根据本刻角色刚做出的真实言行与玩家干预，推演一个紧扣因果的【后续连锁局势演变】。严格输出单个 JSON：{ "headline": "28字以内鲜活头条", "eventTitle": "14字以内事件名", "eventDescription": "45-85字具体连锁后果（必须提及刚才行动的角色或地点）", "vitalDelta": { "order": -5..5, "trust": -5..5, "resources": -5..5, "panic": -5..5 } }',
+      systemPrompt: [
+        `你是社会沙盘《${world.title}》的世界演化导演（World Director）。根据本幕角色刚做出的真实言行与玩家干预，推演一个紧扣因果的【后续连锁局势演变】。`,
+        rulesBlock,
+        `严禁出现任何模型名称、AI术语或串朝代词（明代严禁用清代「密折」，改用题本/奏本/揭帖/密疏）。严格输出单个 JSON：{ "headline": "28字以内鲜活头条", "eventTitle": "14字以内事件名", "eventDescription": "45-85字具体连锁后果（必须提及刚才行动的角色或地点）", "vitalDelta": { "order": -5..5, "trust": -5..5, "resources": -5..5, "panic": -5..5 } }`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
       userPrompt: [
-        `当前时刻：${world.environment.clockLabel}（第 ${tick} 刻）`,
+        `当前时刻：${world.environment.clockLabel}（第 ${tick} 幕）`,
+        ledgerLine,
         `指标：秩序${Math.round(world.environment.vitals.order)} / 信任${Math.round(world.environment.vitals.trust)} / 资源${Math.round(world.environment.vitals.resources)} / 恐慌${Math.round(world.environment.vitals.panic)}`,
-        `本刻刚发生的角色言行：\n${latestActions || '各方暗流涌动'}`,
+        `本幕刚发生的角色言行：\n${latestActions || '各方暗流涌动'}`,
         `近期关键脉络：${latestEvents || '无'}`,
         '请给出紧接其后的真实连锁演化 JSON。',
-      ].join('\n'),
+      ]
+        .filter(Boolean)
+        .join('\n'),
       jsonMode: true,
       maxTokens: 280,
       timeoutMs: 55000,
@@ -2141,7 +2169,8 @@ export class CognitiveCore {
     v.panic = safeClamp(v.panic + dPanic, 0, 100, v.panic);
 
     if (typeof parsed.headline === 'string' && parsed.headline.trim().length >= 6) {
-      world.environment.headline = `【AI演化】${parsed.headline.trim().slice(0, 42)}`;
+      const headlineTag = world.theme === 'changan' ? '【风波骤起】' : '【局势突变】';
+      world.environment.headline = `${headlineTag}${parsed.headline.trim().slice(0, 42)}`;
     }
 
     const ev: WorldEvent = {
@@ -2150,7 +2179,7 @@ export class CognitiveCore {
       clockLabel: world.environment.clockLabel,
       kind: 'milestone',
       title: `局势演化：${parsed.eventTitle.trim().slice(0, 24)}`,
-      description: `${parsed.eventDescription.trim()}（由 ${aiRes.model || 'AI'} 实时因果推演）`,
+      description: parsed.eventDescription.trim(),
       actorIds: newPosts.slice(0, 3).map((p) => p.authorId),
       impact: { order: dOrder, trust: dTrust, resources: dRes, panic: dPanic },
       severity: Math.abs(dPanic) >= 4 || Math.abs(dTrust) >= 4 ? 'high' : 'medium',

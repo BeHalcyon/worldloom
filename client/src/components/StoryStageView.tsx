@@ -913,7 +913,7 @@ export const StoryStageView: React.FC<Props> = ({
     }
   };
 
-  const topFateCards = world.fateCards.slice(0, 3);
+  const topFateCards = world.fateCards;
   const clues = world.clues || [];
   const budget = world.fateBudget;
   const mySpeakerLabel =
@@ -1410,7 +1410,10 @@ export const StoryStageView: React.FC<Props> = ({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: `repeat(${Math.max(1, topFateCards.length)}, minmax(0, 1fr))`,
+                  gridTemplateColumns:
+                    topFateCards.length <= 3
+                      ? `repeat(${Math.max(1, topFateCards.length)}, minmax(0, 1fr))`
+                      : 'repeat(auto-fit, minmax(175px, 1fr))',
                   gap: 9,
                 }}
               >

@@ -248,6 +248,9 @@ export const App: React.FC = () => {
       if (msg.type === 'world_state' || msg.type === 'tick_delta') {
         if (msg.payload.worldId !== activeWorldIdRef.current) return;
         setWorld(msg.payload);
+        // Clear completed streaming thought overlay so it never lingers over the 2.5D map!
+        setLiveThoughtToast(null);
+        if (thoughtTimerRef.current) window.clearTimeout(thoughtTimerRef.current);
         if (msg.type === 'tick_delta') soundscape.tick();
       } else if (msg.type === 'thought_stream') {
         if (msg.payload.worldId !== activeWorldIdRef.current) return;
@@ -257,7 +260,7 @@ export const App: React.FC = () => {
           text: prev && prev.npcName === msg.payload.npcName ? prev.text + msg.payload.delta : msg.payload.delta,
         }));
         if (thoughtTimerRef.current) window.clearTimeout(thoughtTimerRef.current);
-        thoughtTimerRef.current = window.setTimeout(() => setLiveThoughtToast(null), 3500);
+        thoughtTimerRef.current = window.setTimeout(() => setLiveThoughtToast(null), 2400);
       } else if (msg.type === 'confrontation_event') {
         if (msg.payload.worldId !== activeWorldIdRef.current) return;
         lastConfrontationIdRef.current = msg.payload.scene.id;
@@ -735,12 +738,13 @@ export const App: React.FC = () => {
               className="toast-banner"
               style={{
                 position: 'absolute',
-                top: 62,
-                right: 18,
-                left: 'auto',
+                top: 56,
+                left: '50%',
+                right: 'auto',
                 bottom: 'auto',
-                transform: 'none',
-                maxWidth: 360,
+                transform: 'translateX(-50%)',
+                maxWidth: 420,
+                pointerEvents: 'none',
                 borderColor: toast.level === 'crisis' ? '#E05A47' : 'var(--border-gold)',
               }}
             >

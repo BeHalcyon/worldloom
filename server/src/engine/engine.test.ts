@@ -756,6 +756,7 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
     const worldA = engine.createWorldFromScenario(ming);
     expect(worldA.scenarioLedger?.length).toBe(4);
     expect(worldA.institutionalRules?.length).toBe(4);
+    expect(worldA.environment.clockLabel).toContain('第一日');
     const huRole = worldA.playableRoles!.find((r) => r.npcId === 'npc_huzongxian')!;
     engine.updateSettings(worldA.worldId, {
       playMode: 'player',
@@ -820,12 +821,25 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
     }
     const finishedA = engine.getWorld(worldA.worldId)!;
     expect(finishedA.status).toBe('completed');
+    expect(finishedA.environment.clockLabel).toContain('第七日');
     expect(dilemmaTicksA).toEqual([2, 5, 8]);
     expect(finishedA.ending?.ending.id).toBe('ending_ming_grain_for_silk');
     expect(finishedA.ending?.ending.rank).toBe('S');
+    expect(finishedA.ending?.missionCompleted).toBe(true);
 
     const reportA = await oracle.generateReport(finishedA);
     expect(reportA.executiveSummary).toContain('西洋丝绸进度');
+
+    // Verify attachReport NEVER prepends static verdict onto a standalone AI zinger verdict!
+    const customAiText = '你在新安江堤前硬生生勒住缰绳，借平价官粮破开硬账本死结，险中求胜。';
+    const syncedAiRep = engine.attachReport(worldA.worldId, {
+      ...reportA,
+      executiveSummary: customAiText,
+      aiVerdict: customAiText,
+      engineUsed: 'gemini-4-neon-medium',
+    });
+    expect(syncedAiRep.aiVerdict).toBe(customAiText);
+    expect(syncedAiRep.executiveSummary).toBe(customAiText);
 
     // --- Path B: Historical Slip / Catastrophe (堤毁民变·东南危殆) ---
     const worldB = engine.createWorldFromScenario(ming);
@@ -882,8 +896,22 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
       finishedB.ending?.ending.epilogue || '',
     ].join('\n');
 
-    // ZERO Qing Dynasty 「密折」 anachronisms, ZERO Tang Chang'an leaks, ZERO modern jargon!
-    expect(fullMingCorpus).not.toMatch(/密折|西市米价|一百零八坊|长安西市|西市风波|KPI|期权窗口|热搜词条|裁员大名单/);
+    // ZERO Qing Dynasty 「密折」, ZERO Tang Chang'an leaks, ZERO modern jargon, ZERO public secret confessions!
+    expect(fullMingCorpus).not.toMatch(
+      /密折|西市米价|一百零八坊|长安西市|西市风波|KPI|期权窗口|热搜词条|裁员大名单|带节奏|破防抉择|彻底破防|白手套|实时因果推演|分水堤一决、水淹两县/
+    );
+    // Role-consistency checks: peasant Qi Dazhu NEVER claims 朝廷命官/题本; upright officials NEVER defend 严府与司礼监!
+    const allConfs = [...(finishedA.confrontations || []), ...(finishedB.confrontations || [])];
+    for (const c of allConfs) {
+      for (const ex of c.exchanges) {
+        if (ex.speakerId === 'npc_qidazhu') {
+          expect(ex.speech).not.toMatch(/朝廷命官|八百里加急题本/);
+        }
+        if (['npc_hairui', 'npc_tanlun', 'npc_huzongxian', 'npc_shenyishi'].includes(ex.speakerId)) {
+          expect(ex.speech).not.toContain('严府与司礼监这本难念的经');
+        }
+      }
+    }
 
     engine.disposeAll();
   });
