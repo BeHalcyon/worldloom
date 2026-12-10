@@ -1,0 +1,1592 @@
+import type { ClueItem, CrisisDilemma, WorldState } from '@worldloom/shared';
+
+export interface DilemmaBlueprint extends CrisisDilemma {
+  /** Earliest tick when this dilemma may trigger */
+  minTick: number;
+  /** Optional dynamic condition that elevates priority when met */
+  triggerCondition?: (world: WorldState) => boolean;
+}
+
+export interface ClueBlueprint extends Omit<ClueItem, 'discoveredAtTick' | 'usedInConfrontation'> {
+  scenarioId: string;
+  /** Optional hint keywords that unlock this clue during player dialogue */
+  keywords: string[];
+}
+
+// ============================================================================
+// DISCOVERABLE CLUES & EVIDENCE DOSSIER BY SCENARIO
+// ============================================================================
+
+export const SCENARIO_CLUES: ClueBlueprint[] = [
+  // ---- Layoff Eve (星云大厦) ------------------------------------------------
+  {
+    id: 'clue_layoff_printer_log',
+    scenarioId: 'layoff_eve',
+    title: '茶水间打印机任务日志',
+    summary: '打印时间戳为 08:17，提交账号隶属顶层总裁办秘书组，文档原名为《Q3_人力重整_22pct_终版.pdf》而非网传的30%。',
+    sourceNpcId: 'npc_gossip_pm',
+    sourceNpcName: '周可可',
+    targetNpcId: 'npc_vp',
+    zoneId: 'coffee_bar',
+    reliability: 'verified',
+    keywords: ['打印', '名单', '30%', '草稿', '总裁办'],
+  },
+  {
+    id: 'clue_layoff_audit_export',
+    scenarioId: 'layoff_eve',
+    title: 'HR系统批量导出审计截图',
+    summary: '安全工程师许默保留的日志显示：今早 07:42 有人批量导出了286名研发人员的期权归属倒计时表，且刻意筛选了“距行权<15天”字段。',
+    sourceNpcId: 'npc_dba',
+    sourceNpcName: '许默',
+    targetNpcId: 'npc_vp',
+    zoneId: 'server_room',
+    reliability: 'smoking_gun',
+    keywords: ['日志', '期权', '权限', '导出', '后台', '审计'],
+  },
+  {
+    id: 'clue_layoff_cto_counterplan',
+    scenarioId: 'layoff_eve',
+    title: 'CTO 的高管降薪保研草案',
+    summary: '林深昨晚连夜发给董事会的加密备忘录：提议高管整体降薪40%并砍掉非核心外包，以保住全部一线核心研发团队。',
+    sourceNpcId: 'npc_cto',
+    sourceNpcName: '林深',
+    targetNpcId: 'npc_tech_lead',
+    zoneId: 'exec_lounge',
+    reliability: 'verified',
+    keywords: ['CTO', '林深', '降薪', '出走', '投资人'],
+  },
+  {
+    id: 'clue_layoff_headhunter_bounty',
+    scenarioId: 'layoff_eve',
+    title: '猎头竞品定向挖角佣金单',
+    summary: '顾明轩遗落在咖啡吧的加密日程表暴露：他故意散布“CTO套现离场”谣言，只为制造恐慌趁低价打包挖走星云推理集群骨干。',
+    sourceNpcId: 'npc_pr_dir',
+    sourceNpcName: '唐镜',
+    targetNpcId: 'npc_headhunter',
+    zoneId: 'lobby_press',
+    reliability: 'smoking_gun',
+    keywords: ['猎头', '挖角', '顾明轩', '谣言', '竞品'],
+  },
+  {
+    id: 'clue_layoff_hrbp_list',
+    scenarioId: 'layoff_eve',
+    title: '苏婉锁在抽屉里的N+2争取笺',
+    summary: 'HRBP苏婉在谈话室密记：她已悄悄向法务核实了“卡期权裁员”的仲裁败诉风险，试图借此逼沈致远提高补偿标准。',
+    sourceNpcId: 'npc_hrbp',
+    sourceNpcName: '苏婉',
+    targetNpcId: 'npc_hrbp',
+    zoneId: 'hr_glassbox',
+    reliability: 'verified',
+    keywords: ['补偿', 'N+2', '约谈', '名单', '仲裁'],
+  },
+  {
+    id: 'clue_layoff_root_key',
+    scenarioId: 'layoff_eve',
+    title: '生产集群运维交接隐患备忘',
+    summary: '天台拾获的架构笔记证实：如果周五强行冻结陆燃团队权限，推理集群将在72小时内因证书自动轮换失败而全线宕机。',
+    sourceNpcId: 'npc_tech_lead',
+    sourceNpcName: '陆燃',
+    targetNpcId: 'npc_vp',
+    zoneId: 'smoking_balcony',
+    reliability: 'smoking_gun',
+    keywords: ['集群', '宕机', '代码', '密钥', '陆燃'],
+  },
+
+  // ---- FrostRing-7 (霜环七号) ----------------------------------------------
+  {
+    id: 'clue_frost_vault_manifest',
+    scenarioId: 'frost_ring',
+    title: 'C区秘库真实物资清册',
+    summary: '书记官周文渊的备份账本证实：C区并非高官享乐库，而是秦寒山预留的“救援延迟7日保底火种”——含200箱压缩口粮与14组医用高效滤芯。',
+    sourceNpcId: 'npc_clerk',
+    sourceNpcName: '周文渊',
+    targetNpcId: 'npc_governor',
+    zoneId: 'council_chamber',
+    reliability: 'smoking_gun',
+    keywords: ['C区', '账本', '口粮', '滤芯', '秘库'],
+  },
+  {
+    id: 'clue_frost_flare_photo',
+    scenarioId: 'frost_ring',
+    title: '地表东南方破冰车信号弹记录',
+    summary: '侦察员陆远行头盔记录仪拍到了零下60度雪原东南方向40公里处的橙色信号弹，直接戳穿“救援全军覆没”的末日谣言。',
+    sourceNpcId: 'npc_scout',
+    sourceNpcName: '陆远行',
+    targetNpcId: 'npc_preacher',
+    zoneId: 'airlock_gate',
+    reliability: 'smoking_gun',
+    keywords: ['救援', '车队', '信号', '电台', '地表'],
+  },
+  {
+    id: 'clue_frost_blackmarket_duct',
+    scenarioId: 'frost_ring',
+    title: '黑市通风管走私路径图',
+    summary: '水培温室暗格查获的扳手与滤芯包装证明：黑鼠阿九正用C区废弃通风管倒卖偷来的医疗站止痛药与备用氧气滤芯。',
+    sourceNpcId: 'npc_doctor',
+    sourceNpcName: '白芷',
+    targetNpcId: 'npc_smuggler',
+    zoneId: 'hydro_dome',
+    reliability: 'smoking_gun',
+    keywords: ['黑市', '滤芯', '通风管', '药品', '阿九'],
+  },
+  {
+    id: 'clue_frost_guard_sister',
+    scenarioId: 'frost_ring',
+    title: '医疗站重症吸氧床位名单',
+    summary: '白芷医师的病历表显示，治安队长霍刚的亲妹妹与林素心的女儿同在重症缺氧观察室，若24小时内不换滤芯后果不堪设想。',
+    sourceNpcId: 'npc_mother',
+    sourceNpcName: '林素心',
+    targetNpcId: 'npc_sec_cap',
+    zoneId: 'med_clinic',
+    reliability: 'verified',
+    keywords: ['妹妹', '医疗', '孩子', '吸氧', '霍刚'],
+  },
+  {
+    id: 'clue_frost_valve_pressure',
+    scenarioId: 'frost_ring',
+    title: '供氧塔结晶压力临界报告',
+    summary: '陈工测算：只要再撑36小时且不发生停堆抗议，除霜班组就能将供氧效率从68%修复至86%。',
+    sourceNpcId: 'npc_reactor_eng',
+    sourceNpcName: '陈工',
+    targetNpcId: 'npc_miner_boss',
+    zoneId: 'reactor_core',
+    reliability: 'verified',
+    keywords: ['反应堆', '供氧', '压力', '停堆', '结冰'],
+  },
+
+  // ---- Echo Valley (回声谷) ------------------------------------------------
+  {
+    id: 'clue_echo_audio_splice',
+    scenarioId: 'echo_valley',
+    title: '排污录音 AI 合成频谱鉴定报告',
+    summary: '《回声日报》频谱比对证实：网传18秒“鱼群绝迹”录音存在明显的4.2kHz神经声码器拼接痕迹，系伪造引流素材。',
+    sourceNpcId: 'npc_journalist',
+    sourceNpcName: '林知微',
+    targetNpcId: 'npc_podcaster',
+    zoneId: 'newsroom',
+    reliability: 'smoking_gun',
+    keywords: ['录音', '频谱', 'AI', '伪造', '排污'],
+  },
+  {
+    id: 'clue_echo_thermal_report',
+    scenarioId: 'echo_valley',
+    title: '财团隐瞒的2℃海水升温内部环评',
+    summary: '苏博士从财团展厅技术白皮书附录中发现：若使用廉价开式冷却，港湾表层水温将升高2℃，改用闭式零排系统仅需财团多掏两千万。',
+    sourceNpcId: 'npc_scientist',
+    sourceNpcName: '苏博士',
+    targetNpcId: 'npc_lobbyist',
+    zoneId: 'tech_pavilion',
+    reliability: 'smoking_gun',
+    keywords: ['环评', '升温', '闭式', '冷却', '海水'],
+  },
+  {
+    id: 'clue_echo_podcast_raw',
+    scenarioId: 'echo_valley',
+    title: '阿K 嘲笑听众的未剪辑后台音频',
+    summary: '剪辑师小葵留存的原始录屏中，阿K亲口说：“管他港口卖不卖，只要镇民互相骂街，我今晚直播打赏就能破十万！”',
+    sourceNpcId: 'npc_blogger',
+    sourceNpcName: '小葵',
+    targetNpcId: 'npc_podcaster',
+    zoneId: 'podcast_loft',
+    reliability: 'smoking_gun',
+    keywords: ['阿K', '打赏', '剪辑', '素材', '阴谋论'],
+  },
+  {
+    id: 'clue_echo_mayor_fund',
+    scenarioId: 'echo_valley',
+    title: '镇长拟定的30%渔民转型兜底条款',
+    summary: '市政厅草案证实镇长并未收受土地回扣，反而一直在与财团谈判将30%土地收益永久划入渔民转型与中学教育基金。',
+    sourceNpcId: 'npc_mayor',
+    sourceNpcName: '温明哲',
+    targetNpcId: 'npc_guild_chief',
+    zoneId: 'town_hall',
+    reliability: 'verified',
+    keywords: ['回扣', '基金', '渔民', '财政', '镇长'],
+  },
+  {
+    id: 'clue_echo_guild_bottomline',
+    scenarioId: 'echo_valley',
+    title: '海伯在灯塔咖啡馆写下的共管底线',
+    summary: '咖啡馆主理人许念透露：老船长陈守义并非死硬守旧，只要写入“闭式零排+渔港共管席位+渔船贴息”，他愿意坐下来谈。',
+    sourceNpcId: 'npc_cafe_owner',
+    sourceNpcName: '许念',
+    targetNpcId: 'npc_mayor',
+    zoneId: 'harbor_cafe',
+    reliability: 'verified',
+    keywords: ['海伯', '共管', '渔港', '咖啡馆', '和解'],
+  },
+
+  // ---- Chang'an Grain (长安米市) -------------------------------------------
+  {
+    id: 'clue_changan_canal_dispatch',
+    scenarioId: 'changan_grain',
+    title: '洛阳急递铺真迹水文官文',
+    summary: '驿卒陈快马拼死护回的加盖朱印公文证实：江南漕船仅因暴雨滞留两日，目前已全线通航，后日午时即可抵长安！',
+    sourceNpcId: 'npc_messenger',
+    sourceNpcName: '陈快马',
+    targetNpcId: 'npc_merchant_lord',
+    zoneId: 'south_gate',
+    reliability: 'smoking_gun',
+    keywords: ['漕船', '水文', '文书', '驿站', '断粮'],
+  },
+  {
+    id: 'clue_changan_granary_ledger',
+    scenarioId: 'changan_grain',
+    title: '常平仓陈米换新米密账',
+    summary: '微服御史狄铁面查获的密账显示：孙仓曹过去三年私下将官仓三成新米挪借给沈万贯高价倒卖，换入陈米充数。',
+    sourceNpcId: 'npc_censor',
+    sourceNpcName: '狄铁面',
+    targetNpcId: 'npc_granary_clerk',
+    zoneId: 'imperial_granary',
+    reliability: 'smoking_gun',
+    keywords: ['官仓', '亏空', '陈米', '孙仓曹', '密账'],
+  },
+  {
+    id: 'clue_changan_leverage_note',
+    scenarioId: 'changan_grain',
+    title: '西市钱庄三万贯高息拆借契',
+    summary: '醉月茶肆打听到的票号底细：沈万贯以全部六成粮铺作抵押向钱算盘借了三万贯高利贷扫粮，只要米价回落三成他立刻爆仓破产！',
+    sourceNpcId: 'npc_storyteller',
+    sourceNpcName: '柳三寸',
+    targetNpcId: 'npc_merchant_lord',
+    zoneId: 'teahouse',
+    reliability: 'smoking_gun',
+    keywords: ['钱庄', '借贷', '杠杆', '沈万贯', '爆仓'],
+  },
+  {
+    id: 'clue_changan_caravan_deal',
+    scenarioId: 'changan_grain',
+    title: '关中商队两百车麦粉平粜意向',
+    summary: '青禾粮庄林素衣已与阿史那商队初步议定：若京兆府豁免入城商税，两百车陇右新麦明日一早即可直入西市平价开卖。',
+    sourceNpcId: 'npc_good_merchant',
+    sourceNpcName: '林素衣',
+    targetNpcId: 'npc_magistrate',
+    zoneId: 'grain_market',
+    reliability: 'verified',
+    keywords: ['商队', '麦粉', '免税', '青禾', '平价'],
+  },
+  {
+    id: 'clue_changan_artisan_petition',
+    scenarioId: 'changan_grain',
+    title: '百工坊三百工匠联名血书',
+    summary: '铁匠赵大锤与太学生顾长风已拟好联名请愿书，若明日日落前仍不见官米或平价麦粉，全坊将击响鼓楼大鼓包围米行。',
+    sourceNpcId: 'npc_scholar',
+    sourceNpcName: '顾长风',
+    targetNpcId: 'npc_magistrate',
+    zoneId: 'drum_plaza',
+    reliability: 'verified',
+    keywords: ['工匠', '请愿', '鼓楼', '民变', '米价'],
+  },
+];
+
+// ============================================================================
+// BRANCHING CRISIS DILEMMAS BY SCENARIO (Frostpunk / Suzerain / Disco Elysium)
+// ============================================================================
+
+export const SCENARIO_DILEMMAS: DilemmaBlueprint[] = [
+  // ======================== 1. LAYOFF EVE (5 Dilemmas) =======================
+  {
+    id: 'dil_layoff_1_printer_storm',
+    scenarioId: 'layoff_eve',
+    minTick: 3,
+    title: '茶水间“30%名单”发酵：高管静默还是全员摊牌？',
+    subtitle: 'CRISIS DILEMMA · 01',
+    urgency: 'high',
+    speakerNpcId: 'npc_hrbp',
+    speakerName: '苏婉',
+    speakerRole: '高级HRBP',
+    zoneId: 'hr_glassbox',
+    story:
+      '不到三小时，那半页打印机残页已经被拍成高清图传遍了每一个技术群。研发工位大厅里没人再敲代码，所有人都在盯着顶层总裁办的电梯。苏婉攥着真正的名单文件夹推开会议室门，声音发紧：“沈总要求封锁消息直到周五下班，可脉脉热榜已经在倒计时了——再不表态，今晚核心团队就会散！”',
+    quote: '“要么现在就把真相和补偿标准亮在阳光下，要么就得准备好迎接一场彻底失控的公关海啸。”',
+    choices: [
+      {
+        id: 'ch_layoff1_transparent',
+        label: '召开全员紧急答疑会，承认瘦身但承诺 N+3 透明补偿',
+        stanceTag: '公开透明',
+        description: '打破高管沉默，提前公开真实瘦身比例（18%）并保证已满半年期权按比例折现，代价是现金流骤减且触怒强硬董事。',
+        riskHint: '信任 +14 · 恐慌 -12 · 士气 +10 / 资源 -12 · 高管压力上升',
+        immediateEffects: {
+          vitals: { trust: 14, panic: -12, morale: 10, resources: -12, order: 4 },
+          ruleDelta: { informationTransparency: 18, rumorVirality: -14 },
+          npcMoodShift: [
+            { npcId: 'npc_hrbp', mood: 'hopeful', stress: -14, trust: 12 },
+            { npcId: 'npc_vp', mood: 'angry', anger: 15, stress: 10 },
+            { npcId: 'npc_cto', mood: 'hopeful', hope: 14, trust: 10 },
+          ],
+          relationshipDelta: [
+            { fromNpcId: 'npc_cto', toNpcId: 'npc_vp', delta: -12 },
+            { fromNpcId: 'npc_tech_lead', toNpcId: 'npc_cto', delta: 12 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_layoff_hrbp_list')!,
+          outcomeHeadline: '【全员摊牌】星云管理层提前公布透明补偿底线，工位区紧绷神经初现松动',
+          outcomeNarrative: '坦诚虽然令账面现金流瞬间承压，却硬生生掐灭了“卡期权血洗30%”的最毒流言。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：董事会质询补偿成本超支',
+          description: '强硬派投资人来电质问高额N+3方案吞噬了三个月跑道资金，要求立刻证明研发交付效率。',
+          vitals: { resources: -6, trust: 5 },
+          headline: '【董事施压】慷慨补偿换来人心稳定，但资本方开始盯紧现金流红线',
+        },
+      },
+      {
+        id: 'ch_layoff1_deny',
+        label: '发布严正辟谣信，启动IT水印溯源追查泄密者',
+        stanceTag: '铁腕维稳',
+        description: '将残页定性为“废弃的早期压力测试草稿”，同时由安全部门排查打印日志震慑内网传播。',
+        riskHint: '秩序 +12 · 资源 +4 / 信任 -14 · 恐慌 +10 · 谣言反噬',
+        immediateEffects: {
+          vitals: { order: 12, resources: 4, trust: -14, panic: 10, morale: -10 },
+          ruleDelta: { orderEnforcement: 16, informationTransparency: -14 },
+          npcMoodShift: [
+            { npcId: 'npc_vp', mood: 'scheming', stress: -8 },
+            { npcId: 'npc_union_fe', mood: 'angry', anger: 18, trust: -15 },
+            { npcId: 'npc_gossip_pm', mood: 'panicked', fear: 20 },
+          ],
+          spawnRumor: {
+            title: 'IT正在查聊天记录抓内鬼',
+            content: '高层非但不解释裁员，反而开始查全员打印机与内网聊天水印，人人自危！',
+            truthfulness: 75,
+            virality: 88,
+            emotionalCharge: 'anger',
+          },
+          outcomeHeadline: '【强硬辟谣】总裁办定性残页为伪造并启动泄密溯源，内网匿名区瞬间炸锅',
+          outcomeNarrative: '高压追查短暂压住了公开议论，但私聊群里的愤怒与不信任像干柴一样被彻底点着。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：核心骨干私下接通猎头热线',
+          description: '溯源查内鬼令多位资深工程师寒心，中庭咖啡吧与大堂里的猎头预约排到了深夜。',
+          vitals: { trust: -8, resources: -6, panic: 7 },
+          headline: '【信任反噬】查内鬼令老员工心寒，多位技术骨干被目击与猎头密谈',
+        },
+      },
+      {
+        id: 'ch_layoff1_secret_buyout',
+        label: '私下定向稳住核心架构师，对外继续冷处理',
+        stanceTag: '分化拉拢',
+        description: '给陆燃、韩景川等前10%王牌密发留任奖金承诺，换取生产集群安全，而对普通员工保持沉默。',
+        riskHint: '资源 -5 · 秩序 +6 / 信任 -8 · 基层工团愤怒暴涨（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { order: 6, resources: -5, trust: -8, panic: 6, morale: -6 },
+          npcMoodShift: [
+            { npcId: 'npc_algo_eng', mood: 'calm', hope: 14, fear: -12 },
+            { npcId: 'npc_union_fe', mood: 'angry', anger: 16 },
+            { npcId: 'npc_intern', mood: 'panicked', fear: 18 },
+          ],
+          relationshipDelta: [
+            { fromNpcId: 'npc_union_fe', toNpcId: 'npc_tech_lead', delta: -18 },
+            { fromNpcId: 'npc_vp', toNpcId: 'npc_algo_eng', delta: 20 },
+          ],
+          outcomeHeadline: '【秘密分化】核心大牛获密信安抚，基层与实习生则陷入更深的被弃焦虑',
+          outcomeNarrative: '管理层暂时按住了核心集群的风险，却在大厦内部撕开了一道刺眼的阶层裂口。',
+        },
+        delayedRipple: {
+          delayTicks: 4,
+          title: '余波：“少数人有留任奖”消息走漏',
+          description: '分化安抚的截图还是传到了天台吸烟角，基层自救联盟的怒火转向了整个高层。',
+          vitals: { order: -9, morale: -8, panic: 8 },
+          headline: '【分化败露】秘密留任奖金曝光，基层自救联盟酝酿联合抵制',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_layoff_2_server_leverage',
+    scenarioId: 'layoff_eve',
+    minTick: 8,
+    triggerCondition: (w) => w.environment.vitals.panic >= 52 || w.environment.vitals.trust <= 46,
+    title: '核心机房对峙：陆燃手握生产集群密钥',
+    subtitle: 'CRISIS DILEMMA · 02',
+    urgency: 'critical',
+    speakerNpcId: 'npc_tech_lead',
+    speakerName: '陆燃',
+    speakerRole: '首席基础架构师',
+    zoneId: 'server_room',
+    story:
+      '核心机房低温风扇呼啸。陆燃把工牌拍在机柜上，身后站着脸色铁青的数据库工程师许默：“距离我们这批老员工的期权行权只剩11天。如果今天下午没有书面加速归属承诺，我们就按合规流程休年假——明天早高峰百万QPS流量进来，谁爱值班谁去值班。”',
+    quote: '“八个月通宵扛集群的时候叫我们合伙人，临行权十一天叫我们冗余成本？”',
+    choices: [
+      {
+        id: 'ch_layoff2_vest_promise',
+        label: '由CTO林深担保，签署“核心研发期权不受裁员影响”协议',
+        stanceTag: '兑现契约',
+        description: '正面回应技术团队尊严，立刻拆解机房停摆雷区，但将大幅抬高公司财务兑付成本。',
+        riskHint: '信任 +16 · 士气 +14 · 恐慌 -14 / 资源 -14',
+        immediateEffects: {
+          vitals: { trust: 16, morale: 14, panic: -14, resources: -14, order: 8 },
+          npcMoodShift: [
+            { npcId: 'npc_tech_lead', mood: 'hopeful', anger: -24, trust: 22, stress: -18 },
+            { npcId: 'npc_dba', mood: 'calm', fear: -18, trust: 16 },
+            { npcId: 'npc_cto', mood: 'hopeful', hope: 16 },
+          ],
+          relationshipDelta: [
+            { fromNpcId: 'npc_tech_lead', toNpcId: 'npc_cto', delta: 18 },
+            { fromNpcId: 'npc_tech_lead', toNpcId: 'npc_vp', delta: 10 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_layoff_cto_counterplan')!,
+          outcomeHeadline: '【契约守诺】林深现场签字保障研发期权归属，核心机房危机化险为夷',
+          outcomeNarrative: '陆燃重新戴回工牌坐回控制台，整个研发大厅爆发出罕见的掌声。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：产品与运营线要求同等待遇',
+          description: '研发获签期权保障后，其他部门开始集体要求签署同等书面承诺，管理层谈判压力陡增。',
+          vitals: { resources: -5, morale: 6 },
+        },
+      },
+      {
+        id: 'ch_layoff2_revoke_access',
+        label: '强硬吊销陆燃机房门禁，紧急调派外包接管',
+        stanceTag: '强行接管',
+        description: '绝不向“技术挟持”低头，立刻由安保收回权限并冻结账号，冒着线上大面积故障的风险立威。',
+        riskHint: '秩序 +8 / 信任 -18 · 恐慌 +16 · 资源 -10 · 极高宕机风险',
+        immediateEffects: {
+          vitals: { order: 8, trust: -18, panic: 16, resources: -10, morale: -16 },
+          ruleDelta: { orderEnforcement: 18 },
+          npcMoodShift: [
+            { npcId: 'npc_tech_lead', mood: 'angry', anger: 28, trust: -30 },
+            { npcId: 'npc_dba', mood: 'panicked', fear: 24, anger: 18 },
+            { npcId: 'npc_headhunter', mood: 'hopeful', hope: 22 },
+          ],
+          outcomeHeadline: '【机房夺权】陆燃权限被当场冻结，全大厦研发团队陷入哗然！',
+          outcomeNarrative: '保安送走首席架构师的画面被拍成短视频，短短十分钟冲上科技圈头条。',
+        },
+        delayedRipple: {
+          delayTicks: 2,
+          title: '余波：推理集群证书轮换失败引发502雪崩！',
+          description: '正如陆燃警告，无人知晓的底层定时任务在午后触发异常，大客户API全线报错。',
+          vitals: { resources: -14, order: -12, panic: 14 },
+          headline: '【系统雪崩】接管后核心推理集群大面积宕机，大客户索赔电话打爆前台',
+        },
+      },
+      {
+        id: 'ch_layoff2_expose_audit',
+        label: '亮出《审计导出铁证》倒逼总裁办与技术派坐回谈判桌',
+        stanceTag: '证据破局',
+        description: '利用已掌握的后台异常导出证据迫使沈致远放弃卡期权算盘，促成高管降薪+研发留任的折中协议！',
+        riskHint: '信任 +18 · 秩序 +12 · 恐慌 -16 · 公信力 +10（需线索：审计截图 或 消耗 2 命运点）',
+        fateCost: 2,
+        requiredClueId: 'clue_layoff_audit_export',
+        immediateEffects: {
+          vitals: { trust: 18, order: 12, panic: -16, morale: 14, resources: -4 },
+          ruleDelta: { informationTransparency: 20 },
+          credibilityDelta: 10,
+          npcMoodShift: [
+            { npcId: 'npc_vp', mood: 'anxious', fear: 18, stress: 16 },
+            { npcId: 'npc_tech_lead', mood: 'determined', anger: -20, trust: 20 },
+          ],
+          outcomeHeadline: '【铁证和解】后台筛选证据迫使高管让步，总裁办与研发签下体面共生协议',
+          outcomeNarrative: '铁证面前无人再敢耍花招，沈致远被迫接受林深的高管降薪换留任方案。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_layoff_3_media_ambush',
+    scenarioId: 'layoff_eve',
+    minTick: 13,
+    title: '大堂媒体狙击：江晚照的十万+爆文只差按下发布键',
+    subtitle: 'CRISIS DILEMMA · 03',
+    urgency: 'critical',
+    speakerNpcId: 'npc_reporter',
+    speakerName: '江晚照',
+    speakerRole: '知名科技自媒体主笔',
+    zoneId: 'lobby_press',
+    story:
+      '星云大厦一楼玻璃大堂外飘着霓虹细雨。公关总监唐镜脸色煞白地拦在旋转门前——知名自媒体主笔江晚照正举着手机，草稿箱里躺着《百亿AI神话崩塌前夜：星云血裁与期权骗局》。“我有两位内部线人录音，十五分钟内没官方独家回应，我就直接全网推送！”',
+    quote: '“要么给我一句配得上头条的真话，要么今晚八点热搜第一见。”',
+    choices: [
+      {
+        id: 'ch_layoff3_open_interview',
+        label: '接受江晚照公开直播专访，坦承转型阵痛并公开承诺底线',
+        stanceTag: '险中求胜',
+        description: '化被动为主动，让媒体直接监督公司履行公平补偿与研发保护，彻底抢占叙事制高点。',
+        riskHint: '信任 +14 · 恐慌 -10 · 透明度 +16 / 短期估值波动（资源 -8）',
+        immediateEffects: {
+          vitals: { trust: 14, panic: -10, morale: 10, resources: -8, order: 6 },
+          ruleDelta: { informationTransparency: 16, rumorVirality: -16 },
+          npcMoodShift: [
+            { npcId: 'npc_reporter', mood: 'calm', anger: -12, trust: 18 },
+            { npcId: 'npc_pr_dir', mood: 'hopeful', stress: -18 },
+          ],
+          outcomeHeadline: '【逆风专访】星云罕见开放媒体直击转型细节，舆论风向由声讨转向理性观望',
+          outcomeNarrative: '江晚照改写了标题——《直面寒冬的独角兽：星云大厦透明改革实录》。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：口碑反转吸引新战投接触',
+          description: '体面处理危机的报道赢得行业尊重，一家重视长期主义的机构主动发来融资意向。',
+          vitals: { resources: 10, morale: 8, trust: 6 },
+        },
+      },
+      {
+        id: 'ch_layoff3_legal_threat',
+        label: '发送律师函警告并动用公关撤稿施压',
+        stanceTag: '强力控评',
+        description: '以“侵犯商业秘密与诽谤”威胁江晚照删稿，并紧急联络平台公关压制热搜。',
+        riskHint: '秩序 +6 / 信任 -16 · 恐慌 +12 · 极易引发全网“史翠珊效应”大爆发',
+        immediateEffects: {
+          vitals: { order: 6, trust: -16, panic: 12, morale: -12 },
+          ruleDelta: { rumorVirality: 16, informationTransparency: -14 },
+          npcMoodShift: [
+            { npcId: 'npc_reporter', mood: 'angry', anger: 26 },
+            { npcId: 'npc_pr_dir', mood: 'anxious', stress: 18 },
+          ],
+          outcomeHeadline: '【律师函反噬】星云强硬发函威慑媒体，截图反被全网二次疯转！',
+          outcomeNarrative: '封口失败演变成全网群嘲，连大堂外的路人都在刷“星云大厦今晚谁走人”。',
+        },
+        delayedRipple: {
+          delayTicks: 2,
+          title: '余波：多家官媒跟进评论职场契约精神',
+          description: '公关危机全面破圈，客户续约团队电话被打爆。',
+          vitals: { resources: -10, trust: -10, panic: 10 },
+        },
+      },
+      {
+        id: 'ch_layoff3_redirect_headhunter',
+        label: '向江晚照抛出“竞品雇猎头恶意造谣挖角”的独家反杀料',
+        stanceTag: '移花接木',
+        description: '把舆论炮火精准引向在咖啡吧造谣搅局的顶级猎头顾明轩与幕后竞品，转移公众视线。',
+        riskHint: '恐慌 -8 · 秩序 +10 · 信任 +6 / 猎头派彻底反目（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { order: 10, panic: -8, trust: 6, resources: 4 },
+          npcMoodShift: [
+            { npcId: 'npc_headhunter', mood: 'panicked', fear: 28, anger: 24 },
+            { npcId: 'npc_reporter', mood: 'determined', hope: 16 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_layoff_headhunter_bounty')!,
+          outcomeHeadline: '【舆论反杀】爆文转向起底“恶意造谣猎头产业链”，星云内部短暂一致对外',
+          outcomeNarrative: '顾明轩被大堂安保礼貌请出大楼，员工们的怒火暂时被外部黑手分流。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_layoff_4_final_friday',
+    scenarioId: 'layoff_eve',
+    minTick: 18,
+    title: '周五黎明终极投票：重组新章还是彻底分裂？',
+    subtitle: 'CRISIS DILEMMA · FINALE',
+    urgency: 'critical',
+    speakerNpcId: 'npc_cto',
+    speakerName: '林深',
+    speakerRole: '联合创始人兼CTO',
+    zoneId: 'exec_lounge',
+    story:
+      '距离周五下午六点最终截止线只剩最后几个小时。总裁办长桌两侧坐着沈致远、林深、陆燃与员工代表陈野。窗外城市渐亮，所有人的眼睛都通红。桌上摆着三份截然不同的终极方案——这一签，将决定星云科技在史书里的结局。',
+    quote: '“三十六小时的暗战该收官了。我们要保住估值报表，还是要保住这群造梦的人？”',
+    choices: [
+      {
+        id: 'ch_layoff4_shared_sacrifice',
+        label: '签署《全员共克时艰宪章》：高管降薪40% + 零暴力裁员 + 透明期权池',
+        stanceTag: '破晓共识',
+        description: '用管理层的真金白银换取全员空前凝聚，彻底粉碎谣言与内耗，代价是短期储备金大幅收缩。',
+        riskHint: '信任 +20 · 士气 +20 · 恐慌 -18 · 秩序 +12 / 资源 -12',
+        immediateEffects: {
+          vitals: { trust: 20, morale: 20, panic: -18, order: 12, resources: -12 },
+          ruleDelta: { informationTransparency: 20, rumorVirality: -20 },
+          outcomeHeadline: '【破晓宪章】星云高管宣布集体降薪保研发，大厦熬过最漫长的36小时！',
+          outcomeNarrative: '天亮时，工位大厅没有出现一只搬家纸箱，反而亮起了新的版本发布倒计时。',
+        },
+      },
+      {
+        id: 'ch_layoff4_surgical_cut',
+        label: '执行冷峻精准瘦身：果断裁撤20%边缘线，全额守住盈利跑道',
+        stanceTag: '资本效率',
+        description: '按沈致远的冷酷财务模型一刀切到位，立刻把现金流与秩序拉回安全线，但不可逆地损伤温度与信任。',
+        riskHint: '资源 +18 · 秩序 +14 / 信任 -12 · 士气 -12 · 恐慌 +6',
+        immediateEffects: {
+          vitals: { resources: 18, order: 14, trust: -12, morale: -12, panic: 6 },
+          ruleDelta: { resourceScarcity: -16, orderEnforcement: 14 },
+          outcomeHeadline: '【冰冷瘦身】星云完成20%精准裁撤保住现金流，资本市场拍手称快而工位寂静无声',
+          outcomeNarrative: '估值保住了，但曾经灯火通明的创业理想主义，在这一天悄然落幕。',
+        },
+      },
+      {
+        id: 'ch_layoff4_spinoff_bet',
+        label: '豪赌业务分拆：让研发派带核心开源项目独立孵化，彻底打破旧格局',
+        stanceTag: '破局豪赌',
+        description: '允许林深与陆燃带队拆分新实体，保留母公司股权联动——充满不确定性却可能诞生传奇。',
+        riskHint: '士气 +16 · 信任 +10 / 秩序 -10 · 资源 -8 · 高波动结局',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { morale: 16, trust: 10, order: -10, resources: -8, panic: -6 },
+          outcomeHeadline: '【裂变新生】星云宣布分拆核心AI实验室独立运营，一场危机意外催生新物种！',
+          outcomeNarrative: '旧秩序轰然解体的同时，新的技术火种在大厦天台点燃。',
+        },
+      },
+    ],
+  },
+
+  // ======================== 2. FROSTRING-7 (4 Dilemmas) ======================
+  {
+    id: 'dil_frost_1_vault_c',
+    scenarioId: 'frost_ring',
+    minTick: 3,
+    title: 'C区铁门告急：工团抡起扳手要求当场开仓！',
+    subtitle: 'CRISIS DILEMMA · 01',
+    urgency: 'critical',
+    speakerNpcId: 'npc_miner_boss',
+    speakerName: '雷震',
+    speakerRole: '反应堆工团领袖',
+    zoneId: 'sector_c',
+    story:
+      'C区密闭仓库外的走廊挤满了举着矿灯的工人。雷震提着沾满霜雪的铁扳手，与治安队长霍刚的防暴盾牌只隔三步。白芷医师在人群边缘焦急呐喊——医疗站的儿童病房今晚急需高效滤芯，而总督秦寒山死守着“应对救援延误7天”的保底底线。',
+    quote: '“里面明明锁着新滤芯和牛肉罐头！让卖命的人喝冰汤，今天不开门谁也别想走！”',
+    choices: [
+      {
+        id: 'ch_frost1_open_committee',
+        label: '成立三方监督委员会，公开清点并先拨一半物资救急救病',
+        stanceTag: '公开共治',
+        description: '把秦寒山的“保底预案”坦诚摆在居民面前，由医护、矿工与议会共同掌管剩余一半火种。',
+        riskHint: '信任 +16 · 恐慌 -14 · 士气 +12 / 资源 -10（提前消耗储备）',
+        immediateEffects: {
+          vitals: { trust: 16, panic: -14, morale: 12, resources: -10, order: 6 },
+          ruleDelta: { informationTransparency: 20, resourceScarcity: -10 },
+          npcMoodShift: [
+            { npcId: 'npc_miner_boss', mood: 'calm', anger: -22, trust: 18 },
+            { npcId: 'npc_doctor', mood: 'hopeful', hope: 18, stress: -14 },
+            { npcId: 'npc_governor', mood: 'anxious', stress: 10 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_frost_vault_manifest')!,
+          outcomeHeadline: '【阳光开仓】C区秘库接受三方联合清点，医疗站滤芯第一时间送达！',
+          outcomeNarrative: '当居民亲眼看见“保底7日预案”并非高官私享，剑拔弩张的怒火瞬间化作了沉重的默契。',
+        },
+        delayedRipple: {
+          delayTicks: 4,
+          title: '余波：严寒加剧导致提前动用的储备见底',
+          description: '暴风雪比预期更猛，大家开始庆幸至少保住了人心与团结，但不得不压缩热汤份量。',
+          vitals: { resources: -8, trust: 6 },
+        },
+      },
+      {
+        id: 'ch_frost1_force_hold',
+        label: '支持总督武力守门，以应急条例强行驱散聚集矿工',
+        stanceTag: '铁腕秩序',
+        description: '保住100%战略储备以防救援延迟，但治安队与矿工的正面冲突将彻底撕裂庇护所。',
+        riskHint: '秩序 +14 · 资源 +8 / 信任 -18 · 恐慌 +14 · 士气 -16',
+        immediateEffects: {
+          vitals: { order: 14, resources: 8, trust: -18, panic: 14, morale: -16 },
+          ruleDelta: { orderEnforcement: 20, informationTransparency: -14 },
+          npcMoodShift: [
+            { npcId: 'npc_miner_boss', mood: 'angry', anger: 26 },
+            { npcId: 'npc_sec_cap', mood: 'anxious', stress: 22 },
+            { npcId: 'npc_young_miner', mood: 'angry', anger: 28 },
+          ],
+          outcomeHeadline: '【铁门戒严】治安队鸣枪示警驱散C区人群，穹顶陷入冰冷死寂',
+          outcomeNarrative: '秘库保住了，可雷震临走前那句“今晚反应堆自己看着办”让所有人心底发寒。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：年轻矿工暗中放慢反应堆除霜节奏',
+          description: '消极怠工在管道区悄然蔓延，供氧压强开始出现危险波动。',
+          vitals: { resources: -10, order: -8, panic: 10 },
+        },
+      },
+      {
+        id: 'ch_frost1_med_only',
+        label: '只放行白芷医师取走医疗滤芯，口粮仍锁封但公布完整账册',
+        stanceTag: '精准折中',
+        description: '先救人道底线安抚霍刚与林素心，同时用透明账本争取矿工48小时耐心。',
+        riskHint: '信任 +10 · 秩序 +8 · 恐慌 -8 / 资源 -4（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { trust: 10, order: 8, panic: -8, resources: -4, morale: 6 },
+          ruleDelta: { informationTransparency: 12 },
+          npcMoodShift: [
+            { npcId: 'npc_sec_cap', mood: 'hopeful', trust: 16, stress: -12 },
+            { npcId: 'npc_mother', mood: 'hopeful', fear: -18 },
+          ],
+          outcomeHeadline: '【生命优先】C区特批医疗滤芯出库并张贴全舱账册，对峙暂告缓和',
+          outcomeNarrative: '霍刚亲手把滤芯递给白芷时红了眼眶，人群缓缓让出一条通道。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_frost_2_radio_truth',
+    scenarioId: 'frost_ring',
+    minTick: 8,
+    title: '广播塔杂音：是否如实播报微弱的救援信号？',
+    subtitle: 'CRISIS DILEMMA · 02',
+    urgency: 'high',
+    speakerNpcId: 'npc_anchor',
+    speakerName: '夏岚',
+    speakerRole: '全舱广播员',
+    zoneId: 'airlock_gate',
+    story:
+      '全舱广播站里电流嘶嘶作响。夏岚摘下耳机，指尖微微颤抖：“我们截获了破冰救援队的一段残缺电波——他们还活着，但被暴风雪困在冰脊外，可能要推迟至少18小时才能抵达。灰袍先知莫沉正在食堂宣称‘外界早已死绝’。我要播实话，还是播一个让所有人安心的‘美化版倒计时’？”',
+    quote: '“说真话可能让人崩溃，可一旦被拆穿撒谎，这座穹顶最后一点希望就会彻底熄灭。”',
+    choices: [
+      {
+        id: 'ch_frost2_broadcast_raw',
+        label: '直接向全舱公放原始电波录音，号召全员咬牙多撑18小时',
+        stanceTag: '残酷真相',
+        description: '让每个人亲耳听见救援车队还活着的声音，同时坦承必须多扛18小时并动员志愿除霜队。',
+        riskHint: '信任 +16 · 士气 +14 · 恐慌 -12 / 短期能耗上升（资源 -6）',
+        immediateEffects: {
+          vitals: { trust: 16, morale: 14, panic: -12, resources: -6, order: 6 },
+          ruleDelta: { informationTransparency: 18, rumorVirality: -18 },
+          npcMoodShift: [
+            { npcId: 'npc_preacher', mood: 'anxious', fear: 18 },
+            { npcId: 'npc_scout', mood: 'hopeful', hope: 20 },
+            { npcId: 'npc_anchor', mood: 'determined', stress: -16 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_frost_flare_photo')!,
+          outcomeHeadline: '【破冰回响】广播站公放救援队原始电波，末日谣言在真实杂音前不攻自破！',
+          outcomeNarrative: '沙哑的无线电人声穿过每一条冰冷走廊，食堂里好几位居民瞬间抱头痛哭。',
+        },
+      },
+      {
+        id: 'ch_frost2_white_lie',
+        label: '隐瞒延迟实情，由总督宣布“车队正准时逼近”以维稳',
+        stanceTag: '善意谎言',
+        description: '避免居民因延误陷入绝望，用高昂的官方捷报短暂提振秩序，但埋下穿帮的定时炸弹。',
+        riskHint: '秩序 +10 · 恐慌 -10（短期） / 3刻后恐慌与信任大反噬！',
+        immediateEffects: {
+          vitals: { order: 10, panic: -10, morale: 8, trust: -4 },
+          ruleDelta: { informationTransparency: -16 },
+          outcomeHeadline: '【官方捷报】广播宣称救援车队按期抵近，居民欢呼却暗藏隐忧',
+          outcomeNarrative: '人群暂时散去，唯有夏岚盯着暗淡的信号示波器一夜未眠。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：约定时间过去仍无车队，民众怒斥官府撒谎！',
+          description: '气闸外依旧只有呼啸风雪，莫沉趁机高呼“我早就说过他们在骗人”，信任雪崩！',
+          vitals: { trust: -18, panic: 18, order: -12, morale: -14 },
+          headline: '【谎言穿帮】救援逾期未至引发剧烈愤怒，全舱公信力跌入冰点',
+        },
+      },
+      {
+        id: 'ch_frost2_relay_mission',
+        label: '批准陆远行冒死二次出舱架设中继天线，直连破冰车队！',
+        stanceTag: '孤勇破局',
+        description: '拨出最珍贵的防寒电池与高热口粮支援雪原侦察员，博取彻底提速救援的奇迹。',
+        riskHint: '士气 +18 · 信任 +12 · 恐慌 -16 / 资源 -12（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { morale: 18, trust: 12, panic: -16, resources: -12, order: 8 },
+          npcMoodShift: [{ npcId: 'npc_scout', mood: 'determined', hope: 22 }],
+          outcomeHeadline: '【雪原孤勇】侦察员陆远行背负中继天线跃入零下60度极夜！',
+          outcomeNarrative: '全穹顶居民隔着厚重的气闸观测窗默默送行，那一刻所有阵营成见仿佛都融化了。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：中继天线架设成功，救援队锁定精准航向！',
+          description: '陆远行冻伤归来，却带回了破冰车队提速12小时的精准定位信号！',
+          vitals: { morale: 16, panic: -14, trust: 10 },
+          headline: '【奇迹捷报】中继信号贯通极夜，破冰先锋车队已肉眼可见！',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_frost_3_overdrive_reactor',
+    scenarioId: 'frost_ring',
+    minTick: 14,
+    title: '反应堆过载抉择：牺牲水培温室还是强行超频供氧？',
+    subtitle: 'CRISIS DILEMMA · 03',
+    urgency: 'critical',
+    speakerNpcId: 'npc_reactor_eng',
+    speakerName: '陈工',
+    speakerRole: '供氧与反应堆总工',
+    zoneId: 'reactor_core',
+    story:
+      '零下80度的暴风雪把主供氧塔外墙冻得咯吱作响。陈工满脸煤灰冲进指挥室：“热能回路扛不住全舱同时供暖了！二选一：要么切断水培温室供暖保住医疗站和居住舱，要么把反应堆推上120%危险超频扛过今晚！”',
+    quote: '“热力学不听政治演讲。三十秒内拍板，否则主阀门一起冻裂！”',
+    choices: [
+      {
+        id: 'ch_frost3_cut_hydro',
+        label: '忍痛切断水培温室供暖，集中热能保住生命线',
+        stanceTag: '理性断臂',
+        description: '确保反应堆零爆炸风险与医疗站温暖，但绿色温室一夜冻毁，黑市与居民陷入长期物资恐慌。',
+        riskHint: '秩序 +10 · 恐慌 -6 / 资源 -14 · 士气 -10',
+        immediateEffects: {
+          vitals: { order: 10, panic: -6, resources: -14, morale: -10, trust: 4 },
+          npcMoodShift: [
+            { npcId: 'npc_reactor_eng', mood: 'calm', stress: -14 },
+            { npcId: 'npc_mother', mood: 'anxious', fear: 14 },
+          ],
+          outcomeHeadline: '【断臂求生】水培温室一夜冰封，热能全部回流医疗站与居住区',
+          outcomeNarrative: '霜花爬满最后一排绿叶蔬菜，但主供氧塔的指针终于稳稳停在了安全绿区。',
+        },
+      },
+      {
+        id: 'ch_frost3_overdrive',
+        label: '命令反应堆120%超频运行，矿工工团轮班人工除霜！',
+        stanceTag: '燃尽孤注',
+        description: '一个舱都不放弃！用一线工程师的血肉之躯与高昂斗志硬扛极夜巅峰。',
+        riskHint: '资源 +12 · 士气 +16 · 信任 +10 / 恐慌 +8 · 过载损耗余波',
+        immediateEffects: {
+          vitals: { resources: 12, morale: 16, trust: 10, panic: 8, order: 4 },
+          npcMoodShift: [
+            { npcId: 'npc_miner_boss', mood: 'determined', hope: 16, stress: 14 },
+            { npcId: 'npc_reactor_eng', mood: 'determined', stress: 20 },
+          ],
+          outcomeHeadline: '【百二超频】反应堆嘶鸣如巨龙，全舱自发轮班铲冰守住每一寸温暖！',
+          outcomeNarrative: '滚烫蒸汽与漫天风雪交锋，极夜中人们记住的不再是猜忌，而是彼此递出的热茶。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：辅助蒸汽阀疲劳泄漏，急需紧急抢修',
+          description: '超频留下了高额维修代价，但全舱团结度空前高涨。',
+          vitals: { resources: -8, morale: 6 },
+        },
+      },
+      {
+        id: 'ch_frost3_raid_smuggler',
+        label: '突袭水培区地下黑市，缴获阿九囤积的非法热能电池与滤芯！',
+        stanceTag: '雷霆肃贪',
+        description: '利用黑市走私线索一举查抄发国难财的地下储备，既救温室又稳供氧！',
+        riskHint: '资源 +16 · 信任 +12 · 秩序 +12 · 恐慌 -12（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { resources: 16, trust: 12, order: 12, panic: -12, morale: 12 },
+          npcMoodShift: [{ npcId: 'npc_smuggler', mood: 'panicked', fear: 32, anger: 20 }],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_frost_blackmarket_duct')!,
+          outcomeHeadline: '【雷霆抄库】黑市暗仓被当场端掉，十余组高效滤芯重回全舱公库！',
+          outcomeNarrative: '黑鼠阿九被当众押过食堂广场，居民的焦虑瞬间转为扬眉吐气的欢呼。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_frost_4_dawn_charter',
+    scenarioId: 'frost_ring',
+    minTick: 19,
+    title: '破冰前夜：穹顶未来属于谁的秩序？',
+    subtitle: 'CRISIS DILEMMA · FINALE',
+    urgency: 'critical',
+    speakerNpcId: 'npc_governor',
+    speakerName: '秦寒山',
+    speakerRole: '穹顶总督',
+    zoneId: 'council_chamber',
+    story:
+      '破冰车队的引擎低鸣已隐约透过冰层传来。但在气闸打开前，议会大厅里的权力清算提前到来：秦寒山手握总督印章，雷震代表矿工要求废除战时独裁，白芷希望确立永久公民议会。你如何为霜环七号的极夜画下句点？',
+    quote: '“活下来只是上半场。我们带着怎样的规则走出这扇气闸，才决定人类配不配拥有黎明。”',
+    choices: [
+      {
+        id: 'ch_frost4_civic_assembly',
+        label: '颁布《霜环公民宪章》：解除戒严，设立医护、矿工与议会共治席位',
+        stanceTag: '黎明共治',
+        description: '以制度和解收尾，把72小时血火考验凝结为全舱共享的民主与尊严。',
+        riskHint: '信任 +20 · 士气 +18 · 恐慌 -16 · 秩序 +10',
+        immediateEffects: {
+          vitals: { trust: 20, morale: 18, panic: -16, order: 10 },
+          ruleDelta: { informationTransparency: 20, orderEnforcement: -12 },
+          outcomeHeadline: '【极夜破晓】《霜环公民宪章》获全舱欢呼通过，庇护所迎来真正黎明！',
+          outcomeNarrative: '秦寒山缓缓放下戒严令印章，与雷震和白芷一同走向正在开启的一号气闸。',
+        },
+      },
+      {
+        id: 'ch_frost4_iron_command',
+        label: '维持战时总督令直至彻底接管，绝不容许任何动摇秩序的杂音',
+        stanceTag: '铁血存续',
+        description: '彻底确立强权秩序，保障物资零损耗交接，但将自由与互信永远锁在冰层之下。',
+        riskHint: '秩序 +22 · 资源 +14 / 信任 -14 · 士气 -12',
+        immediateEffects: {
+          vitals: { order: 22, resources: 14, trust: -14, morale: -12, panic: -6 },
+          ruleDelta: { orderEnforcement: 22 },
+          outcomeHeadline: '【铁壁霜环】总督以铁腕完成救援交接，庇护所幸存却再无昔日温情',
+          outcomeNarrative: '秩序战胜了寒冬，只是没人再愿意直视总督冰冷的眼睛。',
+        },
+      },
+      {
+        id: 'ch_frost4_miners_takeover',
+        label: '支持工团和平接管配给权，清算一切特权与暗箱账目',
+        stanceTag: '工团新序',
+        description: '由一线劳动者掌握庇护所话语权，极大振奋草根士气，但旧管理层崩溃引发短期震荡。',
+        riskHint: '士气 +20 · 信任 +10 / 秩序 -14 · 资源 -6',
+        immediateEffects: {
+          vitals: { morale: 20, trust: 10, order: -14, resources: -6, panic: -4 },
+          outcomeHeadline: '【工团掌灯】反应堆工团接管配给大厅，旧议会特权时代正式落幕',
+          outcomeNarrative: '热汤不再分三六九等，穹顶迎来了喧嚣而炽热的新生。',
+        },
+      },
+    ],
+  },
+
+  // ======================== 3. ECHO VALLEY (4 Dilemmas) ======================
+  {
+    id: 'dil_echo_1_tape_viral',
+    scenarioId: 'echo_valley',
+    minTick: 3,
+    title: '“排污录音”刷爆全镇：立刻下架禁言还是公开频谱听证？',
+    subtitle: 'CRISIS DILEMMA · 01',
+    urgency: 'high',
+    speakerNpcId: 'npc_journalist',
+    speakerName: '林知微',
+    speakerRole: '回声日报调查记者',
+    zoneId: 'newsroom',
+    story:
+      '距离全民公投仅剩36小时，阿K在阁楼播客投放的18秒“鱼群绝迹录音”播放量突破五万。渔民们围在老码头群情激愤，财团律师要求镇政府立刻封杀播客账号，而调查记者林知微刚拿到可疑的AI频谱初检结果。',
+    quote: '“捂住阿K的嘴只会把他变成烈士；唯有在广场大屏上逐帧拆解真相，才能唤醒被算法绑架的邻居。”',
+    choices: [
+      {
+        id: 'ch_echo1_public_forensics',
+        label: '在钟楼广场大屏直播独立频谱鉴定 + 同时质询财团真实环评！',
+        stanceTag: '双线求真',
+        description: '既揭穿阿K的AI拼接假录音，也当众逼财团摊开2℃升温风险——两头都得罪，但赢得真正公信力！',
+        riskHint: '信任 +18 · 恐慌 -14 · 透明度 +22 / 短期财团不满（资源 -6）',
+        immediateEffects: {
+          vitals: { trust: 18, panic: -14, morale: 12, resources: -6, order: 8 },
+          ruleDelta: { informationTransparency: 22, rumorVirality: -20 },
+          npcMoodShift: [
+            { npcId: 'npc_podcaster', mood: 'panicked', fear: 20, anger: 18 },
+            { npcId: 'npc_journalist', mood: 'hopeful', hope: 18 },
+            { npcId: 'npc_principal', mood: 'hopeful', trust: 16 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_echo_audio_splice')!,
+          outcomeHeadline: '【阳光鉴伪】广场直播拆穿AI合成录音并追问环评，回声谷理性声音强势回归！',
+          outcomeNarrative: '围观镇民第一次放下情绪标语，认真盯着大屏幕上的科学曲线。',
+        },
+      },
+      {
+        id: 'ch_echo1_ban_podcast',
+        label: '顺从财团法务要求，由治安官查封阿K播客直播间',
+        stanceTag: '强力封口',
+        description: '迅速切断最猛烈的谣言扩音器，但立刻坐实“官商勾结打压真相”的阴谋论想象。',
+        riskHint: '秩序 +8 · 资源 +6 / 信任 -18 · 恐慌 +14 · 地下流言失控',
+        immediateEffects: {
+          vitals: { order: 8, resources: 6, trust: -18, panic: 14, morale: -12 },
+          ruleDelta: { orderEnforcement: 18, informationTransparency: -16 },
+          spawnRumor: {
+            title: '市政厅查封电台掩盖排污真相',
+            content: '阿K刚曝出排污录音就被拔了网线，说明财团真的买通了市政厅！',
+            truthfulness: 15,
+            virality: 92,
+            emotionalCharge: 'scandal',
+          },
+          outcomeHeadline: '【封麦风波】播客电台被断网查封，阴谋论反而在小镇私群疯狂病毒式裂变',
+          outcomeNarrative: '阿K在广场台阶上举着大喇叭高呼“他们怕了”，反而收割了双倍同情票。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：摇摆选民倒向反对派',
+          description: '连原本中立的郑明德校长都对粗暴封号表示强烈失望。',
+          vitals: { trust: -10, morale: -8 },
+        },
+      },
+      {
+        id: 'ch_echo1_cafe_roundtable',
+        label: '借灯塔咖啡馆召开“无镜头镇民圆桌夜话”，请海伯与镇长同桌',
+        stanceTag: '社区共情',
+        description: '绕开流量战场，让渔民、青年创业者与学者在温热咖啡香气中把真实恐惧摆上台面。',
+        riskHint: '信任 +14 · 士气 +14 · 恐慌 -10（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { trust: 14, morale: 14, panic: -10, order: 6 },
+          npcMoodShift: [
+            { npcId: 'npc_guild_chief', mood: 'calm', anger: -16, trust: 14 },
+            { npcId: 'npc_mayor', mood: 'hopeful', stress: -14 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_echo_guild_bottomline')!,
+          outcomeHeadline: '【灯塔夜话】无摄像头圆桌打破对立坚冰，渔民与改革派首次互换真实底线',
+          outcomeNarrative: '没有了直播弹幕的拱火，老船长和镇长终于想起他们曾一起在码头钓过鱼。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_echo_2_cooling_tech',
+    scenarioId: 'echo_valley',
+    minTick: 9,
+    title: '两千万的良心差价：逼财团改用闭式零排系统？',
+    subtitle: 'CRISIS DILEMMA · 02',
+    urgency: 'critical',
+    speakerNpcId: 'npc_scientist',
+    speakerName: '苏博士',
+    speakerRole: '海洋生态学者',
+    zoneId: 'tech_pavilion',
+    story:
+      '海洋学者苏博士把一叠海湾洋流模型拍在展厅玻璃桌上：“技术上根本不是你死我活！只要超算中心采用闭式循环冷却，海湾温升为零、鱼群安然无恙——但维克多嫌多花两千万成本，正威胁说加条款就立刻撤资转投隔壁海湾！”',
+    quote: '“你们是在谈一笔地产交易，还是在决定这片海湾未来一百年的呼吸？”',
+    choices: [
+      {
+        id: 'ch_echo2_force_closed_loop',
+        label: '强硬将“闭式零排 + 20%算力税直补渔民”写入公投绑定条款！',
+        stanceTag: '生态红利',
+        description: '以全镇联合立场硬刚资本最后通牒，要么体面共赢，要么请财团另谋高就。',
+        riskHint: '信任 +18 · 士气 +16 · 恐慌 -12 / 短期投资博弈风险（资源 -6，3刻后见分晓）',
+        immediateEffects: {
+          vitals: { trust: 18, morale: 16, panic: -12, resources: -6, order: 8 },
+          npcMoodShift: [
+            { npcId: 'npc_lobbyist', mood: 'anxious', stress: 22 },
+            { npcId: 'npc_scientist', mood: 'hopeful', hope: 20 },
+            { npcId: 'npc_fisherman', mood: 'hopeful', anger: -22, fear: -18 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_echo_thermal_report')!,
+          outcomeHeadline: '【绿色红线】回声谷强硬写入闭式零排与算力分红条款，财团连夜紧急评估！',
+          outcomeNarrative: '全镇第一次在同一个诉求上站成一排，维克多收起了居高临下的微笑。',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：财团总部最终妥协签字！',
+          description: '深水低电价港址无可替代，星耀财团咬牙同意追加两千万闭式冷却预算，小镇赢得满堂彩！',
+          vitals: { resources: 18, morale: 14, trust: 10 },
+          headline: '【历史双赢】星耀财团签署闭式零排与渔港共管补充协议！',
+        },
+      },
+      {
+        id: 'ch_echo2_accept_cheap',
+        label: '为留住百亿投资妥协让步，接受廉价开式冷却换取立刻拨款',
+        stanceTag: '资本优先',
+        description: '立刻拿回丰厚的财政注资与青年就业岗位，但彻底激怒渔港守护联盟与生态学者。',
+        riskHint: '资源 +20 / 信任 -16 · 恐慌 +12 · 渔港封锁抗议风险',
+        immediateEffects: {
+          vitals: { resources: 20, trust: -16, panic: 12, order: -10, morale: -8 },
+          npcMoodShift: [
+            { npcId: 'npc_guild_chief', mood: 'angry', anger: 26 },
+            { npcId: 'npc_fisherman', mood: 'angry', anger: 28 },
+            { npcId: 'npc_entrepreneur', mood: 'hopeful', hope: 16 },
+          ],
+          outcomeHeadline: '【投资落袋】市政厅放弃闭式冷却红线换取财团首期拨款，老渔港汽笛长鸣抗议！',
+          outcomeNarrative: '展厅里香槟开启的同时，十几艘渔船在海湾拉起了刺眼的抗议横幅。',
+        },
+      },
+      {
+        id: 'ch_echo2_reject_consortium',
+        label: '公开拒绝财团傲慢要挟，转型生态渔旅与独立海洋科研港',
+        stanceTag: '守土自立',
+        description: '保住纯净海湾与乡土尊严，让渔民欢欣鼓舞，但小镇财政赤字与青年外流警报立刻拉响。',
+        riskHint: '信任 +12 · 恐慌 -10 / 资源 -16 · 创业青年心灰意冷',
+        immediateEffects: {
+          vitals: { trust: 12, panic: -10, resources: -16, morale: 6, order: 6 },
+          npcMoodShift: [
+            { npcId: 'npc_entrepreneur', mood: 'anxious', hope: -22 },
+            { npcId: 'npc_guild_chief', mood: 'hopeful', hope: 20 },
+          ],
+          outcomeHeadline: '【守望老港】回声谷对财团说不，誓守百年海湾原貌但财政压力骤增',
+          outcomeNarrative: '海鸥照旧盘旋在老码头上空，只是中学实验室的新电脑又得再等三年。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_echo_3_deepfake_night',
+    scenarioId: 'echo_valley',
+    minTick: 15,
+    title: '选前午夜深伪风暴：疑似镇长收礼视频空降全镇微信群',
+    subtitle: 'CRISIS DILEMMA · 03',
+    urgency: 'critical',
+    speakerNpcId: 'npc_blogger',
+    speakerName: '小葵',
+    speakerRole: '播客剪辑师',
+    zoneId: 'podcast_loft',
+    story:
+      '公投前夜十一点，一段十秒偷拍视频在全镇几百个群里炸开——画面里酷似镇长温明哲的人在展厅后门收下一个黑色礼盒。剪辑师小葵气喘吁吁跑来敲门，手里攥着一只U盘：“这是假的！我手头还有阿K嘲笑乡亲‘真好骗’的未剪辑原片——但曝光它会彻底毁掉我唯一的饭碗！”',
+    quote: '“如果不今晚戳穿，明天清晨大家就会揣着满腔怨恨把票投进票箱。”',
+    choices: [
+      {
+        id: 'ch_echo3_protect_whistleblower',
+        label: '保护小葵并联合回声日报连夜放出原片，彻底粉碎谣言产业链！',
+        stanceTag: '护证反击',
+        description: '为勇敢的年轻人提供社区庇护，把阿K操纵情绪收割打赏的丑恶嘴脸公之于众。',
+        riskHint: '信任 +20 · 恐慌 -18 · 秩序 +12 · 谣言率暴跌',
+        immediateEffects: {
+          vitals: { trust: 20, panic: -18, order: 12, morale: 16 },
+          ruleDelta: { rumorVirality: -28, informationTransparency: 20 },
+          npcMoodShift: [
+            { npcId: 'npc_podcaster', mood: 'panicked', fear: 30, trust: -25 },
+            { npcId: 'npc_blogger', mood: 'hopeful', fear: -16, hope: 22 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_echo_podcast_raw')!,
+          outcomeHeadline: '【午夜反转】剪辑师反水曝光流量骗局，深伪视频阴谋在投票前彻底破产！',
+          outcomeNarrative: '阿K的直播间在三分钟内被愤怒的镇民冲垮，小镇的空气第一次清澈得像海风。',
+        },
+      },
+      {
+        id: 'ch_echo3_silent_audit',
+        label: '把U盘秘密交给治安官老高依法调查，不在选前掀起新的舆论狂潮',
+        stanceTag: '程序正义',
+        description: '坚持法治程序避免私刑挂人，稳住秩序但深伪谣言仍会在清晨带偏部分选民。',
+        riskHint: '秩序 +14 · 信任 +6 / 恐慌 +6（辟谣慢半拍）',
+        immediateEffects: {
+          vitals: { order: 14, trust: 6, panic: 6 },
+          outcomeHeadline: '【警方立案】治安官连夜立案侦查深伪视频源头，呼吁镇民冷静投票',
+          outcomeNarrative: '程序无可挑剔，只是谣言跑得总是比警方的调查公告快上两步。',
+        },
+      },
+      {
+        id: 'ch_echo3_let_chaos_burn',
+        label: '按兵不动放任流量互咬，坐看旧秩序在公投中崩盘重洗',
+        stanceTag: '暗流旁观',
+        description: '不介入媒体混战，任由愤怒与恐惧在选前夜发酵至极致。',
+        riskHint: '恐慌 +18 · 信任 -16 · 秩序 -14（混沌路线加速）',
+        immediateEffects: {
+          vitals: { panic: 18, trust: -16, order: -14, morale: -12 },
+          ruleDelta: { rumorVirality: 20 },
+          outcomeHeadline: '【舆论失控】选前午夜深伪视频无人辟谣，回声谷在撕裂与谩骂中迎来投票日',
+          outcomeNarrative: '邻居们拉黑了彼此的微信，海湾上空弥漫着比台风更压抑的戾气。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_echo_4_referendum_ballot',
+    scenarioId: 'echo_valley',
+    minTick: 19,
+    title: '公投开箱时刻：摇摆选民屏息等待郑明德校长的最后一锤定音',
+    subtitle: 'CRISIS DILEMMA · FINALE',
+    urgency: 'critical',
+    speakerNpcId: 'npc_principal',
+    speakerName: '郑明德',
+    speakerRole: '回声中学校长',
+    zoneId: 'town_square',
+    story:
+      '钟楼广场晨钟敲响，全镇居民排起长队走向投票箱。最后20%摇摆选民将目光投向德高望重的郑明德校长。镇长温明哲、老船长陈守义与创业青年宋致新并肩站在钟楼台阶下，等待这份将写进小镇下一个百年的公开联合声明。',
+    quote: '“投票箱只能统计赞成与反对，唯有我们亲手签下的共同承诺，才能缝合撕裂的乡情。”',
+    choices: [
+      {
+        id: 'ch_echo4_hybrid_charter',
+        label: '宣读《回声湾百年共生宪章》：闭式零排 + 渔民分红 + 中学海洋科创基金',
+        stanceTag: '黄金共识',
+        description: '把生态底线、乡土生计与青年未来同时写进不可撤销的社区契约，赢得压倒性高票通过！',
+        riskHint: '信任 +18 · 士气 +18 · 秩序 +12 · 恐慌 -16',
+        immediateEffects: {
+          vitals: { trust: 18, morale: 18, order: 12, panic: -16, resources: 8 },
+          ruleDelta: { informationTransparency: 18, rumorVirality: -18 },
+          outcomeHeadline: '【共生公投】《回声湾百年宪章》高票通过，老渔港与新算力在晨光中握手言和！',
+          outcomeNarrative: '海风吹散了连日的阴云，钟楼广场爆发出经久不息的掌声。',
+        },
+      },
+      {
+        id: 'ch_echo4_pure_tech',
+        label: '背书财团全面开发蓝图，以经济增长与就业机会压倒怀旧派',
+        stanceTag: '资本跃迁',
+        description: '小镇财政瞬间翻身、青年返乡热潮涌现，但老码头渔民世代的怨愤将长期留存。',
+        riskHint: '资源 +18 · 秩序 +10 / 信任 -12 · 渔港派心碎',
+        immediateEffects: {
+          vitals: { resources: 18, order: 10, trust: -12, morale: -6, panic: 4 },
+          outcomeHeadline: '【算力时代】开发方案涉险过关，推土机与抗议渔船同时映在海湾水面',
+          outcomeNarrative: '金钱与新建筑很快会拔地而起，只是灯塔咖啡馆里再也聚不齐昔日的老街坊。',
+        },
+      },
+      {
+        id: 'ch_echo4_freeze_vote',
+        label: '呼吁暂缓公投90天成立独立听证会，先修补邻里裂痕再谈开发',
+        stanceTag: '审慎休战',
+        description: '按下情绪狂飙的暂停键，让真相与对话有时间沉淀，代价是财团威胁撤资。',
+        riskHint: '恐慌 -14 · 信任 +10 · 秩序 +8 / 资源 -12',
+        immediateEffects: {
+          vitals: { panic: -14, trust: 10, order: 8, resources: -12, morale: 6 },
+          outcomeHeadline: '【冷静休战】回声谷决定推迟公投展开独立环保听证，小镇暂避彻底撕裂',
+          outcomeNarrative: '海湾恢复了久违的宁静，未来的答案留给了更清醒的明天。',
+        },
+      },
+    ],
+  },
+
+  // ======================== 4. CHANG'AN GRAIN (4 Dilemmas) ===================
+  {
+    id: 'dil_changan_1_south_gate_bribe',
+    scenarioId: 'changan_grain',
+    minTick: 3,
+    title: '明德南门密报：有人重金拦截洛阳急递水文公文！',
+    subtitle: 'CRISIS DILEMMA · 01',
+    urgency: 'high',
+    speakerNpcId: 'npc_messenger',
+    speakerName: '陈快马',
+    speakerRole: '南门急递铺驿卒',
+    zoneId: 'south_gate',
+    story:
+      '秋雨淅沥。驿卒陈快马牵着口吐白沫的驿马跌撞奔进驿棚，压低嗓子禀报：“洛阳下游大水不过滞留漕船两日，眼下已通航！可刚进南门就有沈万贯的管事塞给我五十两雪花银，让我称病把官文压到明晚再报！”',
+    quote: '“一纸水文，早报半日全城米价立跌，晚报半日百工坊便要闹出人命！”',
+    choices: [
+      {
+        id: 'ch_changan1_proclaim_immediately',
+        label: '立刻鸣锣张贴洛阳真迹水文于鼓楼通衢，当众击碎断粮谣言！',
+        stanceTag: '明讯安民',
+        description: '不玩权谋拖延，第一时间用朝廷朱印水文稳定百姓预期，顺手重挫沈万贯做多米价的嚣张气焰。',
+        riskHint: '信任 +16 · 恐慌 -16 · 秩序 +10 / 失去诱敌深入抄底奸商的机会',
+        immediateEffects: {
+          vitals: { trust: 16, panic: -16, order: 10, morale: 12 },
+          ruleDelta: { informationTransparency: 22, rumorVirality: -18 },
+          npcMoodShift: [
+            { npcId: 'npc_merchant_lord', mood: 'anxious', fear: 20, anger: 16 },
+            { npcId: 'npc_widow', mood: 'hopeful', fear: -24 },
+            { npcId: 'npc_messenger', mood: 'hopeful', stress: -18 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_changan_canal_dispatch')!,
+          outcomeHeadline: '【朱印明讯】洛阳通航捷报高悬鼓楼，西市疯涨米价应声急刹！',
+          outcomeNarrative: '温大娘攥着铜钱长舒一口气，围在米行门口抢购的长龙瞬间散去一半。',
+        },
+      },
+      {
+        id: 'ch_changan1_trap_merchant',
+        label: '采纳裴府尹奇谋：按兵不动半日，诱使沈万贯加满杠杆扫货再一举闷杀！',
+        stanceTag: '请君入瓮',
+        description: '纵容水患风声再飞一会儿，诱使投机巨贾借空钱庄银两吃进全城高价米，随后开仓令其倾家荡产！',
+        riskHint: '短期恐慌 +12 · 信任 -8 / 3刻后财粮暴涨 +18 · 奸商爆仓！',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { panic: 12, trust: -8, order: -4 },
+          npcMoodShift: [
+            { npcId: 'npc_magistrate', mood: 'scheming', hope: 14 },
+            { npcId: 'npc_merchant_lord', mood: 'hopeful', hope: 18 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_changan_leverage_note')!,
+          outcomeHeadline: '【府衙按兵】京兆府迟迟未发水文公告，沈万贯得意加码扫空散户存粮',
+          outcomeNarrative: '茶肆里骂声四起，唯有裴清晏对着案头棋盘微微一笑：“鱼已咬钩。”',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：水文公告与官米齐发，沈万贯杠杆爆仓破产！',
+          description: '钱算盘连夜抽贷，沈家六成私仓被迫低价抛售充市，长安米市库存暴增且大快人心！',
+          vitals: { resources: 20, trust: 16, panic: -18, morale: 16, order: 12 },
+          headline: '【绝杀奸商】漕船通航兼平价放粮，囤米巨贾沈万贯一夜爆仓！',
+        },
+      },
+      {
+        id: 'ch_changan1_secret_deal_caravan',
+        label: '密令免税放行关中商队两百车麦粉，与青禾粮庄联手暗度陈仓砸盘',
+        stanceTag: '以商制商',
+        description: '不靠官府强令，借市场真货供应悄无声息压垮炒作预期。',
+        riskHint: '资源 +16 · 信任 +10 · 恐慌 -10 · 稳健无副作用',
+        immediateEffects: {
+          vitals: { resources: 16, trust: 10, panic: -10, morale: 10 },
+          ruleDelta: { resourceScarcity: -16 },
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_changan_caravan_deal')!,
+          outcomeHeadline: '【商队破局】两百车陇右新麦免税入西市，平价面粉瞬间稳住街坊烟火气',
+          outcomeNarrative: '林素衣与阿史那首领击掌为盟，西市米行的垄断铁幕被硬生生撕开大口。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_changan_2_granary_rot',
+    scenarioId: 'changan_grain',
+    minTick: 9,
+    title: '太仓验封惊变：常平仓竟有三成陈米亏空！',
+    subtitle: 'CRISIS DILEMMA · 02',
+    urgency: 'critical',
+    speakerNpcId: 'npc_censor',
+    speakerName: '狄铁面',
+    speakerRole: '微服巡察御史',
+    zoneId: 'imperial_granary',
+    story:
+      '火把照亮太仓深处。御史狄铁面一脚踢开伪装米袋，满地发霉陈谷哗啦倾泻——管粮主簿孙仓曹瘫软在地，抖如筛糠：“饶命！沈万贯说只要撑过三天就还新米……”仓外鼓楼已是人声鼎沸，百姓正翘首期盼官仓开闸。',
+    quote: '“捂盖子能保官府一时颜面，却会让蠹虫啃空大唐根基；当街公审又恐百姓惊觉仓虚引发抢购！”',
+    choices: [
+      {
+        id: 'ch_changan2_public_trial',
+        label: '当街锁拿孙仓曹、抄没沈万贯私仓新米抵补官仓，全城公审！',
+        stanceTag: '雷霆除蠹',
+        description: '痛下杀手刮骨疗毒，用查抄囤积奸商的新米填回常平仓当场平粜，震慑满城！',
+        riskHint: '信任 +20 · 秩序 +16 · 士气 +18 · 资源 +12 / 豪商派彻底震动',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { trust: 20, order: 16, morale: 18, resources: 12, panic: -14 },
+          ruleDelta: { informationTransparency: 18 },
+          npcMoodShift: [
+            { npcId: 'npc_granary_clerk', mood: 'panicked', fear: 35 },
+            { npcId: 'npc_censor', mood: 'hopeful', hope: 22 },
+            { npcId: 'npc_weaver', mood: 'hopeful', anger: -24, hope: 22 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_changan_granary_ledger')!,
+          outcomeHeadline: '【青天斩蠹】御史当街拿办贪吏并抄没囤米私仓，鼓楼百姓欢声震天！',
+          outcomeNarrative: '一袋袋从沈家私仓起出的雪白新米当街平价售出，长安城重见朗朗乾坤。',
+        },
+      },
+      {
+        id: 'ch_changan2_quiet_fix',
+        label: '秘而不宣，先发剩余七成好米稳住坊市，密责孙仓曹戴罪追赃',
+        stanceTag: '稳局保面',
+        description: '避免“官仓亏空”坐实吓坏百姓，优先把现有好米放出去压价，案情留待风波后再办。',
+        riskHint: '秩序 +10 · 恐慌 -8 · 资源 +6 / 狄铁面愤懑 · 秘密走漏隐患',
+        immediateEffects: {
+          vitals: { order: 10, panic: -8, resources: 6, trust: -4 },
+          npcMoodShift: [
+            { npcId: 'npc_censor', mood: 'angry', anger: 22, trust: -16 },
+          ],
+          outcomeHeadline: '【仓门悄开】太仓择优放出七成新米平粜，亏空丑闻被暂时压在朱墙之内',
+          outcomeNarrative: '米价勉强回落，但狄铁面拂袖离去前留下一句：“今日纵鼠，他日必噬国本。”',
+        },
+        delayedRipple: {
+          delayTicks: 3,
+          title: '余波：茶肆说书人编段子暗讽“常平仓里有陈糠”',
+          description: '纸终究包不住火，市井小民虽有米买却对官府清廉大打折扣。',
+          vitals: { trust: -10, panic: 8 },
+        },
+      },
+      {
+        id: 'ch_changan2_price_cap_force',
+        label: '暂不开仓，改颁铁令强迫全城米铺按原价敞开卖粮，违者封店！',
+        stanceTag: '严刑限价',
+        description: '试图用一纸严令替代真粮供应，短期看似强硬，实则违背市井供需铁律。',
+        riskHint: '秩序 +6 / 资源 -16 · 恐慌 +16 · 黑市疯涨',
+        immediateEffects: {
+          vitals: { order: 6, resources: -16, panic: 16, trust: -14, morale: -12 },
+          ruleDelta: { orderEnforcement: 22, resourceScarcity: 18 },
+          outcomeHeadline: '【死限价令】官府强压牌价反致米行集体熄灯闭户，暗巷黑市米价翻三倍！',
+          outcomeNarrative: '官差守着空荡荡的米店，老百姓拿着铜钱却连一升糙米都买不到。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_changan_4_teahouse_narrative',
+    scenarioId: 'changan_grain',
+    minTick: 13,
+    title: '醉月茶肆暗战：柳三寸惊堂木一拍，今晚唱哪出戏？',
+    subtitle: 'CRISIS DILEMMA · 03',
+    urgency: 'high',
+    speakerNpcId: 'npc_storyteller',
+    speakerName: '柳三寸',
+    speakerRole: '醉月茶肆金字说书人',
+    zoneId: 'teahouse',
+    story:
+      '秋夜细雨，醉月茶肆二楼座无虚席。说书人柳三寸捏着折扇笑眯眯迎上来：“钱庄掌柜刚塞了一百贯，让我今晚编一段‘官军将征民粮’的惊悚新书；可百工坊的穷街坊们都在台下等着听真话。只要我惊堂木一落，半个时辰就能定今夜长安百坊的心气——您说，今晚该唱哪出？”',
+    quote: '“米价涨跌一半在粮仓，一半在百姓茶碗里的耳朵！”',
+    choices: [
+      {
+        id: 'ch_changan4_truth_ballad',
+        label: '请柳三寸编排《漕船已通 · 奸商囤米现形记》，用评书戳穿钱庄套利局！',
+        stanceTag: '市井辟谣',
+        description: '以长安人最爱听的市井评书击碎恐慌心理，把炮火精准引向恶意加杠杆的囤粮商帮！',
+        riskHint: '信任 +14 · 恐慌 -14 · 士气 +12 · 谣言率大降',
+        immediateEffects: {
+          vitals: { trust: 14, panic: -14, morale: 12, order: 6 },
+          ruleDelta: { rumorVirality: -20, informationTransparency: 14 },
+          npcMoodShift: [
+            { npcId: 'npc_moneylender', mood: 'anxious', fear: 20 },
+            { npcId: 'npc_storyteller', mood: 'hopeful', hope: 18 },
+            { npcId: 'npc_widow', mood: 'calm', fear: -18 },
+          ],
+          grantClue: SCENARIO_CLUES.find((c) => c.id === 'clue_changan_artisan_petition')!,
+          outcomeHeadline: '【茶肆妙书】柳三寸一段《漕船捷报》笑翻西市，满城抢米恐慌不攻自破！',
+          outcomeNarrative: '听书的百工街坊哈哈大笑，转头便把囤积高价米的商号骂得不敢露头。',
+        },
+      },
+      {
+        id: 'ch_changan4_seal_teahouse',
+        label: '令差役以“妖言惑众”查封醉月茶肆，严禁坊间议论米价',
+        stanceTag: '禁言封口',
+        description: '强硬切断最喧嚣的舆情集散地，却令茶客四散在暗巷里传出更离谱的恐慌版本。',
+        riskHint: '秩序 +10 / 信任 -14 · 恐慌 +12 · 地下谣言反扑',
+        immediateEffects: {
+          vitals: { order: 10, trust: -14, panic: 12, morale: -10 },
+          ruleDelta: { orderEnforcement: 16, informationTransparency: -14 },
+          spawnRumor: {
+            title: '京兆府封茶肆掩盖粮荒真相',
+            content: '连说书的都被抓了，说明城里真要断粮了，快去抢最后一袋糙米！',
+            truthfulness: 18,
+            virality: 90,
+            emotionalCharge: 'fear',
+          },
+          outcomeHeadline: '【封肆止谣】醉月茶肆贴上封条，市井暗巷却瞬间涌起十倍恐慌流言！',
+          outcomeNarrative: '惊堂木声停了，抢购的脚步声却响彻了百工坊整夜。',
+        },
+      },
+      {
+        id: 'ch_changan4_turn_moneylender',
+        label: '借茶肆约谈钱算盘，透露官仓将开逼钱庄提前抽贷反手做空沈万贯！',
+        stanceTag: '连横借刀',
+        description: '利用金融人逐利本性借力打力，令豪商内部瞬间瓦解崩盘！',
+        riskHint: '资源 +14 · 秩序 +10 · 恐慌 -10（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { resources: 14, order: 10, panic: -10, trust: 8 },
+          npcMoodShift: [
+            { npcId: 'npc_merchant_lord', mood: 'panicked', fear: 28, stress: 26 },
+            { npcId: 'npc_moneylender', mood: 'scheming', hope: 16 },
+          ],
+          relationshipDelta: [{ fromNpcId: 'npc_moneylender', toNpcId: 'npc_merchant_lord', delta: -65 }],
+          outcomeHeadline: '【商帮反水】西市钱庄连夜向沈万贯催债抽贷，囤米同盟一夜土崩瓦解！',
+          outcomeNarrative: '钱算盘拨动算珠微微一笑，第二天清晨沈家米铺便被迫挂出了跳水甩卖牌。',
+        },
+      },
+    ],
+  },
+  {
+    id: 'dil_changan_3_drum_plaza',
+    scenarioId: 'changan_grain',
+    minTick: 18,
+    title: '暮鼓震天：百工坊三百工匠聚集鼓楼击鼓请愿！',
+    subtitle: 'CRISIS DILEMMA · FINALE',
+    urgency: 'critical',
+    speakerNpcId: 'npc_weaver',
+    speakerName: '赵大锤',
+    speakerRole: '百工坊铁匠头领',
+    zoneId: 'drum_plaza',
+    story:
+      '暮色降临，百盏灯笼把鼓楼通衢照得通红。铁匠赵大锤高举沾满炉灰的手臂，身旁太学生顾长风朗声诵读《斥囤米十问》，三百名手工业工匠与街坊把西市路口围得水泄不通。风波已到最终决战时刻——长安的这一夜，将以什么名义载入史册？',
+    quote: '“长安一百零八坊是我们一锤一斧建起来的！今夜不给个明白章程，谁也别想散场！”',
+    choices: [
+      {
+        id: 'ch_changan3_open_market_accord',
+        label: '府尹亲登鼓楼立《西市明价共约》：设每日官市平价榜与商民共议席',
+        stanceTag: '盛唐新政',
+        description: '以制度公开终结囤积恐慌，让官府公信、良心商道与百姓生计达成历史性和解。',
+        riskHint: '信任 +20 · 士气 +18 · 秩序 +14 · 恐慌 -18',
+        immediateEffects: {
+          vitals: { trust: 20, morale: 18, order: 14, panic: -18, resources: 6 },
+          ruleDelta: { informationTransparency: 22, rumorVirality: -20 },
+          outcomeHeadline: '【盛唐佳话】《西市明价共约》悬于鼓楼，三日米市风波化作千古良政！',
+          outcomeNarrative: '灯火长街重归喧腾笑语，柳三寸一拍惊堂木，将今夜编成了流传百年的长安新段子。',
+        },
+      },
+      {
+        id: 'ch_changan3_curfew_guards',
+        label: '调动金吾卫宵禁清场，铁腕镇压鼓楼聚集并宵禁三日',
+        stanceTag: '宵禁铁腕',
+        description: '用绝对武力把骚动强行按回寂静，秩序瞬间恢复如铁，但长安繁华夜市黯然失色。',
+        riskHint: '秩序 +22 / 信任 -18 · 士气 -16 · 恐慌 +8',
+        immediateEffects: {
+          vitals: { order: 22, trust: -18, morale: -16, panic: 8 },
+          ruleDelta: { orderEnforcement: 24 },
+          outcomeHeadline: '【铁骑宵禁】金吾卫封锁西市灯火尽熄，民变被强行按灭却寒了百姓心',
+          outcomeNarrative: '长街空无一人，只剩秋雨敲打着紧闭的门板。',
+        },
+      },
+      {
+        id: 'ch_changan3_subsidy_feast',
+        label: '借青禾粮庄与官仓联手在鼓楼施粥平粜三日，彻底抚平恐慌',
+        stanceTag: '仁政安民',
+        description: '大出血耗费库存换取立竿见影的民心归附与温暖收尾。',
+        riskHint: '士气 +20 · 信任 +16 · 恐慌 -20 / 资源 -14',
+        immediateEffects: {
+          vitals: { morale: 20, trust: 16, panic: -20, resources: -14, order: 10 },
+          outcomeHeadline: '【鼓楼平粜】热粥米香漫过秋雨夜色，长安西市在温情中重归安宁',
+          outcomeNarrative: '赵大锤放下铁锤帮温大娘扛起平价新米，灯火照亮了每一张松弛下来的脸庞。',
+        },
+      },
+    ],
+  },
+];
+
+// ============================================================================
+// DYNAMIC DILEMMA & CLUE PICKERS (Supports Built-in + Forged Custom Worlds!)
+// ============================================================================
+
+export function getCluesForScenario(world: WorldState): ClueBlueprint[] {
+  const builtin = SCENARIO_CLUES.filter((c) => c.scenarioId === world.scenarioId);
+  if (builtin.length > 0) return builtin;
+
+  // Dynamic clues synthesized for custom WorldForge worlds
+  return world.npcs.slice(0, 5).map((npc, idx) => {
+    const targetNpc = world.npcs[(idx + 1) % world.npcs.length];
+    return {
+      id: `clue_forged_${world.scenarioId}_${idx}`,
+      scenarioId: world.scenarioId,
+      title: `${npc.name}掌握的关键内幕笔记`,
+      summary: `来自${npc.role} ${npc.name} 的一线实证：揭露了围绕“${npc.beliefs[0]?.statement || world.title}”背后未公开的筹码与${targetNpc?.name || '对立阵营'}的隐秘动向。`,
+      sourceNpcId: npc.id,
+      sourceNpcName: npc.name,
+      targetNpcId: targetNpc?.id,
+      zoneId: npc.zoneId,
+      reliability: idx % 2 === 0 ? 'smoking_gun' : 'verified',
+      keywords: [npc.name, npc.role, '真相', '证据', '内幕'],
+    };
+  });
+}
+
+function buildForgedDilemma(world: WorldState, sequenceIndex: number): CrisisDilemma {
+  const speaker = world.npcs[sequenceIndex % world.npcs.length] || world.npcs[0];
+  const rival = world.npcs[(sequenceIndex + 2) % world.npcs.length] || world.npcs[1] || speaker;
+  const zone = world.zones.find((z) => z.id === speaker?.zoneId) || world.zones[0];
+  const v = world.environment.vitals;
+
+  return {
+    id: `dil_forged_${world.scenarioId}_${sequenceIndex}`,
+    scenarioId: world.scenarioId,
+    title:
+      sequenceIndex === 0
+        ? `局势骤变：${speaker.name} 在${zone.name}抛出最后通牒`
+        : sequenceIndex === 1
+          ? `信任临界：${speaker.name} 与 ${rival.name} 公开摊牌`
+          : `终局十字路口：${world.title}的最终抉择`,
+    subtitle: `CRISIS DILEMMA · 0${sequenceIndex + 1}`,
+    urgency: v.panic >= 60 ? 'critical' : 'high',
+    speakerNpcId: speaker.id,
+    speakerName: speaker.name,
+    speakerRole: speaker.role,
+    zoneId: zone.id,
+    story: `当前全城恐慌值已达 ${Math.round(v.panic)}、信任度 ${Math.round(v.trust)}。${speaker.name}（${speaker.role}）在【${zone.name}】紧急要求决策层立刻表态：围绕“${world.environment.headline}”，各方耐性已逼近极限，若继续犹豫，${rival.name}所在派系势必采取过激行动！`,
+    quote: `“事已至此，给句痛快话——是要公开透明共担代价，还是动用铁腕强压到底？”`,
+    triggeredAtTick: world.environment.tick,
+    choices: [
+      {
+        id: `ch_forged_${sequenceIndex}_open`,
+        label: '全面公开核心信息，邀各方代表公开协商折中方案',
+        stanceTag: '公开透明',
+        description: '主动摊牌化解猜忌，极大修复群体信任与士气，但将付出实质性的资源让利代价。',
+        riskHint: '信任 +16 · 恐慌 -14 · 士气 +10 / 资源 -10',
+        immediateEffects: {
+          vitals: { trust: 16, panic: -14, morale: 10, resources: -10, order: 6 },
+          ruleDelta: { informationTransparency: 18, rumorVirality: -14 },
+          outcomeHeadline: `【公开斡旋】${speaker.name}推动透明协商，【${zone.name}】紧张氛围显著降温`,
+          outcomeNarrative: '坦诚对话令剑拔弩张的阵营重新坐回同一张谈判桌。',
+        },
+      },
+      {
+        id: `ch_forged_${sequenceIndex}_iron`,
+        label: '启动强硬管制令，迅速稳住核心秩序与资源盘',
+        stanceTag: '铁腕秩序',
+        description: '以高压执行迅速遏制失序蔓延并守住资源，但会激起深层逆反与信任下滑。',
+        riskHint: '秩序 +16 · 资源 +8 / 信任 -14 · 恐慌 +10',
+        immediateEffects: {
+          vitals: { order: 16, resources: 8, trust: -14, panic: 10, morale: -10 },
+          ruleDelta: { orderEnforcement: 18, informationTransparency: -12 },
+          outcomeHeadline: `【铁腕压局】强硬管制迅速接管【${zone.name}】，表面归于平静但暗流更涌`,
+          outcomeNarrative: '秩序暂时保住，而私底下的不满正在加速集结。',
+        },
+      },
+      {
+        id: `ch_forged_${sequenceIndex}_broker`,
+        label: '暗中向关键人物许诺筹码，促成台面下的精密交易',
+        stanceTag: '纵横捭阖',
+        description: '平衡各方核心利益避免正面冲突，稳妥推进但消耗战术命运点。',
+        riskHint: '信任 +8 · 秩序 +8 · 恐慌 -8（消耗 1 命运点）',
+        fateCost: 1,
+        immediateEffects: {
+          vitals: { trust: 8, order: 8, panic: -8, morale: 6 },
+          outcomeHeadline: `【暗线妥协】关键人物在【${zone.name}】达成默契，风暴暂被按入水面之下`,
+          outcomeNarrative: '一笔体面的幕后交换暂时换来了喘息空间。',
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * Deterministically picks the next eligible Crisis Dilemma for this tick, if any.
+ */
+export function pickNextDilemma(world: WorldState): CrisisDilemma | null {
+  if (world.activeDilemma) return null;
+  const tick = world.environment.tick;
+  if (tick < 3 || tick >= world.environment.maxTicks) return null;
+
+  const resolvedIds = new Set((world.resolvedDilemmas || []).map((r) => r.dilemmaId));
+  const lastResolvedTick = (world.resolvedDilemmas || []).reduce((max, r) => Math.max(max, r.tick), -99);
+  // Keep comfortable dramatic pacing: at least 4 ticks between dilemmas
+  if (tick - lastResolvedTick < 4) return null;
+
+  const pool = SCENARIO_DILEMMAS.filter((d) => d.scenarioId === world.scenarioId && !resolvedIds.has(d.id));
+  if (pool.length > 0) {
+    // Prioritize conditional trigger dilemmas once minTick reached
+    const condHit = pool.find((d) => tick >= d.minTick && d.triggerCondition?.(world));
+    if (condHit) {
+      const { minTick: _m, triggerCondition: _t, ...dilemma } = condHit;
+      return { ...dilemma, triggeredAtTick: tick };
+    }
+    const scheduledHit = pool.find((d) => tick >= d.minTick);
+    if (scheduledHit) {
+      const { minTick: _m, triggerCondition: _t, ...dilemma } = scheduledHit;
+      return { ...dilemma, triggeredAtTick: tick };
+    }
+    return null;
+  }
+
+  // Fallback for custom WorldForge worlds at ticks 4, 10, 17
+  const resolvedCount = (world.resolvedDilemmas || []).length;
+  const forgedSchedule = [4, 10, 17];
+  if (resolvedCount < forgedSchedule.length && tick >= forgedSchedule[resolvedCount]) {
+    return buildForgedDilemma(world, resolvedCount);
+  }
+  return null;
+}

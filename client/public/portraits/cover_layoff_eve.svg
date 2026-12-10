@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 136" width="420" height="136">
+  <defs>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141C2B"/>
+      <stop offset="55%" stop-color="#0D1420"/>
+      <stop offset="100%" stop-color="#1D1814"/>
+    </linearGradient>
+    <radialGradient id="towerGlow" cx="68%" cy="30%" r="48%">
+      <stop offset="0%" stop-color="#D4A359" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#4BA39B" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0D1420" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E8BE76" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#E8BE76" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="420" height="136" fill="url(#sky)"/>
+  <rect width="420" height="136" fill="url(#towerGlow)"/>
+  <!-- Distant neon skyline silhouettes -->
+  <rect x="18" y="64" width="32" height="72" fill="#131B29"/>
+  <rect x="56" y="48" width="40" height="88" fill="#162030"/>
+  <rect x="104" y="72" width="28" height="64" fill="#121A26"/>
+  <rect x="332" y="54" width="38" height="82" fill="#151E2E"/>
+  <rect x="376" y="70" width="30" height="66" fill="#111824"/>
+  <!-- Hero Nebula HQ Glass Tower -->
+  <polygon points="236,136 244,18 312,18 320,136" fill="#1A2436" stroke="#D4A359" stroke-opacity="0.45" stroke-width="1"/>
+  <rect x="246" y="22" width="64" height="16" fill="#D4A359" fill-opacity="0.32"/>
+  <line x1="258" y1="22" x2="258" y2="136" stroke="#EDE5D2" stroke-opacity="0.12" stroke-width="1"/>
+  <line x1="278" y1="22" x2="278" y2="136" stroke="#EDE5D2" stroke-opacity="0.14" stroke-width="1"/>
+  <line x1="298" y1="22" x2="298" y2="136" stroke="#EDE5D2" stroke-opacity="0.12" stroke-width="1"/>
+  <!-- Glowing Office Floor Strips -->
+  <rect x="250" y="44" width="56" height="4" fill="#4BA39B" fill-opacity="0.72"/>
+  <rect x="250" y="56" width="22" height="4" fill="#E8BE76" fill-opacity="0.65"/>
+  <rect x="282" y="56" width="24" height="4" fill="#E05A47" fill-opacity="0.72"/>
+  <rect x="250" y="68" width="56" height="4" fill="#4BA39B" fill-opacity="0.42"/>
+  <rect x="250" y="80" width="38" height="4" fill="#8B7FD6" fill-opacity="0.65"/>
+  <rect x="250" y="94" width="56" height="4" fill="#D4A359" fill-opacity="0.5"/>
+  <rect x="250" y="108" width="46" height="4" fill="#4BA39B" fill-opacity="0.55"/>
+  <!-- Rooftop spire & spotlight -->
+  <line x1="278" y1="4" x2="278" y2="18" stroke="#E8BE76" stroke-width="1.5"/>
+  <circle cx="278" cy="5" r="2.2" fill="#E05A47"/>
+  <!-- Left secondary building lit windows -->
+  <g fill="#E8BE76" opacity="0.45">
+    <rect x="64" y="56" width="8" height="3"/><rect x="78" y="56" width="10" height="3"/>
+    <rect x="64" y="66" width="12" height="3"/><rect x="82" y="66" width="6" height="3"/>
+    <rect x="64" y="78" width="8" height="3"/><rect x="78" y="78" width="10" height="3"/>
+  </g>
+  <!-- Editorial drifting leaked memo paper silhouette -->
+  <g transform="translate(166, 56) rotate(-14)">
+    <rect x="0" y="0" width="36" height="46" rx="2" fill="#EDE5D2" fill-opacity="0.16" stroke="#E8BE76" stroke-opacity="0.65" stroke-width="1"/>
+    <line x1="6" y1="10" x2="26" y2="10" stroke="#E05A47" stroke-width="2" stroke-opacity="0.85"/>
+    <line x1="6" y1="18" x2="30" y2="18" stroke="#EDE5D2" stroke-width="1" stroke-opacity="0.55"/>
+    <line x1="6" y1="24" x2="28" y2="24" stroke="#EDE5D2" stroke-width="1" stroke-opacity="0.45"/>
+    <line x1="6" y1="30" x2="22" y2="30" stroke="#EDE5D2" stroke-width="1" stroke-opacity="0.45"/>
+  </g>
+  <!-- Diagonal neon drizzle rain streaks -->
+  <g stroke="#7DC4B8" stroke-width="0.9" stroke-opacity="0.35">
+    <line x1="42" y1="10" x2="28" y2="48"/>
+    <line x1="124" y1="16" x2="108" y2="58"/>
+    <line x1="196" y1="6" x2="182" y2="44"/>
+    <line x1="348" y1="12" x2="334" y2="52"/>
+    <line x1="398" y1="22" x2="384" y2="62"/>
+  </g>
+  <!-- Wet reflective street horizon -->
+  <rect x="0" y="122" width="420" height="14" fill="#090D14" fill-opacity="0.72"/>
+  <line x1="230" y1="128" x2="330" y2="128" stroke="#D4A359" stroke-opacity="0.45" stroke-width="1.5"/>
+</svg>

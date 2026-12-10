@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+shared/dist/
+server/dist/
+client/dist/
+*.tsbuildinfo
+
+# Local runtime secrets & saved game worlds (NEVER commit to git!)
+.env
+.env.*
+!.env.example
+data/
+deploy-bundle/
+
+# Logs & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+coverage/
+test-results/
+playwright-report/

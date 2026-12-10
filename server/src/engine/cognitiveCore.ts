@@ -1,0 +1,1573 @@
+import type {
+  ConfrontationScene,
+  DominantMood,
+  InteractionPulse,
+  NpcAgent,
+  RumorEntity,
+  SocialPost,
+  WorldEvent,
+  WorldState,
+} from '@worldloom/shared';
+import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
+import {
+  AntiRepetitionGuard,
+  getVoiceFingerprint,
+  type LocalDeliberationExtras,
+  type LocalDeliberationResult,
+} from '../llm/localCognitive.js';
+import type { ProviderManager } from '../llm/providerManager.js';
+import type { NpcDeliberationContext } from '../llm/types.js';
+import { CausalPlotEngine } from './causalPlotEngine.js';
+import { MemoryEngine } from './memoryEngine.js';
+import { SpatialEngine } from './spatialEngine.js';
+
+function safeClamp(v: number, min: number, max: number, fallback = min): number {
+  if (!Number.isFinite(v)) return fallback;
+  return Math.max(min, Math.min(max, v));
+}
+
+function makeId(prefix: string, tick: number, salt: number): string {
+  return `${prefix}_${tick}_${salt}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) return null;
+  try {
+    return JSON.parse(candidate.slice(start, end + 1)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export function formatClockLabel(day: number, hourOfDay: number): string {
+  const safeHour = Number.isFinite(hourOfDay) ? hourOfDay : 0;
+  const h = Math.floor(safeHour) % 24;
+  const m = Math.round((safeHour - Math.floor(safeHour)) * 60) % 60;
+  return `第${Math.max(1, Math.floor(day || 1))}日 · ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export type ThoughtStreamCallback = (payload: {
+  worldId: string;
+  npcId: string;
+  npcName: string;
+  delta: string;
+  kind: 'thought' | 'message';
+}) => void;
+
+export interface DirectDialogueOptions {
+  presentedClue?: {
+    id: string;
+    title: string;
+    summary: string;
+    targetNpcId?: string;
+    isExposed?: boolean;
+  };
+}
+
+/**
+ * CognitiveCore (V2 Causal & Epistemic Architecture)
+ *
+ * Dual-Process Multi-Agent Cognitive Engine:
+ *   - System 1: Fast Bounded-Confidence (Hegselmann-Krause + backfire polarization),
+ *     strictly spatially local rumor contagion, calibrated trust/emotion drift, and
+ *     cross-NPC player-claim contradiction propagation.
+ *   - System 2: Deep Deliberative BDI-OCEAN + Chain-of-Thought Causal Deduction
+ *     (Antigravity ACP / LLM / LocalCognitiveEngine V2) with strict Epistemic Isolation
+ *     and World-Wide Anti-Repetition Guard.
+ *   - Causal Plot Engine: Character Breaking Points & Live Multi-Turn NPC Confrontations.
+ */
+export class CognitiveCore {
+  private localSystem2Calls = 0;
+  private localTotalLatencyMs = 0;
+  private aiDirectorRunning = new Set<string>();
+
+  constructor(private readonly providerManager: ProviderManager) {}
+
+  public async advanceTick(
+    world: WorldState,
+    onThoughtStream?: ThoughtStreamCallback,
+    onAsyncDirectorUpdate?: (world: WorldState) => void
+  ): Promise<{
+    newEvents: WorldEvent[];
+    newPosts: SocialPost[];
+    newConfrontations: ConfrontationScene[];
+  }> {
+    const tick = world.environment.tick + 1;
+    world.environment.tick = tick;
+
+    // Advance in-world clock by 1.5 hours per tick for vivid day/night cycle
+    const rawHour = world.environment.hourOfDay + 1.5;
+    if (rawHour >= 24) {
+      world.environment.day += 1;
+      world.environment.hourOfDay = rawHour - 24;
+    } else {
+      world.environment.hourOfDay = rawHour;
+    }
+    world.environment.clockLabel = formatClockLabel(world.environment.day, world.environment.hourOfDay);
+
+    // Ensure causal & memory states exist and are branch-isolated
+    CausalPlotEngine.ensureInitialized(world);
+    MemoryEngine.ensureInitialized(world);
+    CausalPlotEngine.ingestWorldEventsToEpistemicLedger(world);
+
+    // Register any newly planted whispers as STRICTLY PRIVATE facts before anything runs!
+    for (const npc of world.npcs) {
+      for (const wText of npc.pendingWhispers) {
+        CausalPlotEngine.recordPrivateWhisper(world, npc, wText, tick);
+      }
+    }
+    CausalPlotEngine.syncRumorCarriersAndFacts(world, tick);
+
+    world.aiStats.system1Ticks += 1;
+    world.pulses = [];
+
+    const newEvents: WorldEvent[] = [];
+    const newPosts: SocialPost[] = [];
+    const newConfrontations: ConfrontationScene[] = [];
+
+    // ------------------------------------------------------------------------
+    // PHASE 1: System 1 — Fast Collective Socio-Physical Dynamics & Lie Detection
+    // ------------------------------------------------------------------------
+    this.runSystem1Dynamics(world, tick, newEvents, newPosts);
+
+    // ------------------------------------------------------------------------
+    // PHASE 2: Select High-Salience Spotlight NPCs for System 2 Deliberation
+    // ------------------------------------------------------------------------
+    const spotlightCount = world.cognitionMode === 'full_ai' ? 4 : world.cognitionMode === 'hybrid' ? 3 : 3;
+    const spotlightNpcs = this.selectSpotlightNpcs(world, spotlightCount);
+
+    for (let i = 0; i < spotlightNpcs.length; i++) {
+      const npc = spotlightNpcs[i];
+      const zone = SpatialEngine.findZoneById(world, npc.zoneId) || world.zones[0];
+      const nearbyNpcs = world.npcs.filter((other) => other.id !== npc.id && other.zoneId === npc.zoneId);
+
+      // STRICT EPISTEMIC ISOLATION: Filter rumors, events, and GraphRAG snippets for this NPC!
+      const knownRumors = CausalPlotEngine.getKnownRumorsForNpc(world, npc);
+      const visibleEvents = CausalPlotEngine.getVisibleEventsForNpc(world, npc, 6);
+      const rawGraphSnippets = LocalTemporalGraphRAG.retrieve(
+        world.graph,
+        `${npc.name} ${zone.name}`,
+        `npc:${npc.id}`,
+        7
+      );
+      const filteredGraphSnippets = CausalPlotEngine.filterGraphSnippetsForNpc(world, npc, rawGraphSnippets).slice(0, 5);
+      const connectedZoneIds = this.getConnectedZoneIds(world, npc.zoneId);
+      const knownFacts = CausalPlotEngine.getKnownFactsForNpc(world, npc).slice(0, 8);
+      const relevantEpisodes = MemoryEngine.retrieveRelevantEpisodes(
+        world,
+        npc,
+        `${zone.name} ${knownRumors[0]?.title || ''} ${npc.beliefs[0]?.statement || ''}`,
+        4
+      );
+
+      const recentWorldUtterances = this.collectWorldUtterances(world);
+      const recentWorldMonologues = this.collectWorldMonologues(world);
+
+      const hadWhisper = npc.pendingWhispers.length > 0;
+      const deliberationCtx: NpcDeliberationContext = {
+        worldTitle: world.title,
+        theme: world.theme,
+        npc,
+        zone,
+        allZones: world.zones,
+        nearbyNpcs,
+        allNpcs: world.npcs,
+        environment: world.environment,
+        activeRumors: knownRumors,
+        recentEvents: visibleEvents,
+        graphContextSnippets: filteredGraphSnippets,
+      };
+
+      const extras: LocalDeliberationExtras = {
+        recentWorldUtterances,
+        recentWorldMonologues,
+        connectedZoneIds,
+        knownFacts,
+        relevantEpisodes,
+      };
+
+      const result = await this.deliberateWithCausalReasoning(
+        world,
+        deliberationCtx,
+        extras,
+        onThoughtStream,
+        {
+          allowExternalAi:
+            world.cognitionMode === 'full_ai'
+              ? i < 2
+              : world.cognitionMode === 'hybrid'
+                ? i === 0 || hadWhisper
+                : false,
+          priority: 'simulation',
+        }
+      );
+
+      // Consume pending whisper (strictly private provenance!)
+      if (hadWhisper) {
+        const consumed = npc.pendingWhispers.shift()!;
+        CausalPlotEngine.recordPrivateWhisper(world, npc, consumed, tick);
+        MemoryEngine.recordEpisode(world, npc, {
+          tick,
+          zoneId: npc.zoneId,
+          category: 'whisper',
+          actorIds: [],
+          summary: `脑海浮现强烈直觉：“${consumed}”`,
+          verbatimQuote: consumed,
+          salience: 0.96,
+          emotionalImpact: -0.35,
+          verified: false,
+          mirrorToNpcMemories: true,
+        });
+      }
+
+      // Apply emotional & cognitive updates with NaN-safe clamping
+      npc.emotions.fear = safeClamp(npc.emotions.fear + (result.moodDelta.fear ?? 0), 0, 100, npc.emotions.fear);
+      npc.emotions.anger = safeClamp(npc.emotions.anger + (result.moodDelta.anger ?? 0), 0, 100, npc.emotions.anger);
+      npc.emotions.hope = safeClamp(npc.emotions.hope + (result.moodDelta.hope ?? 0), 0, 100, npc.emotions.hope);
+      npc.emotions.trust = safeClamp(npc.emotions.trust + (result.moodDelta.trust ?? 0), 0, 100, npc.emotions.trust);
+      npc.emotions.stress = safeClamp(npc.emotions.stress + (result.moodDelta.stress ?? 0), 0, 100, npc.emotions.stress);
+      npc.dominantMood = result.dominantMoodHint || this.computeMood(npc, result.isDeceptive);
+      npc.lastSystem2Tick = tick;
+
+      if (result.beliefShift) {
+        const targetBelief = npc.beliefs.find((b) => b.topic === result.beliefShift?.topic) || npc.beliefs[0];
+        if (targetBelief) {
+          targetBelief.confidence = safeClamp(
+            targetBelief.confidence + result.beliefShift.confidenceDelta,
+            5,
+            100,
+            targetBelief.confidence
+          );
+          targetBelief.stance = safeClamp(
+            targetBelief.stance + result.beliefShift.stanceDelta,
+            -100,
+            100,
+            targetBelief.stance
+          );
+          targetBelief.updatedAtTick = tick;
+        }
+      }
+
+      // Record transparent ThoughtRecord with structured causalChain
+      npc.thoughtHistory.push({
+        id: makeId('th', tick, i),
+        tick,
+        observation: result.observation,
+        innerMonologue: result.innerMonologue,
+        chosenAction: result.chosenAction,
+        publicSpeech: result.publicSpeech,
+        isDeceptive: result.isDeceptive,
+        engineUsed: result.engineUsed,
+        latencyMs: result.latencyMs,
+        causalChain: result.causalChain,
+      });
+      if (npc.thoughtHistory.length > 24) npc.thoughtHistory.shift();
+
+      // Update speech bubble on 2.5D map
+      npc.currentBubble = {
+        text: result.publicSpeech.slice(0, 42) + (result.publicSpeech.length > 42 ? '…' : ''),
+        kind:
+          hadWhisper
+            ? 'whisper'
+            : result.chosenAction === 'spread_rumor'
+              ? 'rumor'
+              : result.chosenAction === 'rally' || result.chosenAction === 'sabotage'
+                ? 'alert'
+                : 'speech',
+        tick,
+      };
+
+      // Execute spatial / social action consequences (with strict epistemic locality!)
+      this.applyNpcActionConsequences(world, npc, result, nearbyNpcs, tick, newPosts, newEvents, i, hadWhisper);
+    }
+
+    // ------------------------------------------------------------------------
+    // PHASE 2.5: Character Breaking Points & Live Multi-Turn Confrontations
+    // ------------------------------------------------------------------------
+    const inTickGenerated: string[] = [];
+    const uniquifySpeech = (candidates: string[], speakerId: string): string => {
+      const worldUtterances = [...this.collectWorldUtterances(world), ...inTickGenerated];
+      const speaker = world.npcs.find((n) => n.id === speakerId);
+      const selfUtterances = (speaker?.thoughtHistory || [])
+        .map((t) => t.publicSpeech || '')
+        .filter(Boolean);
+      const zoneName =
+        (speaker && SpatialEngine.findZoneById(world, speaker.zoneId)?.name) ||
+        world.zones[0]?.name ||
+        '现场';
+      const chosen = this.providerManager.localEngine.ensureUniqueNaturalSpeech(
+        candidates,
+        speaker,
+        zoneName,
+        world.theme,
+        world.environment.hourOfDay,
+        worldUtterances,
+        selfUtterances
+      );
+      inTickGenerated.push(chosen);
+      return chosen;
+    };
+
+    CausalPlotEngine.evaluateBreakingPoints(world, tick, newEvents, newPosts, uniquifySpeech);
+    const confrontation = CausalPlotEngine.evaluateAndRunConfrontation(
+      world,
+      tick,
+      newEvents,
+      newPosts,
+      uniquifySpeech
+    );
+    if (confrontation) {
+      newConfrontations.push(confrontation);
+    }
+
+    // Final bidirectional rumor <-> carrier sync invariant
+    CausalPlotEngine.syncRumorCarriersAndFacts(world, tick);
+
+    // ------------------------------------------------------------------------
+    // PHASE 3: Spatial Movement, Zone Metrics, Macro Vitals & Turning Points
+    // ------------------------------------------------------------------------
+    SpatialEngine.updateNpcSpatialPositions(world, false);
+    this.updateMacroVitalsAndFactions(world);
+    this.enforceNumericInvariants(world);
+    this.detectEmergentTurningPoints(world, tick, newEvents);
+    // Run LLM World Director asynchronously in background so each tick returns in ~2-3s instead of blocking!
+    this.scheduleAiDirectorEvolution(world, tick, newPosts, onAsyncDirectorUpdate);
+    this.enforceNumericInvariants(world);
+
+    // Sync Temporal GraphRAG
+    for (const r of world.rumors) {
+      LocalTemporalGraphRAG.upsertRumorIntoGraph(world.graph, r, tick);
+    }
+    for (const ev of newEvents) {
+      LocalTemporalGraphRAG.recordEventIntoGraph(world.graph, ev);
+    }
+    LocalTemporalGraphRAG.syncNpcRelations(world.graph, world.npcs, tick);
+
+    // Record telemetry history point for charts & multiverse diffing
+    world.vitalsHistory.push({
+      tick,
+      clockLabel: world.environment.clockLabel,
+      order: Math.round(world.environment.vitals.order),
+      trust: Math.round(world.environment.vitals.trust),
+      resources: Math.round(world.environment.vitals.resources),
+      panic: Math.round(world.environment.vitals.panic),
+      morale: Math.round(world.environment.vitals.morale),
+      activeRumors: world.rumors.length,
+    });
+
+    // Update AI stats telemetry
+    const pStats = this.providerManager.getStats();
+    const totalCalls = pStats.system2Calls + this.localSystem2Calls;
+    world.aiStats.system2Calls = totalCalls;
+    world.aiStats.acpCalls = pStats.acpCalls;
+    world.aiStats.avgLatencyMs =
+      totalCalls > 0
+        ? Math.round((pStats.avgLatencyMs * pStats.system2Calls + this.localTotalLatencyMs) / totalCalls)
+        : 0;
+    world.aiStats.activeProviderLabel = pStats.activeProviderLabel;
+
+    return { newEvents, newPosts, newConfrontations };
+  }
+
+  /**
+   * Direct player-to-NPC real-time interaction (Protagonist Mode, Multi-turn Memory,
+   * Contradiction/Lie Detection & Clue/Evidence Presentation).
+   */
+  public async processDirectDialogue(
+    world: WorldState,
+    npc: NpcAgent,
+    message: string,
+    onThoughtStream?: ThoughtStreamCallback,
+    options?: DirectDialogueOptions
+  ): Promise<{
+    reply: string;
+    innerMonologue: string;
+    isDeceptive: boolean;
+    engineUsed: string;
+    contradictionDetected?: boolean;
+    credibilityDelta?: number;
+  }> {
+    CausalPlotEngine.ensureInitialized(world);
+    MemoryEngine.ensureInitialized(world);
+
+    const tick = world.environment.tick;
+    const zone = SpatialEngine.findZoneById(world, npc.zoneId) || world.zones[0];
+    const nearbyNpcs = world.npcs.filter((o) => o.id !== npc.id && o.zoneId === npc.zoneId);
+
+    const credBefore = world.player.credibility;
+    const { claims, contradiction } = MemoryEngine.evaluateIncomingPlayerMessage(world, npc, message, tick);
+
+    const knownRumors = CausalPlotEngine.getKnownRumorsForNpc(world, npc);
+    const visibleEvents = CausalPlotEngine.getVisibleEventsForNpc(world, npc, 6);
+    const rawGraphSnippets = LocalTemporalGraphRAG.retrieve(world.graph, `${npc.name} ${message}`, `npc:${npc.id}`, 6);
+    const filteredGraphSnippets = CausalPlotEngine.filterGraphSnippetsForNpc(world, npc, rawGraphSnippets).slice(0, 5);
+    const relevantEpisodes = MemoryEngine.retrieveRelevantEpisodes(world, npc, message, 5);
+    const knownFacts = CausalPlotEngine.getKnownFactsForNpc(world, npc).slice(0, 8);
+
+    const deliberationCtx: NpcDeliberationContext = {
+      worldTitle: world.title,
+      theme: world.theme,
+      npc,
+      zone,
+      allZones: world.zones,
+      nearbyNpcs,
+      allNpcs: world.npcs,
+      environment: world.environment,
+      activeRumors: knownRumors,
+      recentEvents: visibleEvents,
+      graphContextSnippets: filteredGraphSnippets,
+      playerMessage: {
+        senderName: world.player.name,
+        text: message,
+        credibility: world.player.credibility,
+      },
+    };
+
+    const extras: LocalDeliberationExtras = {
+      recentWorldUtterances: this.collectWorldUtterances(world),
+      recentWorldMonologues: this.collectWorldMonologues(world),
+      connectedZoneIds: this.getConnectedZoneIds(world, npc.zoneId),
+      knownFacts,
+      relevantEpisodes,
+      contradictionAlert: contradiction,
+      presentedClue: options?.presentedClue,
+    };
+
+    const res = await this.deliberateWithCausalReasoning(world, deliberationCtx, extras, onThoughtStream, {
+      allowExternalAi: true,
+      priority: 'interactive',
+    });
+
+    npc.emotions.fear = safeClamp(npc.emotions.fear + (res.moodDelta.fear ?? 0), 0, 100, npc.emotions.fear);
+    npc.emotions.anger = safeClamp(npc.emotions.anger + (res.moodDelta.anger ?? 0), 0, 100, npc.emotions.anger);
+    npc.emotions.hope = safeClamp(npc.emotions.hope + (res.moodDelta.hope ?? 0), 0, 100, npc.emotions.hope);
+    npc.emotions.trust = safeClamp(npc.emotions.trust + (res.moodDelta.trust ?? 0), 0, 100, npc.emotions.trust);
+    npc.emotions.stress = safeClamp(npc.emotions.stress + (res.moodDelta.stress ?? 0), 0, 100, npc.emotions.stress);
+    npc.dominantMood = res.dominantMoodHint || this.computeMood(npc, res.isDeceptive);
+
+    // Reward consistent helpful dialogue gently; contradictions already penalized credibility
+    if (!contradiction && (res.moodDelta.trust ?? 0) > 0) {
+      world.player.credibility = safeClamp(world.player.credibility + 2, 0, 100, world.player.credibility);
+    }
+
+    // Record multi-turn history & structured episodic memory!
+    MemoryEngine.recordPlayerDialogueTurn(
+      world,
+      npc,
+      tick,
+      message,
+      res.publicSpeech,
+      res.innerMonologue,
+      claims,
+      options?.presentedClue?.title
+    );
+
+    // Record epistemic provenance strictly for this zone
+    CausalPlotEngine.recordZoneLocalTransmission(world, {
+      factKey: `pl_talk:${npc.id}:${tick}:${(npc.playerConversationHistory || []).length}`,
+      title: `${world.player.name}与${npc.name}交谈`,
+      content: message.trim(),
+      speakerNpc: npc,
+      recipients: nearbyNpcs,
+      tick,
+      visibility: 'zone_local',
+      confidence: safeClamp(world.player.credibility, 15, 95, 60),
+    });
+
+    npc.thoughtHistory.push({
+      id: makeId('th_p', tick, 1),
+      tick,
+      observation: res.observation,
+      innerMonologue: res.innerMonologue,
+      chosenAction: res.chosenAction,
+      publicSpeech: res.publicSpeech,
+      isDeceptive: res.isDeceptive,
+      engineUsed: res.engineUsed,
+      latencyMs: res.latencyMs,
+      causalChain: res.causalChain,
+    });
+    if (npc.thoughtHistory.length > 24) npc.thoughtHistory.shift();
+
+    npc.currentBubble = {
+      text: res.publicSpeech.slice(0, 44) + (res.publicSpeech.length > 44 ? '…' : ''),
+      kind: contradiction ? 'alert' : 'speech',
+      tick,
+    };
+
+    const newPosts: SocialPost[] = [];
+    const newEvents: WorldEvent[] = [];
+    this.applyNpcActionConsequences(world, npc, res, nearbyNpcs, tick, newPosts, newEvents, 99, false);
+
+    if (contradiction) {
+      world.events.push({
+        id: makeId('ev_ctr', tick, npc.avatarSeed),
+        tick,
+        clockLabel: world.environment.clockLabel,
+        kind: 'conflict',
+        title: `谎言穿帮：${npc.name}当面拆穿前后矛盾`,
+        description: `${contradiction.summary}（潜行者公信力降至 ${Math.round(world.player.credibility)}）`,
+        zoneId: zone.id,
+        actorIds: contradiction.otherNpcId ? [npc.id, contradiction.otherNpcId] : [npc.id],
+        impact: { trust: -4, panic: 3 },
+        severity: 'high',
+      });
+    } else {
+      world.events.push({
+        id: makeId('ev_pl', tick, 1),
+        tick,
+        clockLabel: world.environment.clockLabel,
+        kind: 'player_action',
+        title: options?.presentedClue
+          ? `出示证据质询 ${npc.name}（${options.presentedClue.title}）`
+          : `潜行者与 ${npc.name} 密谈`,
+        description: `${world.player.name}在【${zone.name}】对${npc.name}说：“${message.slice(0, 48)}”，引发对方深层博弈思考。`,
+        zoneId: zone.id,
+        actorIds: [npc.id],
+        impact: {},
+        severity: 'medium',
+      });
+    }
+
+    CausalPlotEngine.syncRumorCarriersAndFacts(world, tick);
+    this.enforceNumericInvariants(world);
+
+    return {
+      reply: res.publicSpeech,
+      innerMonologue: res.innerMonologue,
+      isDeceptive: res.isDeceptive,
+      engineUsed: res.engineUsed,
+      contradictionDetected: Boolean(contradiction),
+      credibilityDelta: Math.round(world.player.credibility - credBefore),
+    };
+  }
+
+  /**
+   * Executes System 2 Deliberation:
+   * - When External AI (Antigravity ACP / CLI / OpenAI) is active, uses an upgraded explicit
+   *   Chain-of-Thought Causal Deduction prompt with strict Epistemic Boundaries & Anti-Repetition Ban List.
+   * - Validates external outputs against Epistemic Leak & Anti-Repetition Guards before accepting.
+   * - Falls back cleanly and instantly to LocalCognitiveEngine V2 with zero stutter!
+   */
+  private async deliberateWithCausalReasoning(
+    world: WorldState,
+    ctx: NpcDeliberationContext,
+    extras: LocalDeliberationExtras,
+    onThoughtStream?: ThoughtStreamCallback,
+    routing?: { allowExternalAi?: boolean; priority?: 'interactive' | 'simulation' }
+  ): Promise<LocalDeliberationResult> {
+    const allowExternal = routing?.allowExternalAi !== false;
+    if (allowExternal && this.providerManager.canUseExternalAi()) {
+      const voice = getVoiceFingerprint(ctx.npc, ctx.theme);
+      const bannedOpenings = (extras.recentWorldUtterances || [])
+        .slice(0, 8)
+        .map((s) => s.replace(/\s+/g, '').slice(0, 10))
+        .filter((s) => s.length >= 5);
+
+      const priorDialogue = (ctx.npc.playerConversationHistory || [])
+        .slice(-3)
+        .map((t, idx) => `第${idx + 1}轮(Tick ${t.tick}) 玩家说：“${t.playerText}” -> 你回应：“${t.npcReply.slice(0, 36)}”`)
+        .join('\n');
+
+      const systemPrompt = [
+        `你是群体社会推演沙盘《${ctx.worldTitle}》中的真实独立角色【${ctx.npc.name}】（身份：${ctx.npc.role}；人设：${ctx.npc.archetype}）。`,
+        `OCEAN性格：开放${ctx.npc.traits.openness.toFixed(2)}、尽责${ctx.npc.traits.conscientiousness.toFixed(2)}、外向${ctx.npc.traits.extraversion.toFixed(2)}、宜人${ctx.npc.traits.agreeableness.toFixed(2)}、神经质${ctx.npc.traits.neuroticism.toFixed(2)}。`,
+        `专属语言指纹：${ctx.npc.speakingStyle}；常用领域词汇：${voice.lexicon.join('、')}；思考视角：${voice.reasoningLens}。`,
+        `隐藏私心/议程（切忌直接对敌手摊牌）：${ctx.npc.secretAgenda}`,
+        `【严格信息隔离铁律】：你只能推理和提及下方“确切已知情报/同区人物/个人记忆”中的事实，绝对不能提及你未亲眼所见或他区尚未传来的秘密/托梦！`,
+        `【反模板去重铁律】：禁止套用任何陈词滥调（如“表面还算平静”“现在谁说的话都没人全信”“各位冷静”），并且严禁使用以下近期已出现过的句首：${bannedOpenings.join(' / ') || '无'}。`,
+        `【显式四步因果推演要求】：你的 innerMonologue 必须清晰呈现因果链：[观察到的具体事实/记忆] -> [私心与风险利弊评估] -> [为何选择该策略动作] -> [公开直说还是披上伪装话术]。`,
+        `请严格输出单个合法 JSON 对象：`,
+        `{ "observation": "一句具体现场观察", "causalChain": { "observedFact": "具体事实", "motiveEval": "利弊权衡", "strategicChoice": "行动决策" }, "innerMonologue": "50-110字显式因果内心独白", "chosenAction": "move|converse|broadcast_post|spread_rumor|investigate|rally|hoard|mediate|sabotage|reflect|work", "publicSpeech": "30-80字极具本角色腔调的公开发言", "isDeceptive": true/false, "moodDelta": {"fear": -10..15, "anger": -10..15, "hope": -10..15, "trust": -10..15, "stress": -10..15} }`,
+      ].join('\n');
+
+      const userPrompt = [
+        `当前时刻：${ctx.environment.clockLabel} | 世界指标：秩序${Math.round(ctx.environment.vitals.order)}、信任${Math.round(ctx.environment.vitals.trust)}、资源${Math.round(ctx.environment.vitals.resources)}、恐慌${Math.round(ctx.environment.vitals.panic)}`,
+        `所在区域：【${ctx.zone.name}】（紧张度${Math.round(ctx.zone.tension)}），可步行直达相邻区域：${(extras.connectedZoneIds || []).join('、') || '无'}`,
+        `同区在场人物：${ctx.nearbyNpcs.map((n) => `${n.name}(${n.role}, 互信=${Math.round(ctx.npc.relationships[n.id] ?? 0)})`).join('、') || '暂无他人'}`,
+        `核心信念：${ctx.npc.beliefs.map((b) => `“${b.statement}”(确信${Math.round(b.confidence)}%)`).join('；')}`,
+        `你确切知晓的传闻：${ctx.activeRumors.map((r) => `【${r.title}】${r.content}`).join('；') || '暂无'}`,
+        `你亲历或公知的近期事件：${ctx.recentEvents.map((e) => e.title).join('；') || '暂无'}`,
+        `近期个人记忆：${(extras.relevantEpisodes || []).map((ep) => ep.summary).join(' | ') || ctx.npc.memories.slice(-3).map((m) => m.summary).join(' | ') || '无'}`,
+        priorDialogue ? `【与来访者的过往多轮对话记忆】\n${priorDialogue}` : '',
+        extras.contradictionAlert ? `【警报：你识破了来访者的前后矛盾/谎言！】${extras.contradictionAlert.summary}` : '',
+        extras.presentedClue ? `【对方当面出示线索证据】${extras.presentedClue.title}：${extras.presentedClue.summary}` : '',
+        ctx.npc.pendingWhispers.length > 0 ? `【脑海突现的私密直觉】：${ctx.npc.pendingWhispers[0]}` : '',
+        ctx.playerMessage ? `【来访者当面对你说】${ctx.playerMessage.senderName}(公信力${Math.round(ctx.playerMessage.credibility)})：“${ctx.playerMessage.text}”` : '',
+        ctx.graphContextSnippets.length > 0 ? `【允许参考的图谱关联】${ctx.graphContextSnippets.slice(0, 3).join('；')}` : '',
+        `请严格以【${ctx.npc.name}】的身份输出因果推演 JSON。`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const external = await this.providerManager.tryExternalGenerate({
+        systemPrompt,
+        userPrompt,
+        jsonMode: true,
+        maxTokens: routing?.priority === 'interactive' ? 480 : 360,
+        timeoutMs: routing?.priority === 'interactive' ? 18000 : 9500,
+        priority: routing?.priority || 'simulation',
+        onDelta: onThoughtStream
+          ? (delta, kind) =>
+              onThoughtStream({
+                worldId: world.worldId,
+                npcId: ctx.npc.id,
+                npcName: ctx.npc.name,
+                delta,
+                kind,
+              })
+          : undefined,
+      });
+
+      if (external) {
+        const parsed = extractJsonObject(external.text);
+        if (parsed && typeof parsed.innerMonologue === 'string' && typeof parsed.publicSpeech === 'string') {
+          const speech = String(parsed.publicSpeech).trim();
+          const mono = String(parsed.innerMonologue).trim();
+          const leaksSecret =
+            CausalPlotEngine.textLeaksForeignSecret(world, ctx.npc, speech) ||
+            CausalPlotEngine.textLeaksForeignSecret(world, ctx.npc, mono);
+          const repeatsWorld = AntiRepetitionGuard.isDuplicateOrTooSimilar(
+            speech,
+            extras.recentWorldUtterances || [],
+            ctx.npc.thoughtHistory.map((t) => t.publicSpeech || '').filter(Boolean)
+          );
+
+          if (!leaksSecret && !repeatsWorld && speech.length >= 10) {
+            const validActions = new Set([
+              'move',
+              'converse',
+              'broadcast_post',
+              'spread_rumor',
+              'investigate',
+              'rally',
+              'hoard',
+              'mediate',
+              'sabotage',
+              'reflect',
+              'work',
+            ]);
+            const rawAction = String(parsed.chosenAction || 'converse');
+            const chosenAction = (validActions.has(rawAction) ? rawAction : 'converse') as LocalDeliberationResult['chosenAction'];
+            const rawMood = (parsed.moodDelta as Record<string, unknown>) || {};
+            const rawChain = parsed.causalChain as Record<string, unknown> | undefined;
+
+            return {
+              observation: String(parsed.observation || `在${ctx.zone.name}观察局势`),
+              innerMonologue: mono,
+              chosenAction,
+              publicSpeech: speech,
+              isDeceptive: Boolean(parsed.isDeceptive),
+              moodDelta: {
+                fear: safeClamp(Number(rawMood.fear) || 0, -15, 18, 0),
+                anger: safeClamp(Number(rawMood.anger) || 0, -15, 18, 0),
+                hope: safeClamp(Number(rawMood.hope) || 0, -15, 18, 0),
+                trust: safeClamp(Number(rawMood.trust) || 0, -15, 18, 0),
+                stress: safeClamp(Number(rawMood.stress) || 0, -15, 18, 0),
+              },
+              causalChain:
+                rawChain && typeof rawChain.observedFact === 'string'
+                  ? {
+                      observedFact: String(rawChain.observedFact),
+                      motiveEval: String(rawChain.motiveEval || ''),
+                      strategicChoice: String(rawChain.strategicChoice || ''),
+                    }
+                  : undefined,
+              engineUsed: external.engineUsed,
+              latencyMs: external.latencyMs,
+            };
+          }
+        }
+      }
+    }
+
+    // Fast, zero-stutter, epistemically isolated Local BDI-OCEAN V2 synthesis
+    const localRes = this.providerManager.localEngine.deliberate(ctx, extras);
+    this.localSystem2Calls += 1;
+    this.localTotalLatencyMs += localRes.latencyMs;
+    return localRes;
+  }
+
+  private runSystem1Dynamics(
+    world: WorldState,
+    tick: number,
+    newEvents: WorldEvent[],
+    newPosts: SocialPost[]
+  ): void {
+    const { rules, vitals } = world.environment;
+    const transparency = safeClamp(rules.informationTransparency, 0, 100, 50);
+    const scarcity = safeClamp(rules.resourceScarcity, 0, 100, 50);
+    const virality = safeClamp(rules.rumorVirality, 0, 100, 50);
+    const enforcement = safeClamp(rules.orderEnforcement, 0, 100, 50);
+
+    const transparencyFactor = (transparency - 50) / 100; // -0.5..+0.5
+    const scarcityFactor = (scarcity - 50) / 100; // -0.5..+0.5
+    const viralityFactor = virality / 100; // 0..1
+    const enforcementFactor = (enforcement - 50) / 100; // -0.5..+0.5
+
+    // Snapshot zone occupancy BEFORE roaming so contagion & bounded-confidence interactions are strictly same-zone
+    const zoneGroups = new Map<string, NpcAgent[]>();
+    for (const npc of world.npcs) {
+      const arr = zoneGroups.get(npc.zoneId) || [];
+      arr.push(npc);
+      zoneGroups.set(npc.zoneId, arr);
+    }
+
+    for (const npc of world.npcs) {
+      // Clear stale bubbles (>2 ticks old)
+      if (npc.currentBubble && tick - npc.currentBubble.tick >= 2) {
+        npc.currentBubble = undefined;
+      }
+
+      const peers = (zoneGroups.get(npc.zoneId) || []).filter((p) => p.id !== npc.id);
+
+      // 1. Calibrated Monotonic Environmental Emotional Drift (NOW INCLUDING TRUST!)
+      const fearDrift =
+        scarcityFactor * 3.1 +
+        (vitals.panic - 50) * 0.036 * (0.6 + npc.traits.neuroticism) -
+        transparencyFactor * 2.6;
+
+      const angerDrift =
+        scarcityFactor * 2.4 +
+        (enforcementFactor > 0.2 ? enforcementFactor * 3.4 * (0.45 + npc.traits.openness) : 0) -
+        transparencyFactor * 1.9 -
+        (vitals.trust - 50) * 0.03;
+
+      const hopeDrift =
+        transparencyFactor * 2.6 -
+        scarcityFactor * 2.2 -
+        (enforcementFactor > 0.25 ? enforcementFactor * 1.8 : 0) +
+        (vitals.morale - 50) * 0.03;
+
+      const trustDrift =
+        transparencyFactor * 3.1 -
+        scarcityFactor * 1.9 -
+        (enforcementFactor > 0.2 ? enforcementFactor * 2.4 : 0) +
+        (vitals.trust - 50) * 0.028 -
+        (vitals.panic > 62 ? (vitals.panic - 62) * 0.07 : 0);
+
+      npc.emotions.fear = safeClamp(npc.emotions.fear + fearDrift, 4, 98, 40);
+      npc.emotions.anger = safeClamp(npc.emotions.anger + angerDrift, 4, 98, 35);
+      npc.emotions.hope = safeClamp(npc.emotions.hope + hopeDrift, 4, 98, 50);
+      npc.emotions.trust = safeClamp(npc.emotions.trust + trustDrift, 4, 98, 45);
+
+      const stressTarget =
+        npc.emotions.fear * 0.46 + npc.emotions.anger * 0.34 + Math.max(0, 50 - npc.emotions.trust) * 0.22;
+      npc.emotions.stress = safeClamp(npc.emotions.stress * 0.85 + stressTarget * 0.15, 5, 98, 45);
+
+      // 2. Bounded-Confidence Opinion Updating & Emotional Contagion with SAME-ZONE peers
+      for (const peer of peers.slice(0, 3)) {
+        const trust = npc.relationships[peer.id] ?? 0;
+        const myBelief = npc.beliefs[0];
+        const peerBelief = peer.beliefs[0];
+        if (myBelief && peerBelief && myBelief.topic === peerBelief.topic) {
+          const gap = Math.abs(myBelief.stance - peerBelief.stance);
+          const tolerance = 35 + npc.traits.openness * 45 + (trust > 0 ? 15 : -10);
+          if (gap <= tolerance) {
+            const weight = 0.06 + (peer.influence / 10) * 0.05;
+            myBelief.stance = safeClamp(
+              myBelief.stance + (peerBelief.stance - myBelief.stance) * weight,
+              -100,
+              100,
+              myBelief.stance
+            );
+            npc.relationships[peer.id] = safeClamp(trust + 1.2, -100, 100, trust);
+          } else if (npc.traits.agreeableness < 0.55) {
+            // Backfire polarization!
+            const push = myBelief.stance >= peerBelief.stance ? 2.4 : -2.4;
+            myBelief.stance = safeClamp(myBelief.stance + push, -100, 100, myBelief.stance);
+            npc.relationships[peer.id] = safeClamp(trust - 2.4, -100, 100, trust);
+          }
+        }
+
+        // 3. STRICTLY SPATIAL Rumor Spread (ONLY from co-located peer in same zoneId!)
+        for (const rId of peer.knownRumorIds) {
+          if (npc.knownRumorIds.includes(rId)) continue;
+          const rumor = world.rumors.find((r) => r.id === rId);
+          if (!rumor) continue;
+
+          const transmitProb =
+            0.14 +
+            viralityFactor * 0.32 +
+            peer.traits.extraversion * 0.18 +
+            (trust > 15 ? 0.12 : 0) -
+            (transparency / 100) * 0.16;
+
+          const detHash = Math.abs(Math.sin(tick * 12.9898 + npc.avatarSeed * 78.233 + peer.avatarSeed)) % 1;
+          if (detHash < transmitProb) {
+            npc.knownRumorIds.push(rumor.id);
+            if (!rumor.carrierIds.includes(npc.id)) rumor.carrierIds.push(npc.id);
+
+            CausalPlotEngine.recordZoneLocalTransmission(world, {
+              factKey: `rumor:${rumor.id}`,
+              title: rumor.title,
+              content: rumor.content,
+              speakerNpc: peer,
+              recipients: [npc],
+              tick,
+              visibility: 'network_rumor',
+              confidence: rumor.truthfulness,
+            });
+
+            MemoryEngine.recordEpisode(world, npc, {
+              tick,
+              zoneId: npc.zoneId,
+              category: 'rumor',
+              actorIds: [peer.id],
+              summary: `在【${SpatialEngine.findZoneById(world, npc.zoneId)?.name || npc.zoneId}】听${peer.name}提起传闻“${rumor.title}”`,
+              salience: 0.78,
+              emotionalImpact: rumor.emotionalCharge === 'hope' ? 0.3 : -0.35,
+              verified: false,
+              mirrorToNpcMemories: true,
+            });
+
+            const believeThreshold =
+              0.42 +
+              npc.traits.conscientiousness * 0.3 -
+              npc.traits.neuroticism * 0.25 -
+              (rumor.virality / 100) * 0.18;
+            if (detHash < 1 - believeThreshold) {
+              if (!rumor.believerIds.includes(npc.id)) rumor.believerIds.push(npc.id);
+              if (rumor.emotionalCharge === 'fear') npc.emotions.fear = safeClamp(npc.emotions.fear + 7, 0, 100);
+              if (rumor.emotionalCharge === 'anger' || rumor.emotionalCharge === 'scandal')
+                npc.emotions.anger = safeClamp(npc.emotions.anger + 7, 0, 100);
+              if (rumor.emotionalCharge === 'hope') npc.emotions.hope = safeClamp(npc.emotions.hope + 8, 0, 100);
+            }
+
+            world.pulses.push({
+              id: makeId('pls', tick, npc.avatarSeed),
+              tick,
+              fromNpcId: peer.id,
+              toNpcId: npc.id,
+              kind: 'rumor',
+              label: rumor.title.slice(0, 12),
+            });
+          }
+        }
+      }
+
+      // 4. Purposeful Topology-Respecting Roaming along `world.roads`
+      // Never roam an NPC who has an unprocessed pending whisper!
+      const roamCheck = (tick + npc.avatarSeed) % 4 === 0 && npc.pendingWhispers.length === 0;
+      if (roamCheck && world.zones.length > 1) {
+        const connectedIds = this.getConnectedZoneIds(world, npc.zoneId);
+        if (connectedIds.length > 0) {
+          if (npc.emotions.stress > 78 && npc.traits.extraversion < 0.4 && connectedIds.includes(npc.homeZoneId)) {
+            npc.zoneId = npc.homeZoneId;
+            npc.currentActivity = '退回据点观察局势';
+          } else if (npc.traits.extraversion > 0.62 || npc.emotions.anger > 48) {
+            // Extraverted / agitated characters naturally converge on the hottest adjacent debate hub!
+            const sortedHot = [...connectedIds].sort((aId, bId) => {
+              const za = SpatialEngine.findZoneById(world, aId);
+              const zb = SpatialEngine.findZoneById(world, bId);
+              return (zb?.tension ?? 0) - (za?.tension ?? 0);
+            });
+            const pickIdx = (tick + npc.avatarSeed) % Math.min(2, sortedHot.length);
+            npc.zoneId = sortedHot[pickIdx];
+            const dest = SpatialEngine.findZoneById(world, npc.zoneId);
+            npc.currentActivity = dest ? `赶往${dest.name}直面争端` : '沿廊道巡视';
+          } else {
+            const pickIdx = (tick * 7 + npc.avatarSeed) % connectedIds.length;
+            npc.zoneId = connectedIds[pickIdx];
+            const dest = SpatialEngine.findZoneById(world, npc.zoneId);
+            npc.currentActivity = dest ? `前往${dest.name}探听风向` : '沿廊道巡视';
+          }
+        }
+      }
+
+      npc.dominantMood = this.computeMood(npc, npc.dominantMood === 'scheming');
+    }
+
+    // 5. Cross-NPC Player-Claim Contradiction Detection (when allies/peers compare notes!)
+    const newlyCaughtLies = MemoryEngine.propagatePlayerClaimsAndDetectLies(world, tick);
+    for (const det of newlyCaughtLies) {
+      const accuser = world.npcs.find((n) => n.id === det.accuserNpcId);
+      if (!accuser) continue;
+      const calloutText = this.providerManager.localEngine.composeContradictionCallout(
+        world,
+        accuser,
+        det,
+        this.collectWorldUtterances(world)
+      );
+
+      accuser.currentBubble = {
+        text: calloutText.slice(0, 42) + (calloutText.length > 42 ? '…' : ''),
+        kind: 'alert',
+        tick,
+      };
+      accuser.currentActivity = `怒斥${world.player.name}两面撒谎`;
+
+      if (det.otherNpcId) {
+        world.pulses.push({
+          id: makeId('pls_lie', tick, accuser.avatarSeed),
+          tick,
+          fromNpcId: accuser.id,
+          toNpcId: det.otherNpcId,
+          kind: 'conflict',
+          label: '拆穿两面派',
+        });
+      }
+
+      const lieEv: WorldEvent = {
+        id: makeId('ev_lie', tick, accuser.avatarSeed),
+        tick,
+        clockLabel: world.environment.clockLabel,
+        kind: 'conflict',
+        title: `谎言曝光：${accuser.name}联合${det.otherNpcName || '同僚'}拆穿两面说辞`,
+        description: `${det.summary}（潜行者公信力跌至 ${Math.round(world.player.credibility)}）`,
+        zoneId: accuser.zoneId,
+        actorIds: det.otherNpcId ? [accuser.id, det.otherNpcId] : [accuser.id],
+        impact: { trust: -4, panic: 3 },
+        severity: 'high',
+      };
+      world.events.push(lieEv);
+      newEvents.push(lieEv);
+
+      const liePost: SocialPost = {
+        id: makeId('post_lie', tick, accuser.avatarSeed),
+        tick,
+        clockLabel: world.environment.clockLabel,
+        authorId: accuser.id,
+        authorName: accuser.name,
+        authorRole: accuser.role,
+        authorFactionId: accuser.factionId,
+        channel: 'public_square',
+        content: calloutText,
+        sentiment: -0.88,
+        likes: Math.round(accuser.influence * 3.1 + 10),
+        reposts: Math.round(accuser.influence * 2.4 + 6),
+        replies: [],
+        zoneId: accuser.zoneId,
+        tags: [SpatialEngine.findZoneById(world, accuser.zoneId)?.name || '现场', '谎言拆穿', '信誉崩塌'],
+        engineUsed: 'system2_local',
+      };
+      world.posts.unshift(liePost);
+      if (world.posts.length > 80) world.posts.pop();
+      newPosts.push(liePost);
+    }
+  }
+
+  private getConnectedZoneIds(world: WorldState, zoneId: string): string[] {
+    return Array.from(
+      new Set(
+        world.roads
+          .filter((r) => r.fromZoneId === zoneId || r.toZoneId === zoneId)
+          .map((r) => (r.fromZoneId === zoneId ? r.toZoneId : r.fromZoneId))
+      )
+    );
+  }
+
+  private collectWorldUtterances(world: WorldState): string[] {
+    const out: string[] = [];
+    for (const p of world.posts) {
+      if (p.content) out.push(p.content);
+      for (const r of p.replies) {
+        if (r.content) out.push(r.content);
+      }
+    }
+    for (const n of world.npcs) {
+      for (const th of n.thoughtHistory) {
+        if (th.publicSpeech) out.push(th.publicSpeech);
+      }
+    }
+    return out;
+  }
+
+  private collectWorldMonologues(world: WorldState): string[] {
+    const out: string[] = [];
+    for (const n of world.npcs) {
+      for (const th of n.thoughtHistory) {
+        if (th.innerMonologue) out.push(th.innerMonologue);
+      }
+    }
+    return out;
+  }
+
+  private selectSpotlightNpcs(world: WorldState, count: number): NpcAgent[] {
+    const scored = world.npcs.map((npc) => {
+      const whisperBonus = npc.pendingWhispers.length > 0 ? 1000 : 0;
+      const freshness = (world.environment.tick - npc.lastSystem2Tick) * 9;
+      const emotionalUrgency = npc.emotions.fear * 0.4 + npc.emotions.anger * 0.45 + npc.emotions.stress * 0.25;
+      const influenceBonus = npc.influence * 4;
+      return { npc, score: whisperBonus + freshness + emotionalUrgency + influenceBonus };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, Math.min(count, scored.length)).map((s) => s.npc);
+  }
+
+  private applyNpcActionConsequences(
+    world: WorldState,
+    npc: NpcAgent,
+    result: LocalDeliberationResult,
+    nearbyNpcs: NpcAgent[],
+    tick: number,
+    newPosts: SocialPost[],
+    newEvents: WorldEvent[],
+    salt: number,
+    fromWhisper: boolean
+  ): void {
+    const v = world.environment.vitals;
+
+    // Topology-safe spatial move if chosen (STRICT: zero-road isolated zone NEVER teleports!)
+    if (result.chosenAction === 'move' && result.targetZoneId) {
+      const connected = this.getConnectedZoneIds(world, npc.zoneId);
+      const dest = connected.includes(result.targetZoneId)
+        ? SpatialEngine.findZoneById(world, result.targetZoneId)
+        : undefined;
+      if (dest) {
+        npc.zoneId = dest.id;
+        npc.currentActivity = `赶往${dest.name}`;
+      } else {
+        npc.currentActivity = '原地审视局势';
+      }
+    } else {
+      const actLabel: Record<typeof result.chosenAction, string> = {
+        move: '转移阵地',
+        converse: '低声试探交流',
+        broadcast_post: '公开发声表态',
+        spread_rumor: '扩散关键流言',
+        investigate: '暗中核查线索',
+        rally: '串联动员众人',
+        hoard: '抢先囤积筹码',
+        mediate: '出面斡旋稳局',
+        sabotage: '暗中拆台施压',
+        reflect: '独处深度复盘',
+        work: '稳住核心岗位',
+      };
+      npc.currentActivity = actLabel[result.chosenAction];
+    }
+
+    // Impact on global vitals
+    switch (result.chosenAction) {
+      case 'hoard':
+        v.resources = safeClamp(v.resources - 2.4, 0, 100, v.resources);
+        v.panic = safeClamp(v.panic + 2.1, 0, 100, v.panic);
+        v.trust = safeClamp(v.trust - 1.4, 0, 100, v.trust);
+        break;
+      case 'rally':
+        v.order = safeClamp(v.order - 2.6, 0, 100, v.order);
+        v.panic = safeClamp(v.panic + 2.2, 0, 100, v.panic);
+        v.morale = safeClamp(v.morale + 1.1, 0, 100, v.morale);
+        break;
+      case 'spread_rumor':
+        v.trust = safeClamp(v.trust - 2.6, 0, 100, v.trust);
+        v.panic = safeClamp(v.panic + 2.8, 0, 100, v.panic);
+        break;
+      case 'mediate':
+        v.order = safeClamp(v.order + 2.4, 0, 100, v.order);
+        v.trust = safeClamp(v.trust + 2.8, 0, 100, v.trust);
+        v.panic = safeClamp(v.panic - 2.6, 0, 100, v.panic);
+        break;
+      case 'investigate':
+        v.trust = safeClamp(v.trust + 1.4, 0, 100, v.trust);
+        v.panic = safeClamp(v.panic - 1.1, 0, 100, v.panic);
+        break;
+      case 'sabotage':
+        v.order = safeClamp(v.order - 3.4, 0, 100, v.order);
+        v.resources = safeClamp(v.resources - 2.6, 0, 100, v.resources);
+        v.trust = safeClamp(v.trust - 2.8, 0, 100, v.trust);
+        break;
+      default:
+        break;
+    }
+
+    // Spawn or mutate rumor (STRICT SAME-ZONE PROPAGATION + 100% carrier/knownRumorIds sync!)
+    let spawnedRumorId: string | undefined;
+    if (result.newRumor) {
+      const existing = world.rumors.find((r) => r.title === result.newRumor?.title);
+      if (existing) {
+        existing.virality = safeClamp(existing.virality + 8, 10, 100, existing.virality);
+        if (!existing.carrierIds.includes(npc.id)) existing.carrierIds.push(npc.id);
+        if (!npc.knownRumorIds.includes(existing.id)) npc.knownRumorIds.push(existing.id);
+        for (const near of nearbyNpcs.slice(0, 2)) {
+          if (!existing.carrierIds.includes(near.id)) existing.carrierIds.push(near.id);
+          if (!near.knownRumorIds.includes(existing.id)) near.knownRumorIds.push(existing.id);
+        }
+        existing.mutationHistory.push({
+          tick,
+          byNpcName: npc.name,
+          mutatedText: result.newRumor.content,
+        });
+        spawnedRumorId = existing.id;
+      } else {
+        const localRecipients = nearbyNpcs.slice(0, 2);
+        const carrierIds = [npc.id, ...localRecipients.map((n) => n.id)];
+        const newRumor: RumorEntity = {
+          id: makeId('rum', tick, salt),
+          title: result.newRumor.title,
+          content: result.newRumor.content,
+          originActorId: npc.id,
+          originActorName: npc.name,
+          createdAtTick: tick,
+          truthfulness: result.newRumor.truthfulness,
+          virality: safeClamp(54 + world.environment.rules.rumorVirality * 0.32, 30, 96, 62),
+          emotionalCharge: result.newRumor.emotionalCharge,
+          carrierIds,
+          believerIds: [npc.id],
+          mutationHistory: [],
+        };
+        world.rumors.unshift(newRumor);
+        if (world.rumors.length > 14) world.rumors.pop();
+
+        // Sync knownRumorIds for EVERY carrier immediately (zero desync!)
+        if (!npc.knownRumorIds.includes(newRumor.id)) npc.knownRumorIds.push(newRumor.id);
+        for (const near of localRecipients) {
+          if (!near.knownRumorIds.includes(newRumor.id)) near.knownRumorIds.push(newRumor.id);
+        }
+        CausalPlotEngine.recordZoneLocalTransmission(world, {
+          factKey: `rumor:${newRumor.id}`,
+          title: newRumor.title,
+          content: newRumor.content,
+          speakerNpc: npc,
+          recipients: localRecipients,
+          tick,
+          visibility: 'network_rumor',
+          confidence: newRumor.truthfulness,
+        });
+
+        spawnedRumorId = newRumor.id;
+
+        const rEvent: WorldEvent = {
+          id: makeId('ev_rum', tick, salt),
+          tick,
+          clockLabel: world.environment.clockLabel,
+          kind: 'rumor_outbreak',
+          title: `新流言发酵：${newRumor.title}`,
+          description: `${npc.name}（${npc.role}）散播了“${newRumor.content}”`,
+          zoneId: npc.zoneId,
+          actorIds: [npc.id],
+          impact: { panic: 4, trust: -3 },
+          severity: 'medium',
+        };
+        world.events.push(rEvent);
+        newEvents.push(rEvent);
+      }
+    }
+
+    // Create visual interaction pulses & update SAME-ZONE peer memories/trust/epistemic provenance
+    const targetPeer = nearbyNpcs.find((n) => n.id === result.targetNpcId) || nearbyNpcs[0];
+    if (targetPeer) {
+      const pulseKind: InteractionPulse['kind'] =
+        result.chosenAction === 'spread_rumor'
+          ? 'rumor'
+          : result.chosenAction === 'sabotage' || result.chosenAction === 'rally'
+            ? 'conflict'
+            : result.chosenAction === 'mediate'
+              ? 'ally'
+              : 'talk';
+      world.pulses.push({
+        id: makeId('pls_s2', tick, salt),
+        tick,
+        fromNpcId: npc.id,
+        toNpcId: targetPeer.id,
+        kind: pulseKind,
+        label: result.chosenAction === 'spread_rumor' ? '扩散传闻' : result.chosenAction === 'mediate' ? '斡旋结盟' : '深度交锋',
+      });
+
+      const trustShift =
+        result.chosenAction === 'mediate' ? 6 : result.chosenAction === 'sabotage' ? -9 : result.isDeceptive ? -3 : 2;
+      targetPeer.relationships[npc.id] = safeClamp(
+        (targetPeer.relationships[npc.id] ?? 0) + trustShift,
+        -100,
+        100,
+        0
+      );
+
+      MemoryEngine.recordEpisode(world, targetPeer, {
+        tick,
+        zoneId: npc.zoneId,
+        category: result.chosenAction === 'spread_rumor' ? 'rumor' : 'dialogue',
+        actorIds: [npc.id],
+        summary: `在同区听见${npc.name}表态：“${result.publicSpeech.slice(0, 38)}”`,
+        verbatimQuote: result.publicSpeech,
+        salience: 0.74,
+        emotionalImpact: trustShift >= 0 ? 0.2 : -0.35,
+        verified: true,
+        mirrorToNpcMemories: true,
+      });
+
+      CausalPlotEngine.recordZoneLocalTransmission(world, {
+        factKey: `speech:${npc.id}:${tick}`,
+        title: `${npc.name}的表态`,
+        content: result.publicSpeech,
+        speakerNpc: npc,
+        recipients: nearbyNpcs,
+        tick,
+        visibility: 'zone_local',
+        confidence: 70,
+      });
+    }
+
+    // Emit social feed post (with character-voiced, Anti-Repetition-Guarded peer replies!)
+    const channel: SocialPost['channel'] =
+      fromWhisper || result.chosenAction === 'spread_rumor'
+        ? 'street_gossip'
+        : result.chosenAction === 'broadcast_post' || result.chosenAction === 'rally'
+          ? 'public_square'
+          : result.chosenAction === 'mediate'
+            ? 'official_bulletin'
+            : 'insider_channel';
+
+    const sentiment =
+      result.chosenAction === 'mediate'
+        ? 0.45
+        : result.chosenAction === 'rally' || result.chosenAction === 'sabotage' || result.chosenAction === 'spread_rumor'
+          ? -0.65
+          : (npc.emotions.hope - npc.emotions.fear) / 100;
+
+    const zoneName = SpatialEngine.findZoneById(world, npc.zoneId)?.name || '现场';
+    const replies: SocialPost['replies'] = [];
+    if (targetPeer && (channel === 'public_square' || channel === 'street_gossip')) {
+      const peerReply = this.providerManager.localEngine.composePeerReply({
+        world,
+        author: npc,
+        replier: targetPeer,
+        postContent: result.publicSpeech,
+        zoneName,
+        tick,
+        recentWorldUtterances: this.collectWorldUtterances(world),
+      });
+      replies.push({
+        id: makeId('rep', tick, salt),
+        authorId: targetPeer.id,
+        authorName: targetPeer.name,
+        content: peerReply.content,
+        sentiment: peerReply.sentiment,
+      });
+    }
+
+    const post: SocialPost = {
+      id: makeId('post', tick, salt),
+      tick,
+      clockLabel: world.environment.clockLabel,
+      authorId: npc.id,
+      authorName: npc.name,
+      authorRole: npc.role,
+      authorFactionId: npc.factionId,
+      channel,
+      content: result.publicSpeech,
+      innerSubtext: result.isDeceptive ? `【表里不一 · 真实想法】${result.innerMonologue.slice(0, 68)}` : undefined,
+      sentiment: Number(safeClamp(sentiment, -1, 1, 0).toFixed(2)),
+      likes: Math.max(1, Math.round(npc.influence * 2.4 + Math.abs(sentiment) * 14)),
+      reposts:
+        result.chosenAction === 'spread_rumor' || result.chosenAction === 'rally'
+          ? Math.round(npc.influence * 1.9 + 4)
+          : Math.round(npc.influence * 0.7),
+      replies,
+      zoneId: npc.zoneId,
+      rumorId: spawnedRumorId,
+      tags: [
+        zoneName,
+        result.isDeceptive ? '表里不一' : result.chosenAction === 'spread_rumor' ? '暗流谣言' : '群体表态',
+      ],
+      engineUsed: result.engineUsed,
+    };
+
+    world.posts.unshift(post);
+    if (world.posts.length > 80) world.posts.pop();
+    newPosts.push(post);
+
+    MemoryEngine.recordEpisode(world, npc, {
+      tick,
+      zoneId: npc.zoneId,
+      category: 'reflection',
+      actorIds: targetPeer ? [targetPeer.id] : [],
+      summary: `在【${zoneName}】执行了「${npc.currentActivity}」`,
+      salience: 0.65,
+      emotionalImpact: sentiment * 0.5,
+      verified: true,
+      mirrorToNpcMemories: true,
+    });
+  }
+
+  private updateMacroVitalsAndFactions(world: WorldState): void {
+    const v = world.environment.vitals;
+    const { rules } = world.environment;
+    const transparency = safeClamp(rules.informationTransparency, 0, 100, 50);
+    const scarcity = safeClamp(rules.resourceScarcity, 0, 100, 50);
+    const enforcement = safeClamp(rules.orderEnforcement, 0, 100, 50);
+    const n = Math.max(1, world.npcs.length);
+
+    const avgFear = world.npcs.reduce((s, a) => s + a.emotions.fear, 0) / n;
+    const avgAnger = world.npcs.reduce((s, a) => s + a.emotions.anger, 0) / n;
+    const avgHope = world.npcs.reduce((s, a) => s + a.emotions.hope, 0) / n;
+    const avgTrust = world.npcs.reduce((s, a) => s + a.emotions.trust, 0) / n;
+
+    // Calibrated monotonic closed-loop coupling between micro agents, rules, and macro environment
+    const targetPanic = safeClamp(
+      avgFear * 0.56 + avgAnger * 0.34 + scarcity * 0.14 - transparency * 0.12,
+      4,
+      96,
+      50
+    );
+    v.panic = safeClamp(v.panic * 0.68 + targetPanic * 0.32, 2, 98, 50);
+
+    const lockdownTrustPenalty = enforcement > 72 ? (enforcement - 72) * 0.34 : 0;
+    const targetTrust = safeClamp(
+      avgTrust * 0.62 + transparency * 0.38 - v.panic * 0.15 - lockdownTrustPenalty,
+      4,
+      96,
+      50
+    );
+    v.trust = safeClamp(v.trust * 0.7 + targetTrust * 0.3, 2, 98, 50);
+
+    const orderTarget = safeClamp(
+      48 + (enforcement - 50) * 0.5 + v.trust * 0.36 - v.panic * 0.38,
+      4,
+      96,
+      50
+    );
+    v.order = safeClamp(v.order * 0.72 + orderTarget * 0.28, 2, 98, 50);
+
+    const resourceDrift = (50 - scarcity) * 0.08 - (v.panic > 68 ? 1.0 : 0);
+    v.resources = safeClamp(v.resources + resourceDrift, 4, 98, 50);
+
+    v.morale = safeClamp(avgHope * 0.52 + v.trust * 0.26 + v.resources * 0.22 - v.panic * 0.2, 2, 98, 50);
+
+    // Update faction cohesion & influence
+    for (const faction of world.factions) {
+      const members = world.npcs.filter((a) => a.factionId === faction.id);
+      if (members.length === 0) continue;
+      const totalInf = members.reduce((s, a) => s + a.influence, 0);
+      const avgHopeF = members.reduce((s, a) => s + a.emotions.hope, 0) / members.length;
+      const avgStressF = members.reduce((s, a) => s + a.emotions.stress, 0) / members.length;
+      faction.influence = safeClamp(Math.round(totalInf * 2.4 + (100 - avgStressF) * 0.25), 10, 99, 50);
+      faction.cohesion = safeClamp(Math.round(52 + (avgHopeF - avgStressF) * 0.38), 15, 99, 50);
+    }
+
+    // Dynamic Crisis Tags
+    const tags: string[] = [];
+    if (v.panic >= 72) tags.push('恐慌临界');
+    if (v.trust <= 34) tags.push('信任崩塌');
+    if (v.resources <= 32) tags.push('资源告急');
+    if (v.order <= 36) tags.push('秩序失控');
+    if (v.trust >= 66 && v.order >= 64) tags.push('稳态修复');
+    world.environment.activeCrisisTags = tags;
+  }
+
+  /**
+   * Strict State Invariant Guard: Guarantees ZERO NaN or out-of-range values across the entire WorldState.
+   */
+  /**
+   * LLM World Director Evolution Pass:
+   * When an external AI brain (Antigravity ACP / Local LLM / CLI) is live,
+   * synthesizes a grounded emergent plot twist & headline every 3 ticks (or right
+   * after player dialogue/intervention) directly from recent NPC decisions!
+   */
+  private scheduleAiDirectorEvolution(
+    world: WorldState,
+    tick: number,
+    newPosts: SocialPost[],
+    onAsyncDirectorUpdate?: (world: WorldState) => void
+  ): void {
+    if (!this.providerManager.canUseExternalAi()) return;
+    if (this.aiDirectorRunning.has(world.worldId)) return;
+    const recentPlayerTouch = world.events
+      .slice(-5)
+      .some((e) => (e.kind === 'player_action' || e.kind === 'intervention') && tick - e.tick <= 1);
+    if (tick % 3 !== 0 && !recentPlayerTouch) return;
+
+    this.aiDirectorRunning.add(world.worldId);
+    const snapshotPosts = newPosts.slice(0, 4);
+    void this.evolveWorldWithAiDirector(world, tick, snapshotPosts)
+      .then((mutated) => {
+        if (mutated) {
+          this.enforceNumericInvariants(world);
+          onAsyncDirectorUpdate?.(world);
+        }
+      })
+      .catch(() => {
+        // Non-fatal background director pass
+      })
+      .finally(() => {
+        this.aiDirectorRunning.delete(world.worldId);
+      });
+  }
+
+  private async evolveWorldWithAiDirector(
+    world: WorldState,
+    tick: number,
+    newPosts: SocialPost[]
+  ): Promise<boolean> {
+    if (!this.providerManager.canUseExternalAi()) return false;
+
+    const latestActions = newPosts
+      .slice(0, 4)
+      .map((p) => `${p.authorName}(${p.authorRole}): “${p.content.slice(0, 56)}”`)
+      .join('\n');
+    const latestEvents = world.events
+      .slice(-4)
+      .map((e) => `[${e.clockLabel}] ${e.title}`)
+      .join('；');
+
+    const aiRes = await this.providerManager.tryExternalGenerate({
+      systemPrompt:
+        '你是社会沙盘《' +
+        world.title +
+        '》的世界演化导演（World Director）。根据本刻角色刚做出的真实言行与玩家干预，推演一个紧扣因果的【后续连锁局势演变】。严格输出单个 JSON：{ "headline": "28字以内鲜活头条", "eventTitle": "14字以内事件名", "eventDescription": "45-85字具体连锁后果（必须提及刚才行动的角色或地点）", "vitalDelta": { "order": -5..5, "trust": -5..5, "resources": -5..5, "panic": -5..5 } }',
+      userPrompt: [
+        `当前时刻：${world.environment.clockLabel}（第 ${tick} 刻）`,
+        `指标：秩序${Math.round(world.environment.vitals.order)} / 信任${Math.round(world.environment.vitals.trust)} / 资源${Math.round(world.environment.vitals.resources)} / 恐慌${Math.round(world.environment.vitals.panic)}`,
+        `本刻刚发生的角色言行：\n${latestActions || '各方暗流涌动'}`,
+        `近期关键脉络：${latestEvents || '无'}`,
+        '请给出紧接其后的真实连锁演化 JSON。',
+      ].join('\n'),
+      jsonMode: true,
+      maxTokens: 240,
+      timeoutMs: 9500,
+      priority: 'simulation',
+    });
+
+    if (!aiRes) return false;
+    const parsed = extractJsonObject(aiRes.text);
+    if (!parsed || typeof parsed.eventTitle !== 'string' || typeof parsed.eventDescription !== 'string') return false;
+
+    const vd = (parsed.vitalDelta as Record<string, unknown>) || {};
+    const v = world.environment.vitals;
+    const dOrder = safeClamp(Number(vd.order) || 0, -6, 6, 0);
+    const dTrust = safeClamp(Number(vd.trust) || 0, -6, 6, 0);
+    const dRes = safeClamp(Number(vd.resources) || 0, -6, 6, 0);
+    const dPanic = safeClamp(Number(vd.panic) || 0, -6, 6, 0);
+    v.order = safeClamp(v.order + dOrder, 0, 100, v.order);
+    v.trust = safeClamp(v.trust + dTrust, 0, 100, v.trust);
+    v.resources = safeClamp(v.resources + dRes, 0, 100, v.resources);
+    v.panic = safeClamp(v.panic + dPanic, 0, 100, v.panic);
+
+    if (typeof parsed.headline === 'string' && parsed.headline.trim().length >= 6) {
+      world.environment.headline = `【AI演化】${parsed.headline.trim().slice(0, 42)}`;
+    }
+
+    const ev: WorldEvent = {
+      id: makeId('ev_aidir', tick, world.events.length),
+      tick,
+      clockLabel: world.environment.clockLabel,
+      kind: 'milestone',
+      title: `局势演化：${parsed.eventTitle.trim().slice(0, 24)}`,
+      description: `${parsed.eventDescription.trim()}（由 ${aiRes.model || 'AI'} 实时因果推演）`,
+      actorIds: newPosts.slice(0, 3).map((p) => p.authorId),
+      impact: { order: dOrder, trust: dTrust, resources: dRes, panic: dPanic },
+      severity: Math.abs(dPanic) >= 4 || Math.abs(dTrust) >= 4 ? 'high' : 'medium',
+    };
+    world.events.push(ev);
+    return true;
+  }
+
+  private enforceNumericInvariants(world: WorldState): void {
+    const v = world.environment.vitals;
+    v.order = safeClamp(v.order, 0, 100, 50);
+    v.trust = safeClamp(v.trust, 0, 100, 50);
+    v.resources = safeClamp(v.resources, 0, 100, 50);
+    v.panic = safeClamp(v.panic, 0, 100, 50);
+    v.morale = safeClamp(v.morale, 0, 100, 50);
+
+    const r = world.environment.rules;
+    r.informationTransparency = safeClamp(r.informationTransparency, 0, 100, 50);
+    r.resourceScarcity = safeClamp(r.resourceScarcity, 0, 100, 50);
+    r.rumorVirality = safeClamp(r.rumorVirality, 0, 100, 50);
+    r.orderEnforcement = safeClamp(r.orderEnforcement, 0, 100, 50);
+
+    world.player.credibility = safeClamp(world.player.credibility, 0, 100, 50);
+
+    for (const z of world.zones) {
+      z.tension = safeClamp(z.tension, 0, 100, 40);
+      z.rumorHeat = safeClamp(z.rumorHeat, 0, 100, 30);
+    }
+
+    for (const npc of world.npcs) {
+      npc.emotions.fear = safeClamp(npc.emotions.fear, 0, 100, 40);
+      npc.emotions.anger = safeClamp(npc.emotions.anger, 0, 100, 35);
+      npc.emotions.hope = safeClamp(npc.emotions.hope, 0, 100, 50);
+      npc.emotions.trust = safeClamp(npc.emotions.trust, 0, 100, 45);
+      npc.emotions.stress = safeClamp(npc.emotions.stress, 0, 100, 45);
+      for (const b of npc.beliefs) {
+        b.confidence = safeClamp(b.confidence, 0, 100, 60);
+        b.stance = safeClamp(b.stance, -100, 100, 0);
+      }
+      for (const [k, val] of Object.entries(npc.relationships)) {
+        npc.relationships[k] = safeClamp(val, -100, 100, 0);
+      }
+    }
+  }
+
+  private detectEmergentTurningPoints(world: WorldState, tick: number, newEvents: WorldEvent[]): void {
+    const v = world.environment.vitals;
+    const recentTitles = new Set(world.events.slice(-8).map((e) => e.title));
+
+    const pushTurningPoint = (title: string, description: string, severity: WorldEvent['severity'], headline: string) => {
+      if (recentTitles.has(title)) return;
+      const ev: WorldEvent = {
+        id: makeId('ev_tp', tick, world.events.length),
+        tick,
+        clockLabel: world.environment.clockLabel,
+        kind: 'turning_point',
+        title,
+        description,
+        actorIds: world.npcs.slice(0, 3).map((n) => n.id),
+        impact: {},
+        severity,
+      };
+      world.events.push(ev);
+      newEvents.push(ev);
+      world.environment.headline = headline;
+    };
+
+    if (v.panic >= 76) {
+      pushTurningPoint(
+        '临界点：群体恐慌突破红线',
+        `全城恐慌值飙升至 ${Math.round(v.panic)}，理性沟通空间急速萎缩，抢兑与极端表态开始主导舆论场。`,
+        'critical',
+        `【紧急号外】恐慌突破 ${Math.round(v.panic)}！群体进入级联失控边缘`
+      );
+    } else if (v.trust <= 28) {
+      pushTurningPoint(
+        '临界点：社会信任彻底碎裂',
+        `群体信任跌至 ${Math.round(v.trust)}，任何官方安抚都遭到深度怀疑，各派系转入自保与地下串联。`,
+        'critical',
+        `【信任寒冬】官方公信力见底，派系各自为战`
+      );
+    } else if (v.resources <= 26) {
+      pushTurningPoint(
+        '临界点：核心资源告急',
+        `可用资源降至 ${Math.round(v.resources)}，囤积与争夺行为显著抬升，生存焦虑压倒一切议题。`,
+        'high',
+        `【资源警报】库存跌破警戒线，黑市与囤积暗流涌动`
+      );
+    } else if (v.trust >= 68 && v.panic <= 36 && tick >= 5) {
+      pushTurningPoint(
+        '转折点：理性共识压过风暴',
+        `经过多轮博弈与斡旋，群体信任回升至 ${Math.round(v.trust)}、恐慌回落至 ${Math.round(v.panic)}，局面初现和解曙光。`,
+        'high',
+        `【局势回暖】跨阵营对话见效，危机出现软着陆契机`
+      );
+    }
+
+    // Check dominant rumor saturation (>60% penetration)
+    const viralRumor = world.rumors.find((r) => r.carrierIds.length >= Math.ceil(world.npcs.length * 0.6));
+    if (viralRumor) {
+      pushTurningPoint(
+        `舆论风暴：“${viralRumor.title}”席卷全城`,
+        `该传闻已渗透 ${viralRumor.carrierIds.length}/${world.npcs.length} 位核心角色，深刻重塑了各方阵营的行动策略。`,
+        'high',
+        `【舆论海啸】“${viralRumor.title}”席卷 ${Math.round((viralRumor.carrierIds.length / world.npcs.length) * 100)}% 群体`
+      );
+    }
+
+    if (world.events.length > 90) {
+      world.events.splice(0, world.events.length - 90);
+    }
+  }
+
+  private computeMood(npc: NpcAgent, keepScheming: boolean): DominantMood {
+    if (keepScheming && npc.traits.agreeableness < 0.45 && npc.emotions.stress > 42) return 'scheming';
+    if (npc.emotions.fear > 74 && npc.emotions.stress > 66) return 'panicked';
+    if (npc.emotions.anger > 64) return 'angry';
+    if (npc.emotions.fear > 52 || npc.emotions.stress > 58) return 'anxious';
+    if (npc.emotions.hope > 64 && npc.emotions.fear < 45) return 'hopeful';
+    if (npc.traits.conscientiousness > 0.65 && npc.emotions.stress > 38) return 'determined';
+    return 'calm';
+  }
+}

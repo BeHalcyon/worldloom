@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 136" width="420" height="136">
+  <defs>
+    <linearGradient id="tangSky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#261710"/>
+      <stop offset="55%" stop-color="#1A130D"/>
+      <stop offset="100%" stop-color="#110E0B"/>
+    </linearGradient>
+    <radialGradient id="moonGlow" cx="72%" cy="32%" r="42%">
+      <stop offset="0%" stop-color="#F2CE85" stop-opacity="0.52"/>
+      <stop offset="50%" stop-color="#C87D55" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#1A130D" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="420" height="136" fill="url(#tangSky)"/>
+  <rect width="420" height="136" fill="url(#moonGlow)"/>
+  <!-- Golden Autumn Moon -->
+  <circle cx="302" cy="40" r="24" fill="#F0CD82" fill-opacity="0.72"/>
+  <circle cx="302" cy="40" r="30" fill="none" stroke="#D4A359" stroke-opacity="0.28" stroke-width="1"/>
+  <!-- Misty Ink-Wash Distant Mountains -->
+  <path d="M 0,108 Q 76,66 154,96 T 310,82 T 420,98 L 420,136 L 0,136 Z" fill="#1F1611" opacity="0.88"/>
+  <!-- Tang Dynasty Drum Tower / West Market Sweeping Eaves -->
+  <g fill="#16100C" stroke="#D4A359" stroke-opacity="0.42" stroke-width="1">
+    <!-- Upper Tier Roof -->
+    <path d="M 164,52 Q 210,36 256,52 L 246,56 L 174,56 Z"/>
+    <rect x="180" y="56" width="60" height="22"/>
+    <!-- Lower Wide Sweeping Eaves -->
+    <path d="M 140,78 Q 210,64 280,78 L 268,84 L 152,84 Z"/>
+    <rect x="162" y="84" width="96" height="52"/>
+  </g>
+  <!-- Illuminated Tang Archway & Lattice Windows -->
+  <rect x="196" y="102" width="28" height="34" rx="14" fill="#E07A47" fill-opacity="0.35" stroke="#E8BE76" stroke-opacity="0.55"/>
+  <rect x="192" y="61" width="36" height="11" fill="#E8BE76" fill-opacity="0.3"/>
+  <!-- Flanking Market Pavilion Eaves -->
+  <path d="M 24,94 Q 76,82 128,94 L 120,99 L 32,99 Z" fill="#18120D" stroke="#C87D55" stroke-opacity="0.35"/>
+  <rect x="38" y="99" width="76" height="37" fill="#140F0B"/>
+  <path d="M 294,96 Q 346,84 398,96 L 390,101 L 302,101 Z" fill="#18120D" stroke="#C87D55" stroke-opacity="0.35"/>
+  <rect x="308" y="101" width="76" height="35" fill="#140F0B"/>
+  <!-- Glowing Red Tang Paper Lanterns -->
+  <g>
+    <line x1="64" y1="98" x2="64" y2="106" stroke="#E8BE76" stroke-width="1"/>
+    <ellipse cx="64" cy="112" rx="6" ry="8" fill="#E05A47" stroke="#F2CE85" stroke-width="0.8"/>
+    <line x1="158" y1="84" x2="158" y2="92" stroke="#E8BE76" stroke-width="1"/>
+    <ellipse cx="158" cy="98" rx="6.5" ry="8.5" fill="#E05A47" stroke="#F2CE85" stroke-width="0.9"/>
+    <line x1="262" y1="84" x2="262" y2="92" stroke="#E8BE76" stroke-width="1"/>
+    <ellipse cx="262" cy="98" rx="6.5" ry="8.5" fill="#E05A47" stroke="#F2CE85" stroke-width="0.9"/>
+    <line x1="354" y1="100" x2="354" y2="108" stroke="#E8BE76" stroke-width="1"/>
+    <ellipse cx="354" cy="114" rx="6" ry="8" fill="#E05A47" stroke="#F2CE85" stroke-width="0.8"/>
+  </g>
+  <!-- Floating Warm Lantern Dusk Embers -->
+  <g fill="#F2CE85" opacity="0.65">
+    <circle cx="88" cy="44" r="1.4"/><circle cx="132" cy="30" r="1.2"/><circle cx="268" cy="24" r="1.5"/>
+    <circle cx="360" cy="60" r="1.3"/><circle cx="48" cy="68" r="1.1"/>
+  </g>
+</svg>

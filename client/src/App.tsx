@@ -1,0 +1,855 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Flame, Sparkles, Swords, X } from 'lucide-react';
+import type {
+  ConfrontationScene,
+  EvidenceConfrontationResponse,
+  InterventionPayload,
+  PlayMode,
+  ProviderStatusResponse,
+  ThemeStyle,
+  Vec2,
+  WorldState,
+} from '@worldloom/shared';
+import { api, connectWorldWs, setAuthRequiredHandler, type AuthStatusResponse, type SavedWorldItem, type ScenarioCardInfo } from './api/client.js';
+import { soundscape } from './audio/soundscape.js';
+import { AccessGateScreen } from './components/AccessGateScreen.js';
+import { ChroniclePosterModal } from './components/ChroniclePosterModal.js';
+import { DilemmaModal } from './components/DilemmaModal.js';
+import { DirectorPanel } from './components/DirectorPanel.js';
+import { EndingCodexModal } from './components/EndingCodexModal.js';
+import { InspectorPanel, type InspectorTab } from './components/InspectorPanel.js';
+import { ProviderSettingsModal } from './components/ProviderSettingsModal.js';
+import { ScenarioGallery } from './components/ScenarioGallery.js';
+import { StoryBriefingModal } from './components/StoryBriefingModal.js';
+import { TopTelemetryBar } from './components/TopTelemetryBar.js';
+import { WorldCanvas2D } from './components/WorldCanvas2D.js';
+import { WorldForgeModal } from './components/WorldForgeModal.js';
+
+export const App: React.FC = () => {
+  const [scenarios, setScenarios] = useState<ScenarioCardInfo[]>([]);
+  const [savedWorlds, setSavedWorlds] = useState<SavedWorldItem[]>([]);
+  const [providerStatus, setProviderStatus] = useState<ProviderStatusResponse | null>(null);
+  const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [world, setWorld] = useState<WorldState | null>(null);
+  const [loadingScenarioId, setLoadingScenarioId] = useState<string | null>(null);
+
+  const [selectedNpcId, setSelectedNpcId] = useState<string | null>(null);
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('feed');
+
+  const [showWorldForge, setShowWorldForge] = useState(false);
+  const [showPoster, setShowPoster] = useState(false);
+  const [showEndingCodex, setShowEndingCodex] = useState(false);
+  const [showProviderSettings, setShowProviderSettings] = useState(false);
+  const [showStoryBriefing, setShowStoryBriefing] = useState(false);
+  const [briefingFirstEntry, setBriefingFirstEntry] = useState(false);
+  const [coachDismissed, setCoachDismissed] = useState(false);
+  const [dilemmaMinimized, setDilemmaMinimized] = useState(false);
+
+  const [stepping, setStepping] = useState(false);
+  const [busyIntervene, setBusyIntervene] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  const [toast, setToast] = useState<{ title: string; message: string; level: string } | null>(null);
+  const [liveThoughtToast, setLiveThoughtToast] = useState<{
+    npcName: string;
+    text: string;
+    kind: 'thought' | 'message';
+  } | null>(null);
+  const [confrontationSpotlight, setConfrontationSpotlight] = useState<ConfrontationScene | null>(null);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const thoughtTimerRef = useRef<number | null>(null);
+  const confrontTimerRef = useRef<number | null>(null);
+  const lastDilemmaIdRef = useRef<string | null>(null);
+  const lastConfrontationIdRef = useRef<string | null>(null);
+  const lastAutoEndingKeyRef = useRef<string | null>(null);
+
+  const showNotification = useCallback((title: string, message: string, level = 'info') => {
+    setToast({ title, message, level });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4400);
+  }, []);
+
+  const showConfrontationCard = useCallback((scene: ConfrontationScene) => {
+    setConfrontationSpotlight(scene);
+    if (confrontTimerRef.current) window.clearTimeout(confrontTimerRef.current);
+    confrontTimerRef.current = window.setTimeout(() => setConfrontationSpotlight(null), 8500);
+  }, []);
+
+  // Watch world updates for brand-new Dilemmas, Confrontations, and Completed Endings
+  useEffect(() => {
+    if (!world) return;
+
+    const currentDilId = world.activeDilemma?.id || null;
+    if (currentDilId && currentDilId !== lastDilemmaIdRef.current) {
+      lastDilemmaIdRef.current = currentDilId;
+      setDilemmaMinimized(false);
+      soundscape.crisis();
+    } else if (!currentDilId) {
+      lastDilemmaIdRef.current = null;
+      setDilemmaMinimized(false);
+    }
+
+    const confrontations = world.confrontations || [];
+    const latestConf = confrontations[confrontations.length - 1];
+    if (latestConf && latestConf.id !== lastConfrontationIdRef.current) {
+      lastConfrontationIdRef.current = latestConf.id;
+      showConfrontationCard(latestConf);
+    }
+
+    if (world.status === 'completed' && world.ending) {
+      const key = `${world.activeBranchId}:${world.ending.ending.id}:${world.ending.unlockedAtTick}`;
+      if (key !== lastAutoEndingKeyRef.current) {
+        lastAutoEndingKeyRef.current = key;
+        setShowEndingCodex(true);
+        soundscape.fork();
+      }
+    }
+  }, [world, showConfrontationCard]);
+
+  // Check server Access Key gate on boot (and support ?key=... one-time magic URL unlock)
+  useEffect(() => {
+    setAuthRequiredHandler(() => {
+      setAuthStatus((prev) => ({
+        protected: true,
+        authenticated: false,
+        mode: 'protected',
+        keyHint: prev?.keyHint,
+      }));
+      setWorld(null);
+    });
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const status = await api.getAuthStatus();
+        if (cancelled) return;
+        const params = new URLSearchParams(window.location.search);
+        const urlKey = params.get('key')?.trim();
+        if (urlKey) {
+          // Immediately scrub ?key= from address bar so it never stays in browser history
+          params.delete('key');
+          const cleanQuery = params.toString();
+          const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+          if (status.protected && !status.authenticated) {
+            try {
+              await api.loginWithKey(urlKey);
+              if (!cancelled) {
+                setAuthStatus({ ...status, authenticated: true });
+                setAuthError(null);
+              }
+              return;
+            } catch (err) {
+              if (!cancelled) {
+                setAuthError(err instanceof Error ? err.message : '链接中的访问密钥无效');
+              }
+            }
+          }
+        }
+        setAuthStatus(status);
+      } catch {
+        if (!cancelled) {
+          setAuthStatus({ protected: false, authenticated: true, mode: 'open' });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      setAuthRequiredHandler(null);
+    };
+  }, []);
+
+  // Load gallery scenarios, saved worlds & AI provider status once unlocked
+  const refreshLobby = useCallback(async () => {
+    try {
+      const [scRes, wRes, pRes] = await Promise.all([
+        api.getScenarios(),
+        api.listWorlds(),
+        api.getProviderStatus(),
+      ]);
+      setScenarios(scRes.scenarios);
+      setSavedWorlds(wRes.worlds);
+      setProviderStatus(pRes);
+    } catch (err) {
+      showNotification('连接引擎失败', err instanceof Error ? err.message : String(err), 'crisis');
+    }
+  }, [showNotification]);
+
+  useEffect(() => {
+    if (!authStatus?.authenticated) return;
+    refreshLobby();
+  }, [authStatus?.authenticated, refreshLobby]);
+
+  const handleUnlock = async (key: string) => {
+    await api.loginWithKey(key);
+    const status = await api.getAuthStatus();
+    setAuthError(null);
+    setAuthStatus(status);
+  };
+
+  const handleLogout = async () => {
+    if (world) {
+      await api.pauseWorld(world.worldId).catch(() => {});
+      setWorld(null);
+    }
+    await api.logout().catch(() => {});
+    const status = await api.getAuthStatus().catch(() => ({
+      protected: true,
+      authenticated: false,
+      mode: 'protected' as const,
+    }));
+    setAuthStatus(status);
+  };
+
+  // Connect WebSocket whenever a world is open
+  useEffect(() => {
+    if (!world?.worldId) return;
+    const disconnect = connectWorldWs(world.worldId, (msg) => {
+      if (msg.type === 'world_state' || msg.type === 'tick_delta') {
+        setWorld(msg.payload);
+        if (msg.type === 'tick_delta') soundscape.tick();
+      } else if (msg.type === 'thought_stream') {
+        setLiveThoughtToast((prev) => ({
+          npcName: msg.payload.npcName,
+          kind: msg.payload.kind,
+          text: prev && prev.npcName === msg.payload.npcName ? prev.text + msg.payload.delta : msg.payload.delta,
+        }));
+        if (thoughtTimerRef.current) window.clearTimeout(thoughtTimerRef.current);
+        thoughtTimerRef.current = window.setTimeout(() => setLiveThoughtToast(null), 3500);
+      } else if (msg.type === 'confrontation_event') {
+        lastConfrontationIdRef.current = msg.payload.scene.id;
+        showConfrontationCard(msg.payload.scene);
+      } else if (msg.type === 'notification') {
+        if (msg.payload.level === 'crisis') soundscape.crisis();
+        showNotification(msg.payload.title, msg.payload.message, msg.payload.level);
+      }
+    });
+    return disconnect;
+  }, [world?.worldId, showNotification, showConfrontationCard]);
+
+  const resetTrackingRefs = (nextWorld: WorldState) => {
+    lastDilemmaIdRef.current = nextWorld.activeDilemma?.id || null;
+    const confs = nextWorld.confrontations || [];
+    lastConfrontationIdRef.current = confs[confs.length - 1]?.id || null;
+    lastAutoEndingKeyRef.current =
+      nextWorld.ending
+        ? `${nextWorld.activeBranchId}:${nextWorld.ending.ending.id}:${nextWorld.ending.unlockedAtTick}`
+        : null;
+    setConfrontationSpotlight(null);
+    setDilemmaMinimized(false);
+    setShowEndingCodex(false);
+  };
+
+  const handleStartScenario = async (scenarioId: string) => {
+    setLoadingScenarioId(scenarioId);
+    try {
+      const res = await api.createWorld(scenarioId);
+      resetTrackingRefs(res.world);
+      setWorld(res.world);
+      setSelectedNpcId(res.world.npcs[0]?.id || null);
+      setInspectorTab('feed');
+      setCoachDismissed(false);
+      setBriefingFirstEntry(true);
+      setShowStoryBriefing(true);
+      soundscape.cardPlay();
+    } finally {
+      setLoadingScenarioId(null);
+    }
+  };
+
+  const handleResumeWorld = async (worldId: string) => {
+    const res = await api.getWorld(worldId);
+    resetTrackingRefs(res.world);
+    setWorld(res.world);
+    setSelectedNpcId(res.world.npcs[0]?.id || null);
+    setInspectorTab('feed');
+  };
+
+  const handleForgeWorld = async (payload: {
+    title?: string;
+    seedText: string;
+    theme: ThemeStyle;
+    agentCount: number;
+  }) => {
+    const res = await api.forgeWorld(payload);
+    setShowWorldForge(false);
+    resetTrackingRefs(res.world);
+    setWorld(res.world);
+    setSelectedNpcId(res.world.npcs[0]?.id || null);
+    setInspectorTab('feed');
+    soundscape.fork();
+    showNotification('世界锻造完成', `已从你的种子材料生成《${res.world.title}》！`, 'success');
+  };
+
+  const handleToggleRun = async () => {
+    if (!world) return;
+    if (world.activeDilemma) {
+      setDilemmaMinimized(false);
+      return;
+    }
+    if (world.status === 'running') {
+      const res = await api.pauseWorld(world.worldId);
+      setWorld(res.world);
+    } else {
+      const res = await api.startWorld(world.worldId);
+      setWorld(res.world);
+    }
+  };
+
+  const handleStepOnce = async () => {
+    if (!world || stepping) return;
+    setStepping(true);
+    try {
+      const res = await api.stepWorld(world.worldId);
+      setWorld(res.world);
+    } finally {
+      setStepping(false);
+    }
+  };
+
+  const handleIntervene = async (payload: InterventionPayload) => {
+    if (!world) return;
+    setBusyIntervene(true);
+    try {
+      if (payload.kind === 'fate_card') soundscape.cardPlay();
+      if (payload.kind === 'whisper') soundscape.whisper();
+      const res = await api.intervene(world.worldId, payload);
+      setWorld(res.world);
+      if (payload.kind !== 'rule_update') {
+        showNotification('实时干预生效', res.feedback, 'success');
+      }
+    } catch (err) {
+      showNotification('干预失败', err instanceof Error ? err.message : String(err), 'crisis');
+    } finally {
+      setBusyIntervene(false);
+    }
+  };
+
+  const handleResolveDilemma = async (dilemmaId: string, choiceId: string) => {
+    if (!world) return;
+    soundscape.cardPlay();
+    const res = await api.resolveDilemma(world.worldId, dilemmaId, choiceId);
+    setWorld(res.world);
+    setDilemmaMinimized(false);
+    showNotification(
+      res.grantedClue ? `抉择生效 · 获新线索《${res.grantedClue.title}》` : '危机抉择已落子',
+      res.outcomeNarrative,
+      'success'
+    );
+  };
+
+  const handleSelectMission = async (missionId: string) => {
+    if (!world) return;
+    const res = await api.selectMission(world.worldId, missionId);
+    setWorld(res.world);
+    if (res.world.activeMission) {
+      showNotification(
+        `切换扮演使命：${res.world.activeMission.title}`,
+        `${res.world.activeMission.roleName} — ${res.world.activeMission.description}`,
+        'info'
+      );
+    }
+  };
+
+  const handleToggleFateMode = async (unlimitedSandbox: boolean) => {
+    if (!world) return;
+    const res = await api.setFateMode(world.worldId, unlimitedSandbox);
+    setWorld(res.world);
+    showNotification(
+      unlimitedSandbox ? '无限沙盒模式已开启' : '战术命运点模式已启用',
+      unlimitedSandbox
+        ? '所有卡牌、托梦与自定义设定均可无限制释放！'
+        : '每次干预将消耗命运点数（每推进 1 刻回复 +1 点），更具策略张力。',
+      'info'
+    );
+  };
+
+  const handleInvestigateClue = async (zoneId?: string) => {
+    if (!world) return;
+    const res = await api.investigateClue(world.worldId, zoneId);
+    setWorld(res.world);
+    if (res.discoveredClue) {
+      soundscape.cardPlay();
+      showNotification(`暗访获证：${res.discoveredClue.title}`, res.message, 'success');
+    } else {
+      showNotification('搜查完成', res.message, 'info');
+    }
+  };
+
+  const handleConfrontEvidence = async (
+    clueId: string,
+    targetNpcId: string
+  ): Promise<EvidenceConfrontationResponse | null> => {
+    if (!world) return null;
+    try {
+      soundscape.crisis();
+      const res = await api.confrontEvidence(world.worldId, clueId, targetNpcId);
+      setWorld(res.world);
+      return res;
+    } catch (err) {
+      showNotification('质询失败', err instanceof Error ? err.message : String(err), 'crisis');
+      return null;
+    }
+  };
+
+  const handleMovePlayer = useCallback(
+    async (pos: Vec2) => {
+      if (!world) return;
+      const res = await api.movePlayer(world.worldId, { position: pos });
+      setWorld(res.world);
+    },
+    [world]
+  );
+
+  const handleMovePlayerToZone = async (zoneId: string) => {
+    if (!world) return;
+    const res = await api.movePlayer(world.worldId, { zoneId });
+    setWorld(res.world);
+  };
+
+  const handleForkBranch = async (label?: string, reason?: string) => {
+    if (!world) return;
+    soundscape.fork();
+    const res = await api.forkBranch(world.worldId, { label, reason });
+    setWorld(res.world);
+    showNotification('世界线已分裂', '蝴蝶效应分叉点已锁定，快注入新变量对比未来结局！', 'success');
+  };
+
+  const handleSwitchBranch = async (branchId: string) => {
+    if (!world) return;
+    const res = await api.switchBranch(world.worldId, branchId);
+    setWorld(res.world);
+    showNotification('世界线已切换', `已跳转至 ${res.world.branches.find((b) => b.id === branchId)?.label || branchId}`);
+  };
+
+  const handleRefreshWorld = useCallback(async () => {
+    if (!world) return;
+    const res = await api.getWorld(world.worldId);
+    setWorld(res.world);
+  }, [world]);
+
+  // ---- PRIVATE ACCESS KEY GATE ---------------------------------------------
+  if (!authStatus) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#0B0F17',
+          color: '#D4A359',
+          fontSize: 13,
+        }}
+      >
+        正在校验服务器安全状态…
+      </div>
+    );
+  }
+
+  if (authStatus.protected && !authStatus.authenticated) {
+    return (
+      <AccessGateScreen
+        keyHint={authStatus.keyHint}
+        initialError={authError}
+        onUnlock={handleUnlock}
+      />
+    );
+  }
+
+  // ---- LOBBY / SCENARIO GALLERY VIEW ---------------------------------------
+  if (!world) {
+    return (
+      <>
+        <ScenarioGallery
+          scenarios={scenarios}
+          savedWorlds={savedWorlds}
+          providerStatus={providerStatus}
+          loadingScenarioId={loadingScenarioId}
+          onStartScenario={handleStartScenario}
+          onResumeWorld={handleResumeWorld}
+          onOpenWorldForge={() => setShowWorldForge(true)}
+          onOpenProviderSettings={() => setShowProviderSettings(true)}
+        />
+        {showWorldForge && (
+          <WorldForgeModal onClose={() => setShowWorldForge(false)} onForge={handleForgeWorld} />
+        )}
+        {showProviderSettings && (
+          <ProviderSettingsModal
+            status={providerStatus}
+            onUpdated={(s) => setProviderStatus(s)}
+            onClose={() => setShowProviderSettings(false)}
+          />
+        )}
+      </>
+    );
+  }
+
+  // ---- LIVE 2.5D SANDBOX STUDIO VIEW ---------------------------------------
+  return (
+    <div className="studio-shell">
+      <TopTelemetryBar
+        world={world}
+        providerStatus={providerStatus}
+        soundEnabled={soundEnabled}
+        stepping={stepping}
+        onBackHome={async () => {
+          await api.pauseWorld(world.worldId).catch(() => {});
+          setWorld(null);
+          refreshLobby();
+        }}
+        onToggleRun={handleToggleRun}
+        onStepOnce={handleStepOnce}
+        onChangeSpeed={async (speedMs) => {
+          const res = await api.updateWorldSettings(world.worldId, { speedMs });
+          setWorld(res.world);
+        }}
+        onChangePlayMode={async (playMode: PlayMode) => {
+          const res = await api.updateWorldSettings(world.worldId, { playMode });
+          setWorld(res.world);
+        }}
+        onSwitchBranch={handleSwitchBranch}
+        onOpenPoster={() => setShowPoster(true)}
+        onOpenEndingCodex={() => setShowEndingCodex(true)}
+        onOpenStoryBriefing={() => {
+          setBriefingFirstEntry(false);
+          setShowStoryBriefing(true);
+        }}
+        onOpenProviderSettings={() => setShowProviderSettings(true)}
+        onToggleSound={() => {
+          const next = !soundEnabled;
+          soundscape.enabled = next;
+          setSoundEnabled(next);
+        }}
+        authProtected={Boolean(authStatus?.protected)}
+        onLogout={handleLogout}
+      />
+
+      <main className="studio-body">
+        {/* Left Dock: Director Deck / Protagonist Controls */}
+        <DirectorPanel
+          world={world}
+          selectedNpcId={selectedNpcId}
+          busy={busyIntervene}
+          onIntervene={handleIntervene}
+          onMovePlayerToZone={handleMovePlayerToZone}
+          onSelectNpc={(id) => {
+            setSelectedNpcId(id);
+            setInspectorTab('mind');
+          }}
+          onSelectMission={handleSelectMission}
+          onToggleFateMode={handleToggleFateMode}
+          onInvestigateClue={handleInvestigateClue}
+          onConfrontEvidence={handleConfrontEvidence}
+          onWorldSync={(w) => setWorld(w)}
+        />
+
+        {/* Center Stage: Live Breaking Ticker + 2.5D Interactive World Canvas */}
+        <section className="stage-center">
+          <div className="headline-ticker">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              <Flame size={14} color="#E8BE76" style={{ flexShrink: 0 }} />
+              <span
+                style={{
+                  fontWeight: 600,
+                  color: '#F4EBD7',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {world.environment.headline}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 5, flexShrink: 0, alignItems: 'center' }}>
+              {world.activeDilemma && dilemmaMinimized && (
+                <button
+                  className="btn btn-sm btn-danger"
+                  onClick={() => setDilemmaMinimized(false)}
+                  style={{ padding: '2px 8px', fontSize: 10.5, fontWeight: 700 }}
+                  data-testid="reopen-dilemma-btn"
+                >
+                  <AlertTriangle size={11} />
+                  待决危机抉择（点击拍板）
+                </button>
+              )}
+              {world.environment.activeCrisisTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="pill"
+                  style={{
+                    borderColor: tag === '稳态修复' ? '#4BA39B' : '#E05A47',
+                    color: tag === '稳态修复' ? '#8EE0D8' : '#FF9687',
+                    fontSize: 10.5,
+                  }}
+                >
+                  <AlertTriangle size={10} />
+                  {tag}
+                </span>
+              ))}
+              <span
+                className="pill mono"
+                style={{ fontSize: 10.5, color: '#9BE3DC', borderColor: 'rgba(75,163,155,0.35)', cursor: 'pointer' }}
+                onClick={() => setShowProviderSettings(true)}
+                title="点击探测本机大模型或切换引擎"
+              >
+                <Sparkles size={10} color="#4BA39B" />
+                {providerStatus?.effectiveEngine || world.aiStats.activeProviderLabel}
+              </span>
+            </div>
+          </div>
+
+          {/* Beginner Contextual Step Coach Strip (Ticks 0-4, compact & dismissible) */}
+          {!coachDismissed && !showStoryBriefing && world.environment.tick <= 4 && (
+            <div
+              data-testid="beginner-coach-strip"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '6px 14px',
+                background: 'linear-gradient(90deg, rgba(75,163,155,0.16), rgba(212,163,89,0.12))',
+                borderBottom: '1px solid rgba(212,163,89,0.28)',
+                fontSize: 11.8,
+                color: '#F2E9D6',
+                zIndex: 5,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span className="pill" style={{ borderColor: '#E8BE76', color: '#E8BE76', fontSize: 10 }}>
+                  上手指引
+                </span>
+                <span>
+                  {world.environment.tick === 0
+                    ? '第 1 步：点右上角「推演」或「单步」，让 12 位角色开始走动、密谈与博弈！'
+                    : world.playMode === 'player'
+                      ? '潜行者行动：点地图或按 WASD 移动，在左侧点击「搜查本区线索」收集证据，再点击「出示证据当面质询」拆穿角色！'
+                      : world.environment.tick <= 2
+                        ? '第 2 步：点击地图上任意角色偷看 TA 的「真实内心独白」，或在左侧打出一张命运卡牌 / 悄悄托梦！'
+                        : '第 3 步：遇【危机抉择】弹窗请亲自拍板！想看另一种未来？点右侧「世界线」分裂平行分支对比！'}
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                <button
+                  className="btn btn-sm"
+                  style={{ padding: '2px 8px', fontSize: 10.5 }}
+                  onClick={() => {
+                    setBriefingFirstEntry(false);
+                    setShowStoryBriefing(true);
+                  }}
+                >
+                  故事与玩法图解
+                </button>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  style={{ padding: 2 }}
+                  onClick={() => setCoachDismissed(true)}
+                  title="隐藏指引"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <WorldCanvas2D
+            world={world}
+            selectedNpcId={selectedNpcId}
+            selectedZoneId={selectedZoneId}
+            liveThoughtToast={liveThoughtToast}
+            onSelectNpc={(id) => {
+              setSelectedNpcId(id);
+              setInspectorTab('mind');
+            }}
+            onSelectZone={(zId) => setSelectedZoneId(zId)}
+            onMovePlayer={handleMovePlayer}
+          />
+
+          {/* Floating Toast Notification (upper-right of stage, clear of player hint & Confrontation Spotlight) */}
+          {toast && (
+            <div
+              className="toast-banner"
+              style={{
+                position: 'absolute',
+                top: 42,
+                right: 12,
+                left: 'auto',
+                bottom: 'auto',
+                transform: 'none',
+                maxWidth: 380,
+                borderColor: toast.level === 'crisis' ? '#E05A47' : 'var(--border-gold)',
+              }}
+            >
+              <Sparkles size={15} color={toast.level === 'crisis' ? '#FF8B7B' : '#E8BE76'} style={{ flexShrink: 0 }} />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 12, color: '#F5ECDA' }}>{toast.title}</div>
+                <div style={{ fontSize: 11.5, color: '#A4AEC0', lineHeight: 1.45 }}>{toast.message}</div>
+              </div>
+            </div>
+          )}
+
+          {/* Live Confrontation Spotlight Card (docked cleanly above bottom-right map HUD) */}
+          {confrontationSpotlight && (
+            <div
+              data-testid="confrontation-spotlight"
+              style={{
+                position: 'absolute',
+                right: 12,
+                bottom: 72,
+                width: 'min(410px, calc(100% - 24px))',
+                maxHeight: 238,
+                overflowY: 'auto',
+                background: 'rgba(15, 19, 29, 0.96)',
+                border: '1px solid rgba(224, 90, 71, 0.68)',
+                borderRadius: 12,
+                padding: '10px 12px',
+                boxShadow: '0 16px 46px rgba(0,0,0,0.68), 0 0 24px rgba(224,90,71,0.2)',
+                zIndex: 45,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Swords size={14} color="#FF8E7E" />
+                  <strong style={{ fontSize: 12.5, color: '#FFD8D1' }}>
+                    现场正面交锋 · {confrontationSpotlight.zoneName}
+                  </strong>
+                </div>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  style={{ padding: 2 }}
+                  onClick={() => setConfrontationSpotlight(null)}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+
+              <div style={{ fontSize: 10.8, color: '#D4A359' }}>{confrontationSpotlight.triggerReason}</div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                {confrontationSpotlight.exchanges.slice(0, 3).map((ex, i) => (
+                  <div
+                    key={`${confrontationSpotlight.id}_${i}`}
+                    style={{
+                      fontSize: 11.5,
+                      lineHeight: 1.5,
+                      padding: '5px 8px',
+                      borderRadius: 7,
+                      background: i % 2 === 0 ? 'rgba(224,90,71,0.1)' : 'rgba(139,127,214,0.1)',
+                      color: '#EFE6D2',
+                    }}
+                  >
+                    <strong style={{ color: i % 2 === 0 ? '#FFAE9F' : '#CBBFFF' }}>
+                      {ex.speakerName}：
+                    </strong>
+                    “{ex.speech}”
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ fontSize: 10.5, color: '#9BA4B5' }}>{confrontationSpotlight.outcomeSummary}</div>
+            </div>
+          )}
+        </section>
+
+        {/* Right Dock: Cognitive Inspector, GraphRAG, Multiverse Diff, Oracle */}
+        <InspectorPanel
+          world={world}
+          activeTab={inspectorTab}
+          selectedNpcId={selectedNpcId}
+          onTabChange={setInspectorTab}
+          onSelectNpc={(id) => setSelectedNpcId(id)}
+          onWhisper={async (npcId, text) => {
+            await handleIntervene({ kind: 'whisper', targetNpcId: npcId, message: text });
+          }}
+          onForkBranch={handleForkBranch}
+          onSwitchBranch={handleSwitchBranch}
+          onReportGenerated={handleRefreshWorld}
+          onOpenPoster={() => setShowPoster(true)}
+          onWorldSync={(w) => setWorld(w)}
+        />
+      </main>
+
+      {/* Opening Story & How-To-Play Briefing Modal */}
+      {showStoryBriefing && (
+        <StoryBriefingModal
+          world={world}
+          isFirstEntry={briefingFirstEntry}
+          onClose={() => setShowStoryBriefing(false)}
+          onStartWithMode={async (mode, runFirstTick) => {
+            setShowStoryBriefing(false);
+            if (mode !== world.playMode) {
+              const res = await api.updateWorldSettings(world.worldId, { playMode: mode });
+              setWorld(res.world);
+            }
+            if (runFirstTick) {
+              await handleStepOnce();
+            }
+          }}
+        />
+      )}
+
+      {/* Crisis Dilemma Branching Decision Modal */}
+      {world.activeDilemma && !dilemmaMinimized && (
+        <DilemmaModal
+          world={world}
+          dilemma={world.activeDilemma}
+          onResolve={handleResolveDilemma}
+          onMinimize={() => setDilemmaMinimized(true)}
+        />
+      )}
+
+      {/* Multi-Ending Completion & Trophy Codex Modal */}
+      {showEndingCodex && (
+        <EndingCodexModal
+          world={world}
+          onClose={() => setShowEndingCodex(false)}
+          onOpenPoster={() => setShowPoster(true)}
+          onForkReplay={async () => {
+            await handleForkBranch(
+              undefined,
+              `从第${world.environment.tick}刻重开世界线以探索新结局`
+            );
+          }}
+          onContinueSandbox={async () => {
+            const res = await api.startWorld(world.worldId);
+            setWorld(res.world);
+          }}
+          onEndingUpdated={handleRefreshWorld}
+        />
+      )}
+
+      {/* Modals */}
+      {showPoster && (
+        <ChroniclePosterModal
+          world={world}
+          onClose={() => setShowPoster(false)}
+          onReportGenerated={handleRefreshWorld}
+        />
+      )}
+      {showProviderSettings && (
+        <ProviderSettingsModal
+          status={providerStatus}
+          onUpdated={async (s) => {
+            setProviderStatus(s);
+            if (world) {
+              const res = await api.updateWorldSettings(world.worldId, {
+                cognitionMode: s.config.cognitionMode,
+              });
+              setWorld(res.world);
+            }
+          }}
+          onClose={() => setShowProviderSettings(false)}
+        />
+      )}
+    </div>
+  );
+};

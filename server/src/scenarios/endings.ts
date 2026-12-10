@@ -1,0 +1,569 @@
+import type {
+  EndingDefinition,
+  MissionCondition,
+  MissionObjective,
+  UnlockedEndingRecord,
+  WorldState,
+} from '@worldloom/shared';
+
+// ============================================================================
+// MULTI-ENDING TROPHY CODEX (12 Distinct Named Endings: S / A / B / C / CHAOS)
+// ============================================================================
+
+export const ENDING_CATALOG: EndingDefinition[] = [
+  {
+    id: 'ending_puppet_master',
+    title: '隐秘棋手 · 完美世界线',
+    subtitle: 'MASTERMIND OF THE MIRRORVERSE',
+    rank: 'S',
+    badgeColor: '#F2C96B',
+    category: 'secret',
+    verdict: '你以滴水不漏的因果洞察、铁证质询与精准抉择，在暗流漩涡中完成了既定使命，堪称教科书级的社会博弈大师。',
+    epilogue:
+      '许多年后，历史学家复盘这场震动全城的风波时，仍惊叹于每一次危机的转折都仿佛有一双无形之手在最关键的毫秒轻推了命运齿轮——既无血色镇压，也无谣言崩盘，唯有深思熟虑后的优雅破局。',
+    unlockHint: '达成所选角色使命，累计解决 ≥ 2 次危机抉择、掌握 ≥ 2 条关键线索且公信力 ≥ 72。',
+  },
+  {
+    id: 'ending_golden_accord',
+    title: '黄金共识 · 破晓协议',
+    subtitle: 'THE GOLDEN ACCORD',
+    rank: 'S',
+    badgeColor: '#4BA39B',
+    category: 'triumph',
+    verdict: '秩序、信任与民心同时站上高位，恐慌被彻底驯服——对立阵营在危机尽头签下了值得载入史册的共生新约。',
+    epilogue:
+      '风暴散去后，昔日互相提防的派系并未彼此吞噬，而是借透明制度重构了共同体底线。人们记住了这段惊心动魄的岁月，更记住了在至暗时刻依然守住体面与彼此的勇气。',
+    unlockHint: '结束时 信任 ≥ 68、秩序 ≥ 60、资源 ≥ 50 且 恐慌 ≤ 36。',
+  },
+  {
+    id: 'ending_truth_reckoning',
+    title: '真相黎明 · 阳光下的清算',
+    subtitle: 'DAWN OF RECKONING',
+    rank: 'S',
+    badgeColor: '#78C2AD',
+    category: 'truth',
+    verdict: '谎言与暗箱在铁证面前彻底瓦解！你搜集的关键线索照亮了整座城市的每一个阴暗角落。',
+    epilogue:
+      '从茶水间到议事厅，曾经依靠信息差操纵恐慌的推手纷纷现形。透明不再是一句空洞口号，而是写进群体记忆的免疫防线。',
+    unlockHint: '累计收集 ≥ 3 条实证线索（或发起证据当面质询），且结束时 信任 ≥ 58、恐慌 ≤ 46。',
+  },
+  {
+    id: 'ending_iron_stability',
+    title: '铁腕稳态 · 沉默的秩序',
+    subtitle: 'IRON STABILITY',
+    rank: 'A',
+    badgeColor: '#5B9BD5',
+    category: 'order',
+    verdict: '强硬管制将失控的危机硬生生按回轨道，城市幸存了下来，却付出了温情与互信冻结的冷酷代价。',
+    epilogue:
+      '一切运转精准如钟表：物资没有耗尽，骚乱没有爆发。只是街头不再有人大声争论未来，每个人都在低声计算着沉默的安全边界。',
+    unlockHint: '结束时 秩序 ≥ 68 且 信任 ≤ 52（强管制路线）。',
+  },
+  {
+    id: 'ending_people_awakening',
+    title: '草根倒逼 · 新契约诞生',
+    subtitle: 'GRASSROOTS AWAKENING',
+    rank: 'A',
+    badgeColor: '#E59D5C',
+    category: 'triumph',
+    verdict: '旧有权威在集体发声中被改写，高涨的士气与基层团结迫使既得利益者交出了前所未有的公平让步。',
+    epilogue:
+      '尽管旧秩序一度摇摇欲坠，但普通人在风暴中发现了自己的声音。一个更具活力也更喧嚣的新时代，在街头与工位间正式启幕。',
+    unlockHint: '结束时 士气 ≥ 62、信任 ≥ 52 且 秩序 < 62。',
+  },
+  {
+    id: 'ending_fragile_truce',
+    title: '脆弱休战 · 带着裂痕前行',
+    subtitle: 'FRAGILE TRUCE',
+    rank: 'A',
+    badgeColor: '#D4A359',
+    category: 'order',
+    verdict: '最坏的崩盘被惊险避开，各方在精疲力竭中接受了一份并不完美却足以喘息的折中停火协议。',
+    epilogue:
+      '没有绝对的赢家，也没有彻底的毁灭。危机暂时退潮，但埋在台面下的旧账与分歧，仍在等待下一场风暴的检验。',
+    unlockHint: '结束时 秩序 ≥ 48、信任 ≥ 48 且 恐慌 ≤ 56。',
+  },
+  {
+    id: 'ending_pragmatic_survival',
+    title: '冷酷存续 · 报表上的胜利',
+    subtitle: 'PRAGMATIC SURVIVAL',
+    rank: 'B',
+    badgeColor: '#8B9EB7',
+    category: 'order',
+    verdict: '核心资源与生存底盘被牢牢守住，但冷冰冰的效率算计耗尽了人们的归属感与期待。',
+    epilogue:
+      '从账本上看，这是一次成功的止损；可从人心上看，许多人在签完字的那一刻便已在精神上离开了这里。',
+    unlockHint: '结束时 资源 ≥ 56、秩序 ≥ 44 但 士气 < 48。',
+  },
+  {
+    id: 'ending_stalemate_drift',
+    title: '暗流僵局 · 推迟的决战',
+    subtitle: 'THE DRIFTING STALEMATE',
+    rank: 'B',
+    badgeColor: '#9D8CD6',
+    category: 'tragedy',
+    verdict: '各派相互牵制却谁也无法定鼎乾坤，风波在疲惫的消耗战中缓缓沉入水下，矛盾并未真正解决。',
+    epilogue:
+      '表面上看，生活似乎回到了往常的轨道；但每个亲历者都明白，刚才不过是一次漫长的中场休息。',
+    unlockHint: '结束时各项指标处于胶着中游，既未崩盘也未达成共识。',
+  },
+  {
+    id: 'ending_trust_collapse',
+    title: '信任冰河 · 原子化的孤岛',
+    subtitle: 'WINTER OF DISTRUST',
+    rank: 'C',
+    badgeColor: '#6C7F99',
+    category: 'tragedy',
+    verdict: '公信力彻底见底，无人再相信任何官方承诺或盟友誓言，整个共同体退化为互相提防的孤岛。',
+    epilogue:
+      '即便表面秩序尚未完全瓦解，精神纽带早已碎成齑粉。从今往后，每一句善意都会先被拆解成阴谋的草稿。',
+    unlockHint: '结束时 信任 ≤ 30。',
+  },
+  {
+    id: 'ending_resource_crash',
+    title: '资源枯竭 · 断电之夜',
+    subtitle: 'THE EMPTY VAULT',
+    rank: 'C',
+    badgeColor: '#C96A4B',
+    category: 'tragedy',
+    verdict: '持续内耗与恐慌囤积彻底掏空了最后的家底，物质崩溃最终压垮了所有宏大叙事与善意承诺。',
+    epilogue:
+      '当最后一份储备告罄，理念之争显得如此奢侈。人们在寒意与空仓中，为迟来的理性付出了最惨痛的学费。',
+    unlockHint: '结束时 资源 ≤ 26。',
+  },
+  {
+    id: 'ending_rumor_meltdown',
+    title: '谣言熔断 · 信息失控奇点',
+    subtitle: 'INFODEMIC MELTDOWN',
+    rank: 'CHAOS',
+    badgeColor: '#E05A47',
+    category: 'chaos',
+    verdict: '病毒式流言与情绪算法彻底接管了人群心智！真假已不再重要，恐慌本身成了最致命的核爆。',
+    epilogue:
+      '一条又一条变异的截图与传闻在人群中自我繁殖，理性呼喊被彻底淹没在尖叫与抢兑潮里。这是一场教科书级别的后真相灾难。',
+    unlockHint: '结束时 恐慌 ≥ 74 且谣言高度蔓延。',
+  },
+  {
+    id: 'ending_total_anarchy',
+    title: '失序狂潮 · 旧世界崩解',
+    subtitle: 'TOTAL ANARCHY',
+    rank: 'CHAOS',
+    badgeColor: '#D93B3B',
+    category: 'chaos',
+    verdict: '恐慌冲破红线、秩序全面失守！对立彻底失控，所有规则在愤怒的浪潮中分崩离析。',
+    epilogue:
+      '今夜之后，这里再也没有过去那座熟悉的舞台。废墟之上或许会长出新芽，但没人能忘记崩塌那瞬的震耳欲聋。',
+    unlockHint: '结束时 秩序 ≤ 30 且 恐慌 ≥ 68。',
+  },
+];
+
+// ============================================================================
+// SCENARIO-SPECIFIC PLAYABLE MISSIONS (3 Role Objectives + 1 Free Sandbox)
+// ============================================================================
+
+interface MissionSpec {
+  id: string;
+  scenarioId: string;
+  title: string;
+  roleName: string;
+  description: string;
+  accentColor: string;
+  isSandbox?: boolean;
+  conditions: Array<{
+    id: string;
+    label: string;
+    metric: MissionCondition['metric'];
+    comparator: '>=' | '<=';
+    targetValue: number;
+  }>;
+}
+
+const SCENARIO_MISSIONS: Record<string, MissionSpec[]> = {
+  layoff_eve: [
+    {
+      id: 'mis_layoff_soft_landing',
+      scenarioId: 'layoff_eve',
+      title: '体面软着陆',
+      roleName: '危机拆弹手',
+      description: '化解30%裁员恐慌，在36小时内守住星云团队的信任底线并妥善处理核心抉择。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '群体信任 ≥ 60', metric: 'trust', comparator: '>=', targetValue: 60 },
+        { id: 'c2', label: '全城恐慌 ≤ 38', metric: 'panic', comparator: '<=', targetValue: 38 },
+        { id: 'c3', label: '解决危机抉择 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+    {
+      id: 'mis_layoff_truth_hunter',
+      scenarioId: 'layoff_eve',
+      title: '撕开黑幕铁证',
+      roleName: '潜行调查记者',
+      description: '搜集星云大厦背后的隐藏实证（打印日志、期权审计、猎头佣金），以真相重塑公信力。',
+      accentColor: '#8B7FD6',
+      conditions: [
+        { id: 'c1', label: '收集关键线索 ≥ 3', metric: 'clues', comparator: '>=', targetValue: 3 },
+        { id: 'c2', label: '潜行公信力 ≥ 72', metric: 'credibility', comparator: '>=', targetValue: 72 },
+        { id: 'c3', label: '群体信任 ≥ 54', metric: 'trust', comparator: '>=', targetValue: 54 },
+      ],
+    },
+    {
+      id: 'mis_layoff_board_hawk',
+      scenarioId: 'layoff_eve',
+      title: '冷峻资本止损',
+      roleName: '董事会操盘手',
+      description: '顶住舆论压力强力控盘，确保公司现金流资源与组织秩序稳居高位。',
+      accentColor: '#D4A359',
+      conditions: [
+        { id: 'c1', label: '组织秩序 ≥ 68', metric: 'order', comparator: '>=', targetValue: 68 },
+        { id: 'c2', label: '现金资源 ≥ 66', metric: 'resources', comparator: '>=', targetValue: 66 },
+        { id: 'c3', label: '解决危机抉择 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+  ],
+  frost_ring: [
+    {
+      id: 'mis_frost_dawn_hope',
+      scenarioId: 'frost_ring',
+      title: '破冰共识 · 一个不落',
+      roleName: '穹顶调停官',
+      description: '平息C区秘库疑云，在极夜暴风雪中同时守住信任、士气与供氧生机。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '穹顶信任 ≥ 60', metric: 'trust', comparator: '>=', targetValue: 60 },
+        { id: 'c2', label: '群体士气 ≥ 58', metric: 'morale', comparator: '>=', targetValue: 58 },
+        { id: 'c3', label: '群体恐慌 ≤ 40', metric: 'panic', comparator: '<=', targetValue: 40 },
+      ],
+    },
+    {
+      id: 'mis_frost_iron_vault',
+      scenarioId: 'frost_ring',
+      title: '铁腕存续法案',
+      roleName: '冷酷总督派',
+      description: '不惜代价维持绝对秩序与热能资源，确保庇护所挺到破冰车队抵达。',
+      accentColor: '#5B9BD5',
+      conditions: [
+        { id: 'c1', label: '庇护所秩序 ≥ 70', metric: 'order', comparator: '>=', targetValue: 70 },
+        { id: 'c2', label: '热能与口粮 ≥ 52', metric: 'resources', comparator: '>=', targetValue: 52 },
+        { id: 'c3', label: '解决危机抉择 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+    {
+      id: 'mis_frost_truth_seeker',
+      scenarioId: 'frost_ring',
+      title: '查清C区与黑市真相',
+      roleName: '极夜侦察员',
+      description: '查明秘库账本、雪原信号弹与黑市滤芯走私链，用实锤驱散极夜阴霾。',
+      accentColor: '#8B7FD6',
+      conditions: [
+        { id: 'c1', label: '收集关键线索 ≥ 3', metric: 'clues', comparator: '>=', targetValue: 3 },
+        { id: 'c2', label: '潜行公信力 ≥ 72', metric: 'credibility', comparator: '>=', targetValue: 72 },
+        { id: 'c3', label: '群体恐慌 ≤ 44', metric: 'panic', comparator: '<=', targetValue: 44 },
+      ],
+    },
+  ],
+  echo_valley: [
+    {
+      id: 'mis_echo_green_accord',
+      scenarioId: 'echo_valley',
+      title: '生态与未来双赢',
+      roleName: '社区筑桥者',
+      description: '击穿阴谋论并促成闭式零排与渔港共管，让回声谷体面走向明天。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '小镇信任 ≥ 64', metric: 'trust', comparator: '>=', targetValue: 64 },
+        { id: 'c2', label: '小镇士气 ≥ 60', metric: 'morale', comparator: '>=', targetValue: 60 },
+        { id: 'c3', label: '舆论恐慌 ≤ 36', metric: 'panic', comparator: '<=', targetValue: 36 },
+      ],
+    },
+    {
+      id: 'mis_echo_fact_checker',
+      scenarioId: 'echo_valley',
+      title: '粉碎后真相谣言战',
+      roleName: '事实核查先锋',
+      description: '挖出AI伪造音频、财团隐藏环评与流量骗局铁证，捍卫真实公共讨论。',
+      accentColor: '#8B7FD6',
+      conditions: [
+        { id: 'c1', label: '收集关键线索 ≥ 3', metric: 'clues', comparator: '>=', targetValue: 3 },
+        { id: 'c2', label: '解决危机抉择 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+        { id: 'c3', label: '小镇信任 ≥ 58', metric: 'trust', comparator: '>=', targetValue: 58 },
+      ],
+    },
+    {
+      id: 'mis_echo_chaos_director',
+      scenarioId: 'echo_valley',
+      title: '流量风暴实验',
+      roleName: '混沌舆论导演',
+      description: '反向沙盒实验：推高舆论对撕与恐慌奇点，亲眼见证后真相如何撕裂一座海港小镇。',
+      accentColor: '#E05A47',
+      conditions: [
+        { id: 'c1', label: '舆论恐慌 ≥ 72', metric: 'panic', comparator: '>=', targetValue: 72 },
+        { id: 'c2', label: '信任跌破 ≤ 34', metric: 'trust', comparator: '<=', targetValue: 34 },
+        { id: 'c3', label: '解决危机抉择 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+  ],
+  changan_grain: [
+    {
+      id: 'mis_changan_golden_tang',
+      scenarioId: 'changan_grain',
+      title: '平抑西市 · 盛唐良政',
+      roleName: '京兆安民使',
+      description: '三日内打破囤粮恐慌、稳住米价与常平仓，令长安百坊重归安宁。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '官民信任 ≥ 62', metric: 'trust', comparator: '>=', targetValue: 62 },
+        { id: 'c2', label: '存粮资源 ≥ 58', metric: 'resources', comparator: '>=', targetValue: 58 },
+        { id: 'c3', label: '市井恐慌 ≤ 38', metric: 'panic', comparator: '<=', targetValue: 38 },
+      ],
+    },
+    {
+      id: 'mis_changan_censor_blade',
+      scenarioId: 'changan_grain',
+      title: '微服斩蠹 · 揭穿官商勾结',
+      roleName: '微服巡察御史',
+      description: '查清洛阳真水文、太仓陈米亏空与钱庄杠杆契，用实证令仓鼠奸商无所遁形。',
+      accentColor: '#8B7FD6',
+      conditions: [
+        { id: 'c1', label: '收集关键线索 ≥ 3', metric: 'clues', comparator: '>=', targetValue: 3 },
+        { id: 'c2', label: '公信力 ≥ 72', metric: 'credibility', comparator: '>=', targetValue: 72 },
+        { id: 'c3', label: '长安秩序 ≥ 62', metric: 'order', comparator: '>=', targetValue: 62 },
+      ],
+    },
+    {
+      id: 'mis_changan_iron_curfew',
+      scenarioId: 'changan_grain',
+      title: '铁腕镇市 · 法度至上',
+      roleName: '金吾强硬派',
+      description: '以高压法度迅速恢复西市秩序并牢牢掌控粮仓资源，绝不容许丝毫民变火苗。',
+      accentColor: '#D4A359',
+      conditions: [
+        { id: 'c1', label: '长安秩序 ≥ 72', metric: 'order', comparator: '>=', targetValue: 72 },
+        { id: 'c2', label: '存粮资源 ≥ 56', metric: 'resources', comparator: '>=', targetValue: 56 },
+        { id: 'c3', label: '解决危机抉择 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+  ],
+};
+
+function createFreeSandboxMission(scenarioId: string): MissionSpec {
+  return {
+    id: `mis_${scenarioId}_sandbox`,
+    scenarioId,
+    title: '自由沙盒推演',
+    roleName: '无拘造物主',
+    description: '不受胜负指标束缚，自由操控法则滑块、分叉平行世界线、探索所有人物心理与隐藏结局。',
+    accentColor: '#D4A359',
+    isSandbox: true,
+    conditions: [
+      { id: 'c_sb_1', label: '体验危机抉择 ≥ 1', metric: 'dilemmas', comparator: '>=', targetValue: 1 },
+    ],
+  };
+}
+
+function createGenericMissions(scenarioId: string): MissionSpec[] {
+  return [
+    {
+      id: `mis_${scenarioId}_accord`,
+      scenarioId,
+      title: '破晓共识 · 化解危机',
+      roleName: '危机调停官',
+      description: '在推演周期内稳住信任与秩序，将集体恐慌压制在安全线以下。',
+      accentColor: '#4BA39B',
+      conditions: [
+        { id: 'c1', label: '社会信任 ≥ 60', metric: 'trust', comparator: '>=', targetValue: 60 },
+        { id: 'c2', label: '集体恐慌 ≤ 40', metric: 'panic', comparator: '<=', targetValue: 40 },
+        { id: 'c3', label: '解决危机抉择 ≥ 2', metric: 'dilemmas', comparator: '>=', targetValue: 2 },
+      ],
+    },
+    {
+      id: `mis_${scenarioId}_truth`,
+      scenarioId,
+      title: '暗访真相 · 证据破局',
+      roleName: '匿名调查员',
+      description: '搜集至少3条关键线索并当面质询嫌疑角色，用铁证改写世界线。',
+      accentColor: '#8B7FD6',
+      conditions: [
+        { id: 'c1', label: '收集关键线索 ≥ 3', metric: 'clues', comparator: '>=', targetValue: 3 },
+        { id: 'c2', label: '潜行公信力 ≥ 72', metric: 'credibility', comparator: '>=', targetValue: 72 },
+      ],
+    },
+    {
+      id: `mis_${scenarioId}_order`,
+      scenarioId,
+      title: '铁腕控盘 · 秩序优先',
+      roleName: '强硬执政官',
+      description: '保持高秩序与充足资源储备，以铁腕姿态度过动荡周期。',
+      accentColor: '#D4A359',
+      conditions: [
+        { id: 'c1', label: '社会秩序 ≥ 68', metric: 'order', comparator: '>=', targetValue: 68 },
+        { id: 'c2', label: '核心资源 ≥ 58', metric: 'resources', comparator: '>=', targetValue: 58 },
+      ],
+    },
+  ];
+}
+
+export function buildMissionsForScenario(scenarioId: string): MissionObjective[] {
+  const base = SCENARIO_MISSIONS[scenarioId] || createGenericMissions(scenarioId);
+  const specs = [...base, createFreeSandboxMission(scenarioId)];
+  return specs.map((s) => ({
+    id: s.id,
+    scenarioId: s.scenarioId,
+    title: s.title,
+    roleName: s.roleName,
+    description: s.description,
+    accentColor: s.accentColor,
+    isSandbox: s.isSandbox,
+    conditions: s.conditions.map((c) => ({
+      ...c,
+      currentValue: 0,
+      satisfied: false,
+    })),
+    progressPercent: 0,
+    status: 'active',
+  }));
+}
+
+function getMetricValue(world: WorldState, metric: MissionCondition['metric']): number {
+  const v = world.environment.vitals;
+  switch (metric) {
+    case 'order':
+      return Math.round(v.order);
+    case 'trust':
+      return Math.round(v.trust);
+    case 'resources':
+      return Math.round(v.resources);
+    case 'panic':
+      return Math.round(v.panic);
+    case 'morale':
+      return Math.round(v.morale);
+    case 'clues':
+      return (world.clues || []).length;
+    case 'dilemmas':
+      return (world.resolvedDilemmas || []).length;
+    case 'confrontations':
+      return (world.confrontations || []).length;
+    case 'credibility':
+      return Math.round(world.player.credibility);
+  }
+}
+
+export function evaluateMissionProgress(world: WorldState, mission: MissionObjective): MissionObjective {
+  let totalRatio = 0;
+  let allSatisfied = true;
+
+  const conditions = mission.conditions.map((c) => {
+    const currentValue = getMetricValue(world, c.metric);
+    const satisfied = c.comparator === '>=' ? currentValue >= c.targetValue : currentValue <= c.targetValue;
+    if (!satisfied) allSatisfied = false;
+
+    let ratio = 0;
+    if (satisfied) {
+      ratio = 1;
+    } else if (c.comparator === '>=') {
+      ratio = Math.max(0, Math.min(0.99, currentValue / Math.max(1, c.targetValue)));
+    } else {
+      // Lower-is-better metric (e.g. panic <= 38 from 100)
+      const dist = Math.max(0, currentValue - c.targetValue);
+      ratio = Math.max(0, Math.min(0.99, 1 - dist / Math.max(25, 100 - c.targetValue)));
+    }
+    totalRatio += ratio;
+    return { ...c, currentValue, satisfied };
+  });
+
+  const progressPercent = Math.round((totalRatio / Math.max(1, conditions.length)) * 100);
+  const completedNow = allSatisfied && (world.environment.tick >= 2 || mission.isSandbox);
+  const failedAtEnd =
+    !allSatisfied && !mission.isSandbox && world.environment.tick >= world.environment.maxTicks;
+
+  return {
+    ...mission,
+    conditions,
+    progressPercent,
+    status: completedNow ? 'completed' : failedAtEnd ? 'failed' : 'active',
+  };
+}
+
+// ============================================================================
+// MULTI-ENDING EVALUATOR
+// ============================================================================
+
+export function evaluateWorldEnding(world: WorldState): UnlockedEndingRecord {
+  const v = world.environment.vitals;
+  const clues = world.clues || [];
+  const dilemmas = world.resolvedDilemmas || [];
+  const mission = world.activeMission ? evaluateMissionProgress(world, world.activeMission) : undefined;
+  const missionCompleted = Boolean(mission && !mission.isSandbox && mission.status === 'completed');
+  const exposedAny = clues.some((c) => c.usedInConfrontation);
+
+  const pickById = (id: string): EndingDefinition =>
+    ENDING_CATALOG.find((e) => e.id === id) || ENDING_CATALOG[ENDING_CATALOG.length - 1];
+
+  let chosen: EndingDefinition;
+
+  // Priority order: Secret Mastermind -> Extreme Collapse/Chaos -> S-rank Triumphs -> A/B/C
+  if (
+    missionCompleted &&
+    dilemmas.length >= 2 &&
+    clues.length >= 2 &&
+    world.player.credibility >= 72 &&
+    v.panic <= 45
+  ) {
+    chosen = pickById('ending_puppet_master');
+  } else if (v.order <= 30 && v.panic >= 68) {
+    chosen = pickById('ending_total_anarchy');
+  } else if (v.panic >= 74) {
+    chosen = pickById('ending_rumor_meltdown');
+  } else if (v.resources <= 26) {
+    chosen = pickById('ending_resource_crash');
+  } else if (v.trust <= 30) {
+    chosen = pickById('ending_trust_collapse');
+  } else if (v.trust >= 68 && v.order >= 60 && v.resources >= 50 && v.panic <= 36) {
+    chosen = pickById('ending_golden_accord');
+  } else if ((clues.length >= 3 || exposedAny) && v.trust >= 58 && v.panic <= 46) {
+    chosen = pickById('ending_truth_reckoning');
+  } else if (v.order >= 68 && v.trust <= 52) {
+    chosen = pickById('ending_iron_stability');
+  } else if (v.morale >= 62 && v.trust >= 52 && v.order < 62) {
+    chosen = pickById('ending_people_awakening');
+  } else if (v.order >= 48 && v.trust >= 48 && v.panic <= 56) {
+    chosen = pickById('ending_fragile_truce');
+  } else if (v.resources >= 56 && v.order >= 44 && v.morale < 48) {
+    chosen = pickById('ending_pragmatic_survival');
+  } else {
+    chosen = pickById('ending_stalemate_drift');
+  }
+
+  // Compute transparent 0..1000 gameplay score
+  const vitalScore =
+    v.order * 1.4 +
+    v.trust * 1.8 +
+    v.resources * 1.2 +
+    v.morale * 1.4 +
+    (100 - v.panic) * 1.6;
+  const agencyBonus =
+    Math.min(120, clues.length * 30) +
+    Math.min(100, dilemmas.length * 25) +
+    (missionCompleted ? 100 : 0) +
+    (exposedAny ? 40 : 0);
+  const score = Math.max(50, Math.min(1000, Math.round(vitalScore * 0.88 + agencyBonus)));
+
+  const activeBranch = world.branches.find((b) => b.id === world.activeBranchId);
+
+  return {
+    ending: chosen,
+    unlockedAtTick: world.environment.tick,
+    worldlineLabel: activeBranch?.label || '世界线 α · 原点',
+    missionCompleted,
+    score,
+    keyStats: {
+      order: Math.round(v.order),
+      trust: Math.round(v.trust),
+      resources: Math.round(v.resources),
+      panic: Math.round(v.panic),
+      morale: Math.round(v.morale),
+      cluesFound: clues.length,
+      dilemmasResolved: dilemmas.length,
+    },
+    timestamp: new Date().toISOString(),
+  };
+}

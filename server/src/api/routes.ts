@@ -1,0 +1,475 @@
+import { Router } from 'express';
+import type {
+  CognitionMode,
+  InterventionPayload,
+  PlayMode,
+  ProviderConfig,
+  ThemeStyle,
+  Vec2,
+} from '@worldloom/shared';
+import type { OracleAgent } from '../engine/oracleAgent.js';
+import type { SimulationEngine } from '../engine/simulationEngine.js';
+import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
+import type { ProviderManager } from '../llm/providerManager.js';
+import { BUILTIN_SCENARIOS, getScenarioById } from '../scenarios/index.js';
+import { WorldForge } from '../scenarios/worldForge.js';
+import { AccessGate } from '../security/accessGate.js';
+
+export function createApiRouter(deps: {
+  engine: SimulationEngine;
+  oracle: OracleAgent;
+  providerManager: ProviderManager;
+  accessGate?: AccessGate;
+}) {
+  const router = Router();
+  const { engine, oracle, providerManager } = deps;
+  const accessGate = deps.accessGate || new AccessGate();
+  const worldForge = new WorldForge(providerManager);
+
+  // ---- Health & Private Access Key Auth Gate -------------------------------
+
+  router.get('/health', (_req, res) => {
+    res.json({
+      ok: true,
+      status: 'ok',
+      name: 'Worldloom Cognitive Engine',
+      version: '1.0.0',
+      protected: accessGate.isProtected(),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  router.get('/auth/status', (req, res) => {
+    res.json(accessGate.getAuthStatus(req));
+  });
+
+  router.post('/auth/login', accessGate.handleLogin);
+  router.post('/auth/logout', accessGate.handleLogout);
+
+  // Enforce private access key on all remaining /api/* routes when enabled
+  router.use(accessGate.requireAuthMiddleware);
+
+  // ---- Provider (Antigravity ACP / CLI / OpenAI / Local) -------------------
+
+  router.get('/providers/status', async (_req, res) => {
+    const status = providerManager.getStatus();
+    if (status.discovery.servers.length === 0) {
+      await providerManager.scanLocalOnly();
+    }
+    res.json(providerManager.getStatus());
+  });
+
+  router.post('/providers/discover', async (_req, res) => {
+    await providerManager.probeAcp();
+    res.json(providerManager.getStatus());
+  });
+
+  router.post('/providers/probe', async (_req, res) => {
+    await providerManager.probeAcp();
+    res.json(providerManager.getStatus());
+  });
+
+  router.post('/providers/config', async (req, res) => {
+    const patch = req.body as Partial<ProviderConfig>;
+    providerManager.updateConfig(patch);
+    if (patch.activeProvider === 'antigravity_acp' || patch.antigravity) {
+      await providerManager.probeAcp();
+    }
+    res.json(providerManager.getStatus());
+  });
+
+  router.post('/providers/acp/authenticate', async (req, res) => {
+    const methodId = String(req.body?.methodId || 'oauth-personal');
+    const result = await providerManager.authenticateAcp(methodId);
+    res.json({ ...result, status: providerManager.getStatus() });
+  });
+
+  router.post('/providers/acp/login/submit', async (req, res) => {
+    const codeOrUrl = String(req.body?.codeOrUrl || '');
+    const result = await providerManager.submitAcpLoginCode(codeOrUrl);
+    res.json({ ...result, status: providerManager.getStatus() });
+  });
+
+  router.post('/providers/acp/login/terminal', (_req, res) => {
+    const result = providerManager.launchAcpTerminalLogin();
+    res.json({ ...result, status: providerManager.getStatus() });
+  });
+
+  router.post('/providers/test', async (_req, res) => {
+    const started = Date.now();
+    try {
+      const aiRes = await providerManager.tryExternalGenerate({
+        systemPrompt: '你是 Worldloom 沙盘连接探针，请用一句简短中文（20字以内）确认已就绪。',
+        userPrompt: '回复“织世大脑已连通”并附带一句古风或科幻风格问候。',
+        maxTokens: 80,
+        timeoutMs: 18000,
+        priority: 'interactive',
+      });
+      if (aiRes) {
+        res.json({
+          ok: true,
+          latencyMs: aiRes.latencyMs,
+          model: aiRes.model || providerManager.getEffectiveEngineLabel(),
+          sample: aiRes.text.slice(0, 120),
+          thoughts: aiRes.thoughts?.slice(0, 120),
+        });
+      } else {
+        res.json({
+          ok: true,
+          latencyMs: Date.now() - started,
+          model: '本地 BDI-OCEAN 引擎',
+          sample: '当前使用零延迟内置本地因果引擎（未启用外部大模型或外部模型自动降级）。',
+        });
+      }
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // ---- Scenarios & Custom World Forge (MiroFish 2.0) -----------------------
+
+  router.get('/scenarios', (_req, res) => {
+    res.json({
+      scenarios: BUILTIN_SCENARIOS.map((s) => ({
+        id: s.id,
+        title: s.title,
+        subtitle: s.subtitle,
+        tagline: s.tagline,
+        theme: s.theme,
+        difficulty: s.difficulty,
+        durationLabel: s.durationLabel,
+        coverAccent: s.coverAccent,
+        premise: s.premise,
+        npcCount: s.npcs.length,
+        zoneCount: s.zones.length,
+        factionCount: s.factions.length,
+        factions: s.factions.map((f) => ({ name: f.name, color: f.color })),
+        castPreview: s.npcs.slice(0, 6).map((n) => ({
+          id: n.id,
+          name: n.name,
+          role: n.role,
+          avatarColor: n.avatarColor,
+          avatarSeed: n.avatarSeed,
+          dominantMood: n.dominantMood,
+          factionId: n.factionId,
+        })),
+      })),
+    });
+  });
+
+  router.post('/worlds/forge', async (req, res) => {
+    try {
+      const seedText = String(req.body?.seedText || '').trim();
+      if (seedText.length < 10) {
+        res.status(400).json({ error: '请输入至少 10 个字的场景描述、新闻或故事种子文本。' });
+        return;
+      }
+      const scenario = await worldForge.forge({
+        title: req.body?.title ? String(req.body.title) : undefined,
+        seedText,
+        theme: (req.body?.theme as ThemeStyle) || 'corporate',
+        agentCount: Number(req.body?.agentCount) || 12,
+      });
+      const world = engine.createWorldFromScenario(scenario);
+      res.json({ world });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // ---- Worlds Lifecycle ----------------------------------------------------
+
+  router.get('/worlds', (_req, res) => {
+    res.json({ worlds: engine.listSavedWorlds() });
+  });
+
+  router.post('/worlds', (req, res) => {
+    const scenarioId = String(req.body?.scenarioId || 'layoff_eve');
+    const scenario = getScenarioById(scenarioId);
+    if (!scenario) {
+      res.status(404).json({ error: `Scenario '${scenarioId}' not found` });
+      return;
+    }
+    const world = engine.createWorldFromScenario(scenario);
+    res.json({ world });
+  });
+
+  router.get('/worlds/:worldId', (req, res) => {
+    const world = engine.getWorld(req.params.worldId);
+    if (!world) {
+      res.status(404).json({ error: 'World not found' });
+      return;
+    }
+    res.json({ world });
+  });
+
+  router.post('/worlds/:worldId/start', (req, res) => {
+    const world = engine.start(req.params.worldId);
+    if (!world) {
+      res.status(404).json({ error: 'World not found' });
+      return;
+    }
+    res.json({ world });
+  });
+
+  router.post('/worlds/:worldId/pause', (req, res) => {
+    const world = engine.pause(req.params.worldId);
+    if (!world) {
+      res.status(404).json({ error: 'World not found' });
+      return;
+    }
+    res.json({ world });
+  });
+
+  router.post('/worlds/:worldId/step', async (req, res) => {
+    try {
+      const world = await engine.stepOnce(req.params.worldId);
+      if (!world) {
+        res.status(404).json({ error: 'World not found' });
+        return;
+      }
+      res.json({ world });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/settings', (req, res) => {
+    const { playMode, cognitionMode, speedMs } = req.body as {
+      playMode?: PlayMode;
+      cognitionMode?: CognitionMode;
+      speedMs?: number;
+    };
+    let world = engine.getWorld(req.params.worldId);
+    if (!world) {
+      res.status(404).json({ error: 'World not found' });
+      return;
+    }
+    if (playMode) world = engine.setPlayMode(req.params.worldId, playMode) || world;
+    if (cognitionMode) world = engine.setCognitionMode(req.params.worldId, cognitionMode) || world;
+    if (typeof speedMs === 'number') world = engine.setSpeed(req.params.worldId, speedMs) || world;
+    res.json({ world });
+  });
+
+  // ---- Real-Time Player & God Interventions --------------------------------
+
+  router.post('/worlds/:worldId/intervene', async (req, res) => {
+    try {
+      const payload = req.body as InterventionPayload;
+      const result = await engine.applyIntervention(req.params.worldId, payload);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/player/move', (req, res) => {
+    const { position, zoneId } = req.body as { position?: Vec2; zoneId?: string };
+    const world = engine.movePlayer(req.params.worldId, position, zoneId);
+    if (!world) {
+      res.status(404).json({ error: 'World not found' });
+      return;
+    }
+    res.json({ world });
+  });
+
+  // ---- V2 Gameplay Loop: Dilemmas, Missions, Fate Budget, Clues & Endings --
+
+  router.post('/worlds/:worldId/dilemma/resolve', (req, res) => {
+    try {
+      const dilemmaId = String(req.body?.dilemmaId || '');
+      const choiceId = String(req.body?.choiceId || '');
+      if (!dilemmaId || !choiceId) {
+        res.status(400).json({ error: 'dilemmaId and choiceId are required' });
+        return;
+      }
+      const result = engine.resolveDilemma(req.params.worldId, dilemmaId, choiceId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/mission', (req, res) => {
+    try {
+      const missionId = String(req.body?.missionId || '');
+      if (!missionId) {
+        res.status(400).json({ error: 'missionId is required' });
+        return;
+      }
+      const world = engine.selectMission(req.params.worldId, missionId);
+      res.json({ world });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/fate-mode', (req, res) => {
+    try {
+      const unlimitedSandbox = Boolean(req.body?.unlimitedSandbox);
+      const world = engine.setFateMode(req.params.worldId, unlimitedSandbox);
+      res.json({ world });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.get('/worlds/:worldId/clues', (req, res) => {
+    try {
+      const result = engine.getClueStatus(req.params.worldId);
+      res.json(result);
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/clues/investigate', (req, res) => {
+    try {
+      const zoneId = req.body?.zoneId ? String(req.body.zoneId) : undefined;
+      const result = engine.investigateZone(req.params.worldId, zoneId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/confront-evidence', async (req, res) => {
+    try {
+      const clueId = String(req.body?.clueId || '');
+      const targetNpcId = String(req.body?.targetNpcId || '');
+      if (!clueId || !targetNpcId) {
+        res.status(400).json({ error: 'clueId and targetNpcId are required' });
+        return;
+      }
+      const result = await engine.confrontWithEvidence(req.params.worldId, clueId, targetNpcId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.get('/worlds/:worldId/ending', (req, res) => {
+    try {
+      const result = engine.getEndingCodex(req.params.worldId, false);
+      res.json(result);
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/ending', (req, res) => {
+    try {
+      const result = engine.getEndingCodex(req.params.worldId, true);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // ---- Multiverse Worldline Branching & Diff -------------------------------
+
+  router.post('/worlds/:worldId/branches/fork', (req, res) => {
+    try {
+      const { label, reason } = req.body as { label?: string; reason?: string };
+      const world = engine.forkBranch(req.params.worldId, label, reason);
+      res.json({ world });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/branches/switch', (req, res) => {
+    try {
+      const branchId = String(req.body?.branchId || '');
+      const world = engine.switchBranch(req.params.worldId, branchId);
+      res.json({ world });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.get('/worlds/:worldId/branches/diff', (req, res) => {
+    try {
+      const branchA = String(req.query.branchA || '');
+      const branchB = String(req.query.branchB || '');
+      const diff = engine.compareBranches(req.params.worldId, branchA, branchB);
+      res.json({ diff });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // ---- GraphRAG Query, Oracle ReportAgent 2.0 & Live NPC Interview ---------
+
+  router.get('/worlds/:worldId/graph/query', (req, res) => {
+    const world = engine.getWorld(req.params.worldId);
+    if (!world) {
+      res.status(404).json({ error: 'World not found' });
+      return;
+    }
+    const q = String(req.query.q || '');
+    const focus = req.query.focus ? String(req.query.focus) : undefined;
+    const snippets = LocalTemporalGraphRAG.retrieve(world.graph, q, focus, 8);
+    res.json({ snippets, nodeCount: world.graph.nodes.length, edgeCount: world.graph.edges.length });
+  });
+
+  router.post('/worlds/:worldId/oracle/report', async (req, res) => {
+    try {
+      const world = engine.getWorld(req.params.worldId);
+      if (!world) {
+        res.status(404).json({ error: 'World not found' });
+        return;
+      }
+      const report = await oracle.generateReport(world);
+      const syncedReport = engine.attachReport(world.worldId, report);
+      res.json({ report: syncedReport });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/oracle/ask', async (req, res) => {
+    try {
+      const world = engine.getWorld(req.params.worldId);
+      if (!world) {
+        res.status(404).json({ error: 'World not found' });
+        return;
+      }
+      const question = String(req.body?.question || '').trim();
+      if (!question) {
+        res.status(400).json({ error: 'Question is required' });
+        return;
+      }
+      const result = await oracle.queryOracle(world, question);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/npcs/:npcId/interview', async (req, res) => {
+    try {
+      const world = engine.getWorld(req.params.worldId);
+      if (!world) {
+        res.status(404).json({ error: 'World not found' });
+        return;
+      }
+      const npc = world.npcs.find((n) => n.id === req.params.npcId);
+      if (!npc) {
+        res.status(404).json({ error: 'NPC not found' });
+        return;
+      }
+      const question = String(req.body?.question || '').trim();
+      if (!question) {
+        res.status(400).json({ error: 'Question is required' });
+        return;
+      }
+      const result = await oracle.interviewNpc(world, npc, question);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  return router;
+}

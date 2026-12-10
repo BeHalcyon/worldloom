@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 136" width="420" height="136">
+  <defs>
+    <linearGradient id="baySky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E1B2B"/>
+      <stop offset="60%" stop-color="#14293D"/>
+      <stop offset="100%" stop-color="#0C1724"/>
+    </linearGradient>
+    <linearGradient id="lightBeam" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F2D18A" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#F2D18A" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="420" height="136" fill="url(#baySky)"/>
+  <!-- Lighthouse Sweeping Golden Beam -->
+  <polygon points="316,36 42,8 42,68" fill="url(#lightBeam)"/>
+  <polygon points="316,36 420,18 420,56" fill="url(#lightBeam)" opacity="0.45"/>
+  <!-- Coastal Cliff & Town Silhouettes -->
+  <path d="M 0,104 Q 90,74 176,96 L 176,136 L 0,136 Z" fill="#122130"/>
+  <!-- Historic Clocktower -->
+  <rect x="116" y="42" width="22" height="58" fill="#192C40" stroke="#5B9BD5" stroke-opacity="0.4" stroke-width="1"/>
+  <polygon points="113,42 127,22 141,42" fill="#213850"/>
+  <circle cx="127" cy="54" r="6" fill="#E8BE76" fill-opacity="0.72"/>
+  <!-- Harbor Lighthouse -->
+  <polygon points="304,104 311,36 321,36 328,104" fill="#DCE4EB" fill-opacity="0.22" stroke="#E8BE76" stroke-opacity="0.55" stroke-width="1"/>
+  <rect x="309" y="28" width="14" height="10" rx="2" fill="#F2D18A"/>
+  <polygon points="307,28 316,18 325,28" fill="#E05A47" fill-opacity="0.85"/>
+  <!-- Broadcast Signal Ripples -->
+  <circle cx="316" cy="33" r="14" fill="none" stroke="#E8BE76" stroke-opacity="0.45" stroke-width="1"/>
+  <circle cx="316" cy="33" r="24" fill="none" stroke="#5B9BD5" stroke-opacity="0.3" stroke-width="1" stroke-dasharray="3 3"/>
+  <!-- Wooden Fishing Boat Silhouette -->
+  <g transform="translate(216, 102)">
+    <path d="M -22,0 L 22,0 L 15,8 L -16,8 Z" fill="#20384A" stroke="#4BA39B" stroke-width="1"/>
+    <line x1="0" y1="0" x2="0" y2="-24" stroke="#E8BE76" stroke-opacity="0.65" stroke-width="1.3"/>
+    <polygon points="1,-22 16,-6 1,-6" fill="#EDE5D2" fill-opacity="0.22"/>
+  </g>
+  <!-- Deep Harbor Water & Shimmering Waves -->
+  <rect x="0" y="104" width="420" height="32" fill="#0B1826" fill-opacity="0.82"/>
+  <path d="M 10,114 Q 36,109 62,114 T 114,114 T 166,114 T 218,114 T 270,114 T 322,114 T 374,114 T 420,114" fill="none" stroke="#4BA39B" stroke-opacity="0.42" stroke-width="1.3"/>
+  <path d="M 28,124 Q 58,119 88,124 T 148,124 T 208,124 T 268,124 T 328,124 T 388,124" fill="none" stroke="#5B9BD5" stroke-opacity="0.35" stroke-width="1.1"/>
+  <line x1="296" y1="112" x2="338" y2="112" stroke="#F2D18A" stroke-opacity="0.45" stroke-width="2"/>
+</svg>
