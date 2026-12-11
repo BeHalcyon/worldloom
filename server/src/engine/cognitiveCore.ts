@@ -1,14 +1,16 @@
-import type {
-  ConfrontationScene,
-  DominantMood,
-  GroupDialogueEntry,
-  GroupDialogueReaction,
-  InteractionPulse,
-  NpcAgent,
-  RumorEntity,
-  SocialPost,
-  WorldEvent,
-  WorldState,
+import {
+  getDomainLawPack,
+  type ConfrontationScene,
+  type DominantMood,
+  type GroupDialogueEntry,
+  type GroupDialogueReaction,
+  type HypocrisyExposureEvent,
+  type InteractionPulse,
+  type NpcAgent,
+  type RumorEntity,
+  type SocialPost,
+  type WorldEvent,
+  type WorldState,
 } from '@worldloom/shared';
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import {
@@ -22,6 +24,7 @@ import type { ProviderManager } from '../llm/providerManager.js';
 import type { NpcDeliberationContext } from '../llm/types.js';
 import { CausalPlotEngine } from './causalPlotEngine.js';
 import { MemoryEngine } from './memoryEngine.js';
+import { buildPromisePromptBlock } from './promiseTracker.js';
 import { SpatialEngine } from './spatialEngine.js';
 
 function safeClamp(v: number, min: number, max: number, fallback = min): number {
@@ -130,10 +133,15 @@ function cleanPlainTextLlmReply(raw: string, npcName: string): string {
 function formatInstitutionalPromptBlock(world: WorldState): { rulesBlock: string; ledgerLine: string } {
   const rules = world.institutionalRules || [];
   const ledger = world.scenarioLedger || [];
-  const rulesBlock =
+  const domainPack = getDomainLawPack(world.domainPackId);
+  const guidanceLine = domainPack?.promptGuidance
+    ? `【领域硬规律与推演指引（${domainPack.name}）】：${domainPack.promptGuidance}`
+    : '';
+  const rulesSection =
     rules.length > 0
       ? `【本世界硬制度与史实铁律（绝对不可违背）】：\n${rules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
       : '';
+  const rulesBlock = [guidanceLine, rulesSection].filter(Boolean).join('\n');
   const ledgerLine =
     ledger.length > 0
       ? `【当前硬账本实况（不得凭空变出银粮或忽视约束）】：${ledger
@@ -214,6 +222,7 @@ export interface DirectDialogueOptions {
     targetNpcId?: string;
     isExposed?: boolean;
   };
+  freshHypocrisyExposure?: HypocrisyExposureEvent | null;
 }
 
 /**
@@ -591,8 +600,16 @@ export class CognitiveCore {
     const zone = SpatialEngine.findZoneById(world, npc.zoneId) || world.zones[0];
     const nearbyNpcs = world.npcs.filter((o) => o.id !== npc.id && o.zoneId === npc.zoneId);
 
+    const freshExposure = options?.freshHypocrisyExposure || undefined;
     const credBefore = world.player.credibility;
+    const contradictionsBefore = world.contradictionsDetected ?? 0;
     const { claims, contradiction } = MemoryEngine.evaluateIncomingPlayerMessage(world, npc, message, tick);
+    // Avoid double-penalizing credibility on the exact same turn if promiseTracker already applied -12
+    if (freshExposure && contradiction) {
+      world.player.credibility = credBefore;
+      world.contradictionsDetected = contradictionsBefore;
+    }
+    const hasContradiction = Boolean(contradiction || freshExposure);
 
     const knownRumors = CausalPlotEngine.getKnownRumorsForNpc(world, npc);
     const visibleEvents = CausalPlotEngine.getVisibleEventsForNpc(world, npc, 6);
@@ -629,6 +646,10 @@ export class CognitiveCore {
       knownFacts,
       relevantEpisodes,
       contradictionAlert: contradiction,
+      hypocrisyExposure: freshExposure,
+      activePlayerPromises: (world.playerPromises || [])
+        .filter((p) => p.status === 'active' || p.status === 'exposed')
+        .slice(-6),
       presentedClue: options?.presentedClue,
       playerAddressal: playerAddr.isRoleMode ? playerAddr.addressal : undefined,
       playerIdentityLabel: playerAddr.isRoleMode ? playerAddr.displayIdentity : undefined,
@@ -661,11 +682,11 @@ export class CognitiveCore {
       dStress: Math.round(npc.emotions.stress - stressBefore),
       isDeceptive: res.isDeceptive,
       chosenAction: res.chosenAction,
-      contradictionDetected: Boolean(contradiction),
+      contradictionDetected: hasContradiction,
     });
 
     // Reward consistent helpful dialogue gently; contradictions already penalized credibility
-    if (!contradiction && (res.moodDelta.trust ?? 0) > 0) {
+    if (!hasContradiction && (res.moodDelta.trust ?? 0) > 0) {
       world.player.credibility = safeClamp(world.player.credibility + 2, 0, 100, world.player.credibility);
     }
 
@@ -718,7 +739,7 @@ export class CognitiveCore {
 
     npc.currentBubble = {
       text: res.publicSpeech.slice(0, 44) + (res.publicSpeech.length > 44 ? '…' : ''),
-      kind: contradiction ? 'alert' : 'speech',
+      kind: hasContradiction ? 'alert' : 'speech',
       tick,
     };
 
@@ -733,7 +754,20 @@ export class CognitiveCore {
     // ONLY push to public world.posts if the NPC explicitly chose spread_rumor or broadcast_post!
     this.applyNpcActionConsequences(world, npc, res, nearbyNpcs, tick, newPosts, newEvents, 99, false, true);
 
-    if (contradiction) {
+    if (freshExposure) {
+      world.events.push({
+        id: makeId('ev_hyp', tick, npc.avatarSeed),
+        tick,
+        clockLabel: world.environment.clockLabel,
+        kind: 'conflict',
+        title: `言行反噬：${freshExposure.exposerNpcName}当面拆穿两面承诺`,
+        description: `先前对${freshExposure.earlierAudience}承诺「${freshExposure.earlierPromiseQuote.slice(0, 32)}」，此刻却改口「${freshExposure.laterContradictionQuote.slice(0, 32)}」（公信力 -${freshExposure.credibilityPenalty}）`,
+        zoneId: zone.id,
+        actorIds: [npc.id],
+        impact: { trust: -5, panic: 4 },
+        severity: 'high',
+      });
+    } else if (contradiction) {
       world.events.push({
         id: makeId('ev_ctr', tick, npc.avatarSeed),
         tick,
@@ -774,7 +808,7 @@ export class CognitiveCore {
       fallbackReason: res.fallbackReason,
       latencyMs: res.latencyMs,
       moodShiftNote,
-      contradictionDetected: Boolean(contradiction),
+      contradictionDetected: hasContradiction,
       credibilityDelta: Math.round(world.player.credibility - credBefore),
     };
   }
@@ -788,7 +822,8 @@ export class CognitiveCore {
     world: WorldState,
     targets: NpcAgent[],
     message: string,
-    onThoughtStream?: ThoughtStreamCallback
+    onThoughtStream?: ThoughtStreamCallback,
+    options?: { freshHypocrisyExposure?: HypocrisyExposureEvent | null }
   ): Promise<GroupDialogueEntry> {
     CausalPlotEngine.ensureInitialized(world);
     MemoryEngine.ensureInitialized(world);
@@ -857,12 +892,18 @@ export class CognitiveCore {
         .filter(Boolean)
         .join('\n');
 
+      const promisePromptBlock = buildPromisePromptBlock(
+        world,
+        targets.map((t) => t.id),
+        options?.freshHypocrisyExposure
+      );
       const userPrompt = [
         `当前时辰：${world.environment.clockLabel} | 眼下风声：${world.environment.headline}`,
         ledgerLine,
         world.narrativeFlags && world.narrativeFlags.length > 0
           ? `已落定剧情脉络：${world.narrativeFlags.join('、')}`
           : '',
+        promisePromptBlock,
         `【在场人物档案】\n${castBlock}`,
         `【${senderName}当着以上 ${targets.length} 人的面开口说道】：“${cleanMsg}”`,
         `请立刻输出这场多人圆桌交锋的完整 JSON。`,
@@ -960,7 +1001,12 @@ export class CognitiveCore {
     }
 
     // Always compute local group synthesis as fallback (or to fill any target omitted by external LLM)
-    const localGroup = this.providerManager.localEngine.deliberateGroupDialogue(world, targets, cleanMsg);
+    const localGroup = this.providerManager.localEngine.deliberateGroupDialogue(
+      world,
+      targets,
+      cleanMsg,
+      options?.freshHypocrisyExposure
+    );
     if (!rawReactions) {
       rawReactions = localGroup.reactions.map((r) => ({
         npcId: r.npcId,
@@ -1032,7 +1078,7 @@ export class CognitiveCore {
         dStress,
         isDeceptive: npc.dominantMood === 'scheming',
         chosenAction: isMediation ? 'mediate' : 'converse',
-        contradictionDetected: false,
+        contradictionDetected: Boolean(options?.freshHypocrisyExposure),
       });
 
       const attitudeDelta =
@@ -1130,7 +1176,10 @@ export class CognitiveCore {
 
     // Gentle macro vital ripple reflecting the roundtable outcome
     const v = world.environment.vitals;
-    if (isMediation) {
+    if (options?.freshHypocrisyExposure) {
+      v.trust = safeClamp(v.trust - 4.0, 0, 100, v.trust);
+      v.panic = safeClamp(v.panic + 4.0, 0, 100, v.panic);
+    } else if (isMediation) {
       v.trust = safeClamp(v.trust + 3.5, 0, 100, v.trust);
       v.panic = safeClamp(v.panic - 3.0, 0, 100, v.panic);
       v.morale = safeClamp(v.morale + 2.5, 0, 100, v.morale);
@@ -1219,6 +1268,7 @@ export class CognitiveCore {
             ? '彼此猜忌极深，谁都不肯轻易信人'
             : '表面尚算稳住，暗地里各自较劲';
 
+      const promisePromptBlock = buildPromisePromptBlock(world, [ctx.npc.id], extras.hypocrisyExposure);
       const userPrompt = [
         `时辰与氛围：${ctx.environment.clockLabel}，${moodFeel}`,
         ledgerLine,
@@ -1230,6 +1280,7 @@ export class CognitiveCore {
         `你亲历的近事：${ctx.recentEvents.map((e) => e.title).join('；') || '暂无'}`,
         `最近记挂的事：${(extras.relevantEpisodes || []).map((ep) => ep.summary).join('；') || ctx.npc.memories.slice(-3).map((m) => m.summary).join('；') || '无'}`,
         priorDialogue ? `【此前与眼前这位${ctx.playerMessage?.senderName || '来客'}说过的话】\n${priorDialogue}` : '',
+        promisePromptBlock,
         extras.contradictionAlert ? `【你当场察觉对方前后话茬对不上！】${extras.contradictionAlert.summary}` : '',
         extras.presentedClue ? `【对方当面亮出实据】${extras.presentedClue.title}：${extras.presentedClue.summary}` : '',
         ctx.npc.pendingWhispers.length > 0 ? `【脑海里突然冒出一个挥之不去的念头】：${ctx.npc.pendingWhispers[0]}` : '',

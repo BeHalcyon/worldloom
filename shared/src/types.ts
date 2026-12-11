@@ -679,6 +679,8 @@ export interface ScenarioTemplate {
   initialLedger?: ScenarioLedgerItem[];
   /** Hard institutional & historical rules injected into every AI & local reasoning step */
   institutionalRules?: string[];
+  /** Optional pluggable Domain Law Pack applied to this scenario */
+  domainPackId?: DomainLawPackId;
 }
 
 export interface WorldState {
@@ -737,6 +739,27 @@ export interface WorldState {
   scenarioLedger?: ScenarioLedgerItem[];
   /** Hard historical & institutional rules governing agent behavior */
   institutionalRules?: string[];
+  // ---- V4 Breakthroughs: Fog of War, Hypocrisy, Multi-POV, Hot-Seat & Domain Packs ----
+  /** Enables epistemic Fog of War in role/player mode (shrouds distant zones until revealed) */
+  fogOfWarEnabled?: boolean;
+  /** True once Rashomon Reveal has lifted the Fog of War */
+  fogRevealed?: boolean;
+  /** Recorded discrepancies between rumored public version and hidden reality */
+  epistemicIntelLog?: EpistemicIntelEntry[];
+  /** Tracked commitments & statements made by the player across audiences */
+  playerPromises?: PlayerPromiseRecord[];
+  /** Logged hypocrisy confrontations when NPCs catch player contradictions */
+  hypocrisyExposures?: HypocrisyExposureEvent[];
+  /** Chronological ledger of Multi-POV role relays across simulation ticks */
+  povTimeline?: PovTimelineEntry[];
+  /** Configured local Hot-Seat multi-human roster */
+  hotSeatPlayers?: HotSeatPlayer[];
+  /** Index of the currently acting seat inside hotSeatPlayers */
+  activeSeatIndex?: number;
+  /** When true, hides private handoff info until the next hot-seat player confirms */
+  hotSeatPrivacyCurtain?: boolean;
+  /** Active pluggable Domain Law Pack governing hard ledgers and institutional rules */
+  domainPackId?: DomainLawPackId;
 }
 
 // ---- V2 Gameplay Loop: Dilemmas, Missions, Clues, Confrontations & Endings -
@@ -1054,3 +1077,219 @@ export type ServerWsMessage =
   | { type: 'dilemma_triggered'; payload: { worldId: string; dilemma: CrisisDilemma } }
   | { type: 'confrontation_event'; payload: { worldId: string; scene: ConfrontationScene } }
   | { type: 'ending_unlocked'; payload: { worldId: string; record: UnlockedEndingRecord } };
+
+// ---- V4 Breakthrough Contracts ---------------------------------------------
+
+// 1. Fog of War & Rashomon Reveal
+
+export type EpistemicIntelReliability = 'witnessed' | 'rumor' | 'intercepted' | 'distorted';
+
+export interface EpistemicIntelEntry {
+  id: string;
+  tick: number;
+  clockLabel: string;
+  zoneId: string;
+  zoneName: string;
+  actorNames: string[];
+  headline: string;
+  publicRumoredVersion: string;
+  hiddenReality: string;
+  reliability: EpistemicIntelReliability;
+}
+
+export type RashomonShockLevel = 'medium' | 'high' | 'bombshell';
+
+export interface RashomonRevealItem {
+  id: string;
+  tick: number;
+  clockLabel: string;
+  zoneId?: string;
+  zoneName: string;
+  whatYouSaw: string;
+  whatActuallyHappened: string;
+  involvedNpcs: string[];
+  shockLevel: RashomonShockLevel;
+  sourceKind?: 'epistemic_intel' | 'deceptive_thought' | 'hidden_confrontation' | 'inner_monologue' | 'hypocrisy';
+}
+
+// 2. Player Promise & Hypocrisy Engine
+
+export type PlayerPromiseStance =
+  | 'pro_relief'
+  | 'pro_order'
+  | 'pro_reform'
+  | 'pro_coverup'
+  | 'pro_expose'
+  | 'pro_alliance'
+  | 'threat';
+
+export type PlayerPromiseStatus = 'active' | 'kept' | 'contradicted' | 'exposed';
+
+export interface PlayerPromiseRecord {
+  id: string;
+  tick: number;
+  clockLabel: string;
+  audienceNpcIds: string[];
+  audienceNames: string[];
+  quote: string;
+  topic: string;
+  stance: PlayerPromiseStance;
+  summary: string;
+  status: PlayerPromiseStatus;
+  contradictedAtTick?: number;
+  contradictedQuote?: string;
+  exposedByNpcId?: string;
+  exposedByNpcName?: string;
+  exposedAtTick?: number;
+}
+
+export interface HypocrisyExposureEvent {
+  id: string;
+  tick: number;
+  clockLabel: string;
+  exposerNpcId: string;
+  exposerNpcName: string;
+  exposerRole: string;
+  earlierPromiseQuote: string;
+  earlierAudience: string;
+  laterContradictionQuote: string;
+  confrontationLine: string;
+  credibilityPenalty: number;
+}
+
+// 3. Monte Carlo Pre-Mortem Stress Test
+
+export type MonteCarloPolicyPreset =
+  | 'baseline'
+  | 'transparent_relief'
+  | 'iron_crackdown'
+  | 'backchannel_deal';
+
+export interface MonteCarloRunSample {
+  runIndex: number;
+  seed: number;
+  finalTick: number;
+  endingId: string;
+  endingTitle: string;
+  endingRank: EndingRank;
+  score: number;
+  finalVitals: WorldVitals;
+  finalLedger?: Array<{ id: string; label: string; value: number; unit: string }>;
+  defectorNpcIds: string[];
+  headline: string;
+  collapseTrigger?: string;
+  actionsApplied: string[];
+}
+
+export interface MonteCarloReport {
+  worldId: string;
+  baseTick: number;
+  runCount: number;
+  policyPreset: MonteCarloPolicyPreset;
+  policyLabel: string;
+  elapsedMs: number;
+  survivalRate: number;
+  collapseRate: number;
+  chaosRate: number;
+  avgScore: number;
+  avgFinalVitals: WorldVitals;
+  avgFinalLedger?: Array<{ id: string; label: string; avgValue: number; unit: string }>;
+  endingDistribution: Array<{
+    endingId: string;
+    title: string;
+    rank: EndingRank;
+    count: number;
+    percent: number;
+  }>;
+  topRiskNpcs: Array<{
+    npcId: string;
+    npcName: string;
+    role: string;
+    breakingPointRate: number;
+    avgEndStress: number;
+    avgEndTrust: number;
+  }>;
+  worstRun: MonteCarloRunSample;
+  bestRun: MonteCarloRunSample;
+  samples: MonteCarloRunSample[];
+  executiveVerdict: string;
+}
+
+// 4. Reality & Manuscript Ingestion + Logic Audit
+
+export type IngestionSourceKind = 'novel_manuscript' | 'meeting_brief' | 'crisis_plan';
+
+export type ManuscriptAuditSeverity = 'high' | 'medium' | 'low';
+
+export type ManuscriptAuditCategory =
+  | 'epistemic_leak'
+  | 'character_ooc'
+  | 'resource_gap'
+  | 'stakeholder_blindspot'
+  | 'pacing';
+
+export interface ManuscriptAuditIssue {
+  id: string;
+  severity: ManuscriptAuditSeverity;
+  category: ManuscriptAuditCategory;
+  title: string;
+  detail: string;
+  suggestion: string;
+}
+
+export interface ManuscriptAuditReport {
+  sourceKind: IngestionSourceKind;
+  detectedTitle: string;
+  extractedCharacters: Array<{
+    name: string;
+    role: string;
+    faction: string;
+    suspectedAgenda: string;
+  }>;
+  continuityIssues: ManuscriptAuditIssue[];
+  recommendedPackId: DomainLawPackId;
+  rehearsalPrompts: string[];
+  summary: string;
+}
+
+// 5. Multi-POV Role Relay & Hot-Seat Multi-Human Hybrid
+
+export interface PovTimelineEntry {
+  fromTick: number;
+  toTick?: number;
+  roleName: string;
+  npcId?: string;
+  title: string;
+  seatName?: string;
+}
+
+export interface HotSeatPlayer {
+  id: string;
+  seatName: string;
+  npcId: string;
+  roleName: string;
+  title: string;
+  goalSummary: string;
+  accentColor: string;
+}
+
+// 6. Pluggable Domain Law Packs
+
+export type DomainLawPackId =
+  | 'none'
+  | 'ming_fiscal_court'
+  | 'corporate_runway_labor'
+  | 'pr_virality_optics'
+  | 'geopolitics_supply_chain';
+
+export interface DomainLawPack {
+  id: DomainLawPackId;
+  name: string;
+  subtitle: string;
+  badgeColor: string;
+  themeHint: ThemeStyle;
+  summary: string;
+  initialLedger: ScenarioLedgerItem[];
+  institutionalRules: string[];
+  promptGuidance: string;
+}

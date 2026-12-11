@@ -1,26 +1,34 @@
-import type {
-  ClueItem,
-  CognitionMode,
-  ConfrontationScene,
-  CrisisDilemma,
-  DominantMood,
-  EvidenceConfrontationResponse,
-  FateBudgetState,
-  GroupDialogueEntry,
-  InterventionPayload,
-  PlayMode,
-  PlayableRoleOption,
-  PlayerPersona,
-  ScenarioTemplate,
-  SimulationReport,
-  TurnBeat,
-  TurnBeatChange,
-  UnlockedEndingRecord,
-  Vec2,
-  WorldEvent,
-  WorldState,
-  WorldlineBranchMeta,
-  WorldlineDiffReport,
+import {
+  buildRashomonRevealTimeline,
+  cloneDomainLawPackLedger,
+  getDomainLawPack,
+  getPlayerCurrentZoneId,
+  type ClueItem,
+  type CognitionMode,
+  type ConfrontationScene,
+  type CrisisDilemma,
+  type DomainLawPackId,
+  type DominantMood,
+  type EpistemicIntelEntry,
+  type EvidenceConfrontationResponse,
+  type FateBudgetState,
+  type GroupDialogueEntry,
+  type HotSeatPlayer,
+  type InterventionPayload,
+  type PlayMode,
+  type PlayableRoleOption,
+  type PlayerPersona,
+  type RashomonRevealItem,
+  type ScenarioTemplate,
+  type SimulationReport,
+  type TurnBeat,
+  type TurnBeatChange,
+  type UnlockedEndingRecord,
+  type Vec2,
+  type WorldEvent,
+  type WorldState,
+  type WorldlineBranchMeta,
+  type WorldlineDiffReport,
 } from '@worldloom/shared';
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import type { ProviderManager } from '../llm/providerManager.js';
@@ -35,6 +43,7 @@ import {
 import { WorldStore } from '../storage/store.js';
 import { sanitizeEventTitleForSpeech } from './causalPlotEngine.js';
 import { CognitiveCore, formatClockLabel, type ThoughtStreamCallback } from './cognitiveCore.js';
+import { trackPlayerPromiseAndDetectHypocrisy } from './promiseTracker.js';
 import { SpatialEngine } from './spatialEngine.js';
 
 const DEFAULT_ROLES_BY_SCENARIO: Record<string, PlayableRoleOption[]> = {
@@ -286,6 +295,17 @@ function buildPersonaFromRole(role: PlayableRoleOption): PlayerPersona {
   };
 }
 
+function resolveDefaultDomainPackId(
+  scenarioId: string,
+  explicitPackId?: DomainLawPackId
+): DomainLawPackId | undefined {
+  if (explicitPackId !== undefined) return explicitPackId;
+  if (scenarioId === 'layoff_eve') return 'corporate_runway_labor';
+  if (scenarioId === 'celebrity_scandal') return 'pr_virality_optics';
+  if (scenarioId === 'ming_silk_reform') return 'ming_fiscal_court';
+  return undefined;
+}
+
 function trimCleanBeatText(raw: string, maxLen = 44): string {
   const cleaned = sanitizeEventTitleForSpeech(raw)
     .replace(/[“”"「」【】]/g, '')
@@ -430,6 +450,21 @@ export class SimulationEngine {
     const defaultGodRole = playableRoles.find((r) => r.mode === 'god') || playableRoles[0];
     const initialPersona: PlayerPersona | null = defaultGodRole ? buildPersonaFromRole(defaultGodRole) : null;
 
+    const resolvedDomainPackId = resolveDefaultDomainPackId(scenario.id, scenario.domainPackId);
+    const domainPack = getDomainLawPack(resolvedDomainPackId);
+    const hydratedLedger =
+      scenario.initialLedger && scenario.initialLedger.length > 0
+        ? deepClone(scenario.initialLedger)
+        : domainPack
+          ? cloneDomainLawPackLedger(domainPack.id)
+          : undefined;
+    const hydratedRules =
+      scenario.institutionalRules && scenario.institutionalRules.length > 0
+        ? [...scenario.institutionalRules]
+        : domainPack
+          ? [...domainPack.institutionalRules]
+          : undefined;
+
     const world: WorldState = {
       worldId,
       scenarioId: scenario.id,
@@ -516,8 +551,26 @@ export class SimulationEngine {
       playerPersona: initialPersona,
       groupDialogues: [],
       narrativeFlags: [],
-      scenarioLedger: scenario.initialLedger ? deepClone(scenario.initialLedger) : undefined,
-      institutionalRules: scenario.institutionalRules ? [...scenario.institutionalRules] : undefined,
+      scenarioLedger: hydratedLedger,
+      institutionalRules: hydratedRules,
+      domainPackId: resolvedDomainPackId,
+      fogOfWarEnabled: false,
+      fogRevealed: false,
+      epistemicIntelLog: [],
+      playerPromises: [],
+      hypocrisyExposures: [],
+      povTimeline: initialPersona
+        ? [
+            {
+              fromTick: 0,
+              roleName: initialPersona.roleName,
+              npcId: initialPersona.npcId,
+              title: initialPersona.title,
+            },
+          ]
+        : [],
+      hotSeatPlayers: [],
+      hotSeatPrivacyCurtain: false,
     };
 
     // Hydrate rich 60-character depth (personalStory, vulnerability, named bonds) & mission progress
@@ -616,11 +669,18 @@ export class SimulationEngine {
     world.player.lastStatement = cleanMsg;
     SpatialEngine.movePlayer(world, undefined, targets[0].zoneId);
 
+    const promiseOutcome = trackPlayerPromiseAndDetectHypocrisy(
+      world,
+      cleanMsg,
+      targets.map((t) => t.id)
+    );
+
     const entry = await this.core.processGroupDialogue(
       world,
       targets,
       cleanMsg,
-      this.callbacks.onThoughtStream
+      this.callbacks.onThoughtStream,
+      { freshHypocrisyExposure: promiseOutcome.exposure }
     );
 
     if (!world.groupDialogues) world.groupDialogues = [];
@@ -637,16 +697,28 @@ export class SimulationEngine {
       tick,
       clockLabel: world.environment.clockLabel,
       kind: 'confrontation',
-      title: `多人对质：${entry.senderName} 召集 ${namesLabel} 当面摊牌`,
-      description: entry.clashSummary || `${entry.senderName}召集${namesLabel}正面交锋：「${cleanMsg.slice(0, 36)}」`,
+      title: promiseOutcome.exposure
+        ? `圆桌穿帮：${promiseOutcome.exposure.exposerNpcName}当众拆穿两面承诺`
+        : `多人对质：${entry.senderName} 召集 ${namesLabel} 当面摊牌`,
+      description: promiseOutcome.exposure
+        ? `你先前对${promiseOutcome.exposure.earlierAudience}承诺「${promiseOutcome.exposure.earlierPromiseQuote.slice(0, 30)}」，此刻当众改口被${promiseOutcome.exposure.exposerNpcName}识破（公信力 -${promiseOutcome.exposure.credibilityPenalty}）`
+        : entry.clashSummary || `${entry.senderName}召集${namesLabel}正面交锋：「${cleanMsg.slice(0, 36)}」`,
       zoneId: targets[0].zoneId,
       actorIds: targets.map((t) => t.id),
-      impact: {},
+      impact: promiseOutcome.exposure ? { trust: -5, panic: 4 } : {},
       severity: 'high',
     };
     world.events.push(ev);
     LocalTemporalGraphRAG.recordEventIntoGraph(world.graph, ev);
     LocalTemporalGraphRAG.syncNpcRelations(world.graph, world.npcs, tick);
+
+    if (promiseOutcome.exposure) {
+      this.callbacks.onNotification(world.worldId, {
+        level: 'crisis',
+        title: `言行反噬：${promiseOutcome.exposure.exposerNpcName}当众揭穿两面承诺`,
+        message: `公信力 -${promiseOutcome.exposure.credibilityPenalty}！你先前对${promiseOutcome.exposure.earlierAudience}的承诺被当面翻出。`,
+      });
+    }
 
     if (world.latestTurnBeat && world.latestTurnBeat.tick === tick) {
       const grpChange: TurnBeatChange = {
@@ -713,6 +785,8 @@ export class SimulationEngine {
       speedMs?: number;
       rules?: Partial<WorldState['environment']['rules']>;
       playerPersona?: PlayerPersona | null;
+      fogOfWarEnabled?: boolean;
+      domainPackId?: DomainLawPackId;
     }
   ): WorldState | undefined {
     const managed = this.ensureManaged(worldId);
@@ -755,9 +829,56 @@ export class SimulationEngine {
         r.orderEnforcement = safeClamp(patch.rules.orderEnforcement, 0, 100, r.orderEnforcement);
       }
     }
+    if (patch.fogOfWarEnabled !== undefined) {
+      world.fogOfWarEnabled = Boolean(patch.fogOfWarEnabled);
+      if (world.fogOfWarEnabled && world.status !== 'completed') {
+        world.fogRevealed = false;
+      } else if (!world.fogOfWarEnabled) {
+        world.fogRevealed = false;
+      }
+    }
+    if (patch.domainPackId !== undefined) {
+      world.domainPackId = patch.domainPackId;
+      if (patch.domainPackId === 'none') {
+        world.scenarioLedger = undefined;
+        world.institutionalRules = undefined;
+      } else {
+        const pack = getDomainLawPack(patch.domainPackId);
+        if (pack) {
+          world.scenarioLedger = cloneDomainLawPackLedger(pack.id);
+          world.institutionalRules = [...pack.institutionalRules];
+        }
+      }
+    }
     if (patch.playerPersona !== undefined) {
+      const prevPersona = world.playerPersona;
+      if (
+        prevPersona?.mode === 'role' &&
+        prevPersona.npcId &&
+        prevPersona.npcId !== patch.playerPersona?.npcId
+      ) {
+        const prevNpc = world.npcs.find((n) => n.id === prevPersona.npcId);
+        if (prevNpc && prevNpc.currentActivity === '由你亲自掌控行动') {
+          prevNpc.currentActivity = '恢复自主研判局势';
+        }
+      }
+
       world.playerPersona = patch.playerPersona ? deepClone(patch.playerPersona) : null;
       if (patch.playerPersona) {
+        const personaChanged =
+          !prevPersona ||
+          prevPersona.roleId !== patch.playerPersona.roleId ||
+          prevPersona.npcId !== patch.playerPersona.npcId ||
+          prevPersona.roleName !== patch.playerPersona.roleName;
+        if (personaChanged) {
+          this.recordPovTransition(
+            world,
+            patch.playerPersona.roleName,
+            patch.playerPersona.title,
+            patch.playerPersona.npcId
+          );
+        }
+
         if (patch.playerPersona.mode === 'role') {
           world.player.name = patch.playerPersona.roleName;
           world.player.role = patch.playerPersona.title;
@@ -801,6 +922,205 @@ export class SimulationEngine {
     this.store.saveWorld(world);
     this.callbacks.onWorldUpdate(world, 'world_state');
     return world;
+  }
+
+  // ---- V4 Fog of War Reveal, Multi-POV Hot-Seat & Forked World Registration --
+
+  /**
+   * Lifts the Epistemic Fog of War and returns the chronological Rashomon Reveal timeline.
+   */
+  public revealFog(worldId: string): { world: WorldState; timeline: RashomonRevealItem[] } {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) throw new Error(`World ${worldId} not found`);
+    const world = managed.active;
+    this.ensureV2State(world);
+
+    world.fogRevealed = true;
+    const timeline = buildRashomonRevealTimeline(world);
+
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
+    return { world, timeline };
+  }
+
+  /**
+   * Configures local Hot-Seat multi-human play: activates Seat 0 as the current player persona
+   * in Player Mode, optionally enables the privacy handoff curtain, and records the POV timeline.
+   */
+  public configureHotSeat(
+    worldId: string,
+    seats: HotSeatPlayer[],
+    enableCurtain = true
+  ): WorldState {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) throw new Error(`World ${worldId} not found`);
+    if (!seats || seats.length === 0) {
+      throw new Error('热座接力模式至少需要配置 1 位玩家席位。');
+    }
+
+    const world = managed.active;
+    this.ensureV2State(world);
+
+    this.releaseCurrentRoleNpc(world);
+
+    const clonedSeats = deepClone(seats);
+    world.hotSeatPlayers = clonedSeats;
+    world.activeSeatIndex = 0;
+    world.hotSeatPrivacyCurtain = Boolean(enableCurtain);
+    this.activateHotSeat(world, clonedSeats[0]);
+
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
+    return world;
+  }
+
+  /**
+   * Advances to the next Hot-Seat player, switches active persona & map zone,
+   * raises the privacy curtain for device handoff, and logs the POV transition.
+   */
+  public advanceHotSeatTurn(worldId: string): WorldState {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) throw new Error(`World ${worldId} not found`);
+    const world = managed.active;
+    this.ensureV2State(world);
+
+    const seats = world.hotSeatPlayers || [];
+    if (seats.length === 0) {
+      throw new Error('当前未启用热座接力席位。');
+    }
+
+    this.releaseCurrentRoleNpc(world);
+
+    const prevIndex = typeof world.activeSeatIndex === 'number' ? world.activeSeatIndex : -1;
+    const nextIndex = (prevIndex + 1) % seats.length;
+    world.activeSeatIndex = nextIndex;
+    world.hotSeatPrivacyCurtain = true;
+    this.activateHotSeat(world, seats[nextIndex]);
+
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
+    return world;
+  }
+
+  /**
+   * Dismisses the Hot-Seat privacy handoff curtain once the next player is seated.
+   */
+  public dismissHotSeatCurtain(worldId: string): WorldState {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) throw new Error(`World ${worldId} not found`);
+    const world = managed.active;
+    this.ensureV2State(world);
+
+    world.hotSeatPrivacyCurtain = false;
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
+    return world;
+  }
+
+  /**
+   * Exits Hot-Seat multi-human mode cleanly without disturbing current world history.
+   */
+  public disableHotSeat(worldId: string): WorldState {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) throw new Error(`World ${worldId} not found`);
+    const world = managed.active;
+    this.ensureV2State(world);
+
+    world.hotSeatPlayers = [];
+    world.activeSeatIndex = undefined;
+    world.hotSeatPrivacyCurtain = false;
+
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
+    return world;
+  }
+
+  /**
+   * Cleanly registers an externally produced branched WorldState (e.g., from Monte Carlo
+   * jump-to-worst-run reproduction) into this world's branch registry as the active branch.
+   */
+  public registerForkedWorldState(
+    worldId: string,
+    forkedState: WorldState,
+    label: string,
+    reason: string
+  ): WorldState {
+    const managed = this.ensureManaged(worldId);
+    if (!managed) throw new Error(`World ${worldId} not found`);
+    this.pause(worldId);
+
+    const current = managed.active;
+    this.ensureV2State(current);
+    this.syncBranchMeta(managed);
+    managed.branchSnapshots.set(current.activeBranchId, deepClone(current));
+
+    const branchIndex = current.branches.length;
+    const greek = BRANCH_GREEK[branchIndex] || `W${branchIndex + 1}`;
+    const newBranchId = `branch_${Date.now().toString(36)}_${branchIndex}`;
+    const newLabel = label?.trim() || `世界线 ${greek} · 压测跳转`;
+    const newReason = reason?.trim() || '蒙特卡洛压力测试样本分叉跳转';
+
+    const registered = deepClone(forkedState);
+    registered.worldId = worldId;
+    registered.activeBranchId = newBranchId;
+    if (registered.status === 'running') {
+      registered.status = 'paused';
+    }
+    if (registered.status === 'completed' && registered.environment.tick < registered.environment.maxTicks) {
+      registered.status = 'paused';
+    }
+    this.ensureV2State(registered);
+    this.enforceWorldInvariants(registered);
+
+    const newMeta: WorldlineBranchMeta = {
+      id: newBranchId,
+      label: newLabel,
+      parentBranchId: current.activeBranchId,
+      forkTick: current.environment.tick,
+      forkReason: newReason,
+      createdAt: new Date().toISOString(),
+      currentTick: registered.environment.tick,
+      headline: registered.environment.headline,
+      vitals: deepClone(registered.environment.vitals),
+    };
+
+    const updatedBranches = [...current.branches, newMeta];
+    const sharedUnlocked = Array.from(
+      new Set([...(current.unlockedEndingIds || []), ...(registered.unlockedEndingIds || [])])
+    );
+
+    for (const snap of managed.branchSnapshots.values()) {
+      snap.branches = deepClone(updatedBranches);
+      snap.unlockedEndingIds = [...sharedUnlocked];
+    }
+
+    registered.branches = deepClone(updatedBranches);
+    registered.unlockedEndingIds = [...sharedUnlocked];
+    registered.latestReport = undefined;
+
+    registered.events.push({
+      id: `ev_mc_fork_${Date.now().toString(36)}`,
+      tick: registered.environment.tick,
+      clockLabel: registered.environment.clockLabel,
+      kind: 'milestone',
+      title: `世界线跃迁：${newLabel}`,
+      description: `已载入新分叉世界线（${newReason}），现在可直接接管现场尝试扭转危局。`,
+      actorIds: [],
+      impact: {},
+      severity: 'high',
+    });
+
+    this.refreshMissionProgress(registered);
+    managed.active = registered;
+    managed.branchSnapshots.set(newBranchId, deepClone(registered));
+    this.store.saveWorld(registered);
+    this.callbacks.onWorldUpdate(registered, 'world_state');
+    return registered;
   }
 
   /**
@@ -1001,6 +1321,9 @@ export class SimulationEngine {
       // Enforce strict numeric invariants across all vitals, rules, emotions & relationships
       this.enforceWorldInvariants(world);
 
+      // Record muffled street rumors vs hidden reality for distant-zone confrontations, breaking points & secret milestones
+      this.recordDistantEpistemicIntel(world, prevEventCount, prevConfrontationCount);
+
       // Emit live confrontation callback if CognitiveCore spawned a new NPC-to-NPC confrontation
       const currConfrontations = world.confrontations || [];
       if (currConfrontations.length > prevConfrontationCount) {
@@ -1083,6 +1406,9 @@ export class SimulationEngine {
         this.stopTimer(managed);
         world.status = 'completed';
         world.activeDilemma = null;
+        if (world.fogOfWarEnabled) {
+          world.fogRevealed = true;
+        }
         this.refreshMissionProgress(world);
 
         const prevEndingId = world.ending?.ending.id;
@@ -1845,7 +2171,14 @@ export class SimulationEngine {
       if (targetNpc) {
         // Move player close to target NPC's zone
         SpatialEngine.movePlayer(world, undefined, targetNpc.zoneId);
-        const res = await this.core.processDirectDialogue(world, targetNpc, msg, this.callbacks.onThoughtStream);
+        const promiseOutcome = trackPlayerPromiseAndDetectHypocrisy(world, msg, [targetNpc.id]);
+        const res = await this.core.processDirectDialogue(
+          world,
+          targetNpc,
+          msg,
+          this.callbacks.onThoughtStream,
+          { freshHypocrisyExposure: promiseOutcome.exposure }
+        );
         engineUsed = res.engineUsed;
         fallbackReason = res.fallbackReason;
         latencyMs = res.latencyMs;
@@ -1860,6 +2193,14 @@ export class SimulationEngine {
           latencyMs: res.latencyMs,
           moodShiftNote: res.moodShiftNote,
         };
+
+        if (promiseOutcome.exposure) {
+          this.callbacks.onNotification(world.worldId, {
+            level: 'crisis',
+            title: `言行反噬：${promiseOutcome.exposure.exposerNpcName}拆穿两面承诺`,
+            message: `公信力 -${promiseOutcome.exposure.credibilityPenalty}！你此前对${promiseOutcome.exposure.earlierAudience}的承诺被当面翻出。`,
+          });
+        }
 
         // Reward investigative dialogue by unlocking NPC's secret clue if matched!
         const clueCatalog = getCluesForScenario(world);
@@ -1878,6 +2219,8 @@ export class SimulationEngine {
             hist[hist.length - 1].discoveredClueTitle = matchedClue.title;
           }
           feedback = `${targetNpc.name} 回应了你，并在交谈中吐露了关键线索《${matchedClue.title}》！`;
+        } else if (promiseOutcome.exposure) {
+          feedback = `${targetNpc.name} 当面揭穿你前后两面承诺（公信力 -${promiseOutcome.exposure.credibilityPenalty}）！`;
         } else {
           feedback = `${targetNpc.name} 回应了你的话，并已写入其记忆与图谱。`;
         }
@@ -2356,6 +2699,207 @@ export class SimulationEngine {
     }
     if (!world.groupDialogues) world.groupDialogues = [];
     if (!world.narrativeFlags) world.narrativeFlags = [];
+    if (world.fogOfWarEnabled === undefined) world.fogOfWarEnabled = false;
+    if (world.fogRevealed === undefined) world.fogRevealed = false;
+    if (!world.epistemicIntelLog) world.epistemicIntelLog = [];
+    if (!world.playerPromises) world.playerPromises = [];
+    if (!world.hypocrisyExposures) world.hypocrisyExposures = [];
+    if (!world.hotSeatPlayers) world.hotSeatPlayers = [];
+    if (world.hotSeatPrivacyCurtain === undefined) world.hotSeatPrivacyCurtain = false;
+    if (!world.povTimeline) {
+      world.povTimeline = world.playerPersona
+        ? [
+            {
+              fromTick: 0,
+              roleName: world.playerPersona.roleName,
+              npcId: world.playerPersona.npcId,
+              title: world.playerPersona.title,
+            },
+          ]
+        : [];
+    }
+    if (world.domainPackId === undefined) {
+      const defaultPackId = resolveDefaultDomainPackId(world.scenarioId);
+      if (defaultPackId) {
+        world.domainPackId = defaultPackId;
+        const pack = getDomainLawPack(defaultPackId);
+        if (pack) {
+          if (!world.scenarioLedger || world.scenarioLedger.length === 0) {
+            world.scenarioLedger = cloneDomainLawPackLedger(pack.id);
+          }
+          if (!world.institutionalRules || world.institutionalRules.length === 0) {
+            world.institutionalRules = [...pack.institutionalRules];
+          }
+        }
+      }
+    }
+  }
+
+  private releaseCurrentRoleNpc(world: WorldState): void {
+    const prevNpcId = world.playerPersona?.mode === 'role' ? world.playerPersona.npcId : undefined;
+    if (!prevNpcId) return;
+    const prevNpc = world.npcs.find((n) => n.id === prevNpcId);
+    if (prevNpc && prevNpc.currentActivity === '由你亲自掌控行动') {
+      prevNpc.currentActivity = '恢复自主研判局势';
+    }
+  }
+
+  private activateHotSeat(world: WorldState, seat: HotSeatPlayer): void {
+    world.playMode = 'player';
+    world.playerPersona = {
+      mode: 'role',
+      roleId: seat.id,
+      npcId: seat.npcId,
+      roleName: seat.roleName,
+      title: seat.title,
+      goalSummary: seat.goalSummary,
+    };
+    world.player.name = seat.roleName;
+    world.player.role = seat.title;
+
+    const npc = world.npcs.find((n) => n.id === seat.npcId);
+    if (npc) {
+      npc.currentActivity = '由你亲自掌控行动';
+      SpatialEngine.movePlayer(world, undefined, npc.zoneId);
+    }
+
+    this.recordPovTransition(world, seat.roleName, seat.title, seat.npcId, seat.seatName);
+  }
+
+  private recordPovTransition(
+    world: WorldState,
+    roleName: string,
+    title: string,
+    npcId?: string,
+    seatName?: string
+  ): void {
+    if (!world.povTimeline) world.povTimeline = [];
+    const tick = world.environment.tick;
+    const prev = world.povTimeline[world.povTimeline.length - 1];
+    if (
+      prev &&
+      prev.toTick === undefined &&
+      prev.roleName === roleName &&
+      prev.npcId === npcId &&
+      prev.seatName === seatName
+    ) {
+      return;
+    }
+    if (prev && prev.toTick === undefined) {
+      prev.toTick = tick;
+    }
+    world.povTimeline.push({
+      fromTick: tick,
+      roleName,
+      npcId,
+      title,
+      ...(seatName ? { seatName } : {}),
+    });
+  }
+
+  private recordDistantEpistemicIntel(
+    world: WorldState,
+    prevEventCount: number,
+    prevConfrontationCount: number
+  ): void {
+    const playerZoneId = getPlayerCurrentZoneId(world);
+    if (!playerZoneId) return;
+    if (!world.epistemicIntelLog) world.epistemicIntelLog = [];
+
+    const tick = world.environment.tick;
+    const isHist =
+      world.theme === 'changan' ||
+      world.scenarioId === 'ming_silk_reform' ||
+      world.scenarioId === 'palace_tea' ||
+      world.scenarioId === 'chibi_eve' ||
+      world.scenarioId === 'changan_grain';
+
+    const pushIntel = (entry: Omit<EpistemicIntelEntry, 'id' | 'tick' | 'clockLabel'>) => {
+      if (!entry.zoneId || entry.zoneId === playerZoneId) return;
+      const dup = world.epistemicIntelLog!.some(
+        (existing) =>
+          existing.tick === tick &&
+          existing.zoneId === entry.zoneId &&
+          existing.headline === entry.headline
+      );
+      if (dup) return;
+      world.epistemicIntelLog!.push({
+        id: `intel_${tick}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        tick,
+        clockLabel: world.environment.clockLabel,
+        ...entry,
+      });
+      if (world.epistemicIntelLog!.length > 60) {
+        world.epistemicIntelLog!.shift();
+      }
+    };
+
+    // 1. Distant NPC-to-NPC Confrontations
+    const newConfs = (world.confrontations || []).slice(prevConfrontationCount);
+    for (const scene of newConfs) {
+      if (!scene.zoneId || scene.zoneId === playerZoneId) continue;
+      const firstLine = scene.exchanges[0]
+        ? `${scene.exchanges[0].speakerName}厉声道：「${scene.exchanges[0].speech.slice(0, 52)}」`
+        : '';
+      const secondLine = scene.exchanges[1]
+        ? `${scene.exchanges[1].speakerName}回敬：「${scene.exchanges[1].speech.slice(0, 48)}」`
+        : '';
+      pushIntel({
+        zoneId: scene.zoneId,
+        zoneName: scene.zoneName,
+        actorNames: [scene.initiatorName, scene.targetName],
+        headline: `${scene.zoneName}爆发暗室争执`,
+        publicRumoredVersion: isHist
+          ? `坊间隐约风闻「${scene.zoneName}」刚才灯火骤乱、拍案声隔墙可闻，却无人听清究竟是谁与谁撕破了脸。`
+          : `外围小群只传「${scene.zoneName}」刚才闭门争吵得极凶，气氛瞬间跌到冰点，但具体反目原因众说纷纭。`,
+        hiddenReality: `${scene.initiatorName}与${scene.targetName}在${scene.zoneName}因「${scene.triggerReason}」当场翻脸：${[firstLine, secondLine].filter(Boolean).join('；')}。结果：${scene.outcomeSummary}`,
+        reliability: 'distorted',
+      });
+    }
+
+    // 2. Distant Breaking Points & Secret Milestones / Conflicts
+    const newTickEvents = world.events.slice(prevEventCount);
+    for (const ev of newTickEvents) {
+      const actor = ev.actorIds[0] ? world.npcs.find((n) => n.id === ev.actorIds[0]) : undefined;
+      const evZoneId = ev.zoneId || actor?.zoneId;
+      if (!evZoneId || evZoneId === playerZoneId) continue;
+      const zoneName = SpatialEngine.findZoneById(world, evZoneId)?.name || evZoneId;
+      const actorNames = ev.actorIds
+        .map((id) => world.npcs.find((n) => n.id === id)?.name)
+        .filter((name): name is string => Boolean(name));
+
+      if (ev.kind === 'breaking_point') {
+        pushIntel({
+          zoneId: evZoneId,
+          zoneName,
+          actorNames: actorNames.length > 0 ? actorNames : ['关键人物'],
+          headline: `${zoneName}暗潮剧变`,
+          publicRumoredVersion: isHist
+            ? `外间只传「${zoneName}」方才有人神色骤沉、急遣心腹闭门密议，旁人皆以为不过是寻常公干。`
+            : `外间只见「${zoneName}」突然拉响内部警觉、有人匆匆离席，许多人还以为只是常规分歧。`,
+          hiddenReality: `${actor ? `${actor.name}（${actor.role}）` : '核心人物'}在${zoneName}彻底突破心理防线（${actor?.breakingPointLabel || ev.title}）：${ev.description}`,
+          reliability: 'intercepted',
+        });
+      } else if (
+        ev.kind === 'milestone' ||
+        ev.kind === 'rumor_outbreak' ||
+        ev.kind === 'crisis' ||
+        ev.kind === 'conflict' ||
+        ev.kind === 'turning_point'
+      ) {
+        pushIntel({
+          zoneId: evZoneId,
+          zoneName,
+          actorNames: actorNames.length > 0 ? actorNames : ['暗线人物'],
+          headline: `${zoneName}异动风声`,
+          publicRumoredVersion: isHist
+            ? `远处传来零星风声，称「${zoneName}」一带人影往来频密、似有大事暗中落地，真假难辨。`
+            : `匿名渠道传出模糊消息，称「${zoneName}」刚刚出现了足以改写局面的异动，但核心细节被严密捂住。`,
+          hiddenReality: `【${ev.title}】${ev.description}`,
+          reliability: ev.kind === 'rumor_outbreak' ? 'rumor' : 'distorted',
+        });
+      }
+    }
   }
 
   private synthesizeTurnBeat(
@@ -2808,30 +3352,143 @@ export class SimulationEngine {
   }
 
   private applyTickLedgerDrift(world: WorldState): void {
-    if (world.scenarioId !== 'ming_silk_reform' || !world.scenarioLedger?.length) return;
+    if (!world.scenarioLedger?.length) return;
     const flags = new Set(world.narrativeFlags || []);
+    const v = world.environment.vitals;
+    const r = world.environment.rules;
+    const tick = world.environment.tick;
+    const packId = world.domainPackId;
     const delta: Record<string, number> = {};
 
-    // Hard spring-famine grain reality: without grain loan/Shen's relief barges, grain reserves drain every act
-    if (flags.has('dike_breached')) {
-      delta.grain_days = -2;
-      delta.court_alert = 3;
-      delta.war_fund = -2;
-    } else if (flags.has('grain_loan_started') || flags.has('shen_saved_grain_deal')) {
-      delta.grain_days = 1;
-      delta.silk_quota = 2;
-    } else {
-      delta.grain_days = -1;
-      delta.silk_quota = 1;
+    // 1. Ming 1561 bespoke ledger + ming_fiscal_court pack ledger
+    if (world.scenarioId === 'ming_silk_reform' || packId === 'ming_fiscal_court') {
+      if (flags.has('dike_breached')) {
+        delta.grain_days = -2;
+        delta.court_alert = 3;
+        delta.war_fund = -2;
+        delta.grain_reserve = -2;
+        delta.imperial_suspicion = 4;
+        delta.military_stipend = -2;
+      } else if (flags.has('grain_loan_started') || flags.has('shen_saved_grain_deal')) {
+        delta.grain_days = 1;
+        delta.silk_quota = 2;
+        delta.grain_reserve = 1;
+        delta.silver_treasury = 1;
+      } else {
+        delta.grain_days = -1;
+        delta.silk_quota = 1;
+        delta.grain_reserve = r.resourceScarcity >= 60 ? -2 : -1;
+        delta.silver_treasury = r.resourceScarcity >= 55 || v.panic >= 64 ? -2 : -1;
+      }
+
+      if (v.panic >= 68) {
+        delta.war_fund = (delta.war_fund ?? 0) - 2;
+        delta.court_alert = (delta.court_alert ?? 0) + 3;
+        delta.military_stipend = (delta.military_stipend ?? 0) - 2;
+        delta.imperial_suspicion = (delta.imperial_suspicion ?? 0) + 3;
+      } else if ((flags.has('dike_saved') || v.order >= 64) && v.trust >= 54) {
+        delta.court_alert = (delta.court_alert ?? 0) - 1;
+        delta.war_fund = (delta.war_fund ?? 0) + 1;
+        delta.imperial_suspicion = (delta.imperial_suspicion ?? 0) - 1;
+        delta.military_stipend = (delta.military_stipend ?? 0) + 1;
+      }
     }
 
-    // Coastal anti-wokou war fund slowly erodes if order & trust collapse
-    if (world.environment.vitals.panic >= 68) {
-      delta.war_fund = (delta.war_fund ?? 0) - 2;
-      delta.court_alert = (delta.court_alert ?? 0) + 3;
-    } else if (flags.has('dike_saved') && world.environment.vitals.trust >= 54) {
-      delta.court_alert = (delta.court_alert ?? 0) - 1;
-      delta.war_fund = (delta.war_fund ?? 0) + 1;
+    // 2. Corporate Runway & Labor Law pack (supports both domainLawPacks IDs & semantic aliases)
+    if (packId === 'corporate_runway_labor') {
+      const runwayDrift = r.resourceScarcity >= 60 ? -1 : tick % 2 === 0 ? -1 : 0;
+      const retentionDrift =
+        v.panic >= 64 || v.trust <= 38 ? -3 : v.trust >= 60 && v.panic <= 45 ? 2 : -1;
+      const complianceRiskDrift =
+        (r.orderEnforcement >= 64 && r.informationTransparency <= 42) || v.panic >= 62
+          ? 4
+          : r.informationTransparency >= 62 && v.trust >= 52
+            ? -3
+            : 1;
+      const boardConfidenceDrift =
+        v.panic >= 65 || v.order <= 40 ? -3 : v.order >= 62 && v.panic <= 48 ? 2 : -1;
+
+      delta.cash_runway = runwayDrift;
+      delta.prod_stability = retentionDrift;
+      delta.board_confidence = boardConfidenceDrift;
+      delta.labor_compliance_risk = complianceRiskDrift;
+
+      // Semantic alias support if a forged scenario uses alternative IDs
+      delta.runway_months = runwayDrift;
+      delta.core_retention = retentionDrift;
+      delta.legal_compliance = -complianceRiskDrift;
+      delta.board_pressure = -boardConfidenceDrift;
+    }
+
+    // 3. PR Virality & Optics pack (Streisand backfire + sponsor legal triggers)
+    if (packId === 'pr_virality_optics') {
+      const isStreisandGag = r.informationTransparency <= 40 && r.orderEnforcement >= 60;
+      const rumorPressure = world.rumors.length >= 2 || r.rumorVirality >= 65;
+      const heatDrift = isStreisandGag
+        ? 5
+        : v.trust >= 56 && r.informationTransparency >= 60
+          ? -4
+          : rumorPressure || v.panic >= 60
+            ? 3
+            : -1;
+      const credDrift = isStreisandGag
+        ? -4
+        : v.trust >= 56 && r.informationTransparency >= 60
+          ? 3
+          : v.panic >= 64
+            ? -3
+            : -1;
+      const currentHeat =
+        world.scenarioLedger.find((i) => i.id === 'backlash_heat' || i.id === 'hotsearch_heat')
+          ?.value ?? v.panic;
+      const sponsorDrift =
+        currentHeat >= 72 || v.panic >= 68
+          ? -4
+          : currentHeat <= 42 && v.trust >= 58
+            ? 2
+            : -1;
+      const warchestDrift = isStreisandGag ? -4 : v.panic >= 55 ? -2 : -1;
+      const evidenceDrift = (world.clues?.length ?? 0) > 0 && r.informationTransparency >= 55 ? 3 : 0;
+
+      delta.backlash_heat = heatDrift;
+      delta.public_credibility = credDrift;
+      delta.brand_retention = sponsorDrift;
+      delta.pr_warchest = warchestDrift;
+
+      // Semantic alias support
+      delta.hotsearch_heat = heatDrift;
+      delta.brand_trust = credDrift;
+      delta.sponsor_retention = sponsorDrift;
+      delta.evidence_score = evidenceDrift;
+    }
+
+    // 4. Geopolitics & Supply Chain pack
+    if (packId === 'geopolitics_supply_chain') {
+      const corridorItem = world.scenarioLedger.find((i) => i.id === 'corridor_capacity');
+      const escalationItem = world.scenarioLedger.find((i) => i.id === 'escalation_index');
+      const corridorVal = corridorItem?.value ?? 60;
+      const escalationVal = escalationItem?.value ?? 40;
+
+      delta.strategic_stockpile =
+        r.resourceScarcity >= 58 || corridorVal <= 40
+          ? -2
+          : v.resources >= 68 && v.order >= 60
+            ? 1
+            : -1;
+      delta.corridor_capacity =
+        v.panic >= 64 || escalationVal >= 68 ? -3 : v.order >= 60 && v.trust >= 56 ? 2 : -1;
+      delta.alliance_cohesion =
+        r.informationTransparency <= 36 || v.trust <= 38
+          ? -3
+          : v.trust >= 60 && v.panic <= 46
+            ? 2
+            : 0;
+      delta.escalation_index =
+        r.orderEnforcement >= 66 || v.panic >= 66
+          ? 4
+          : v.trust >= 58 && r.informationTransparency >= 55
+            ? -3
+            : 1;
     }
 
     this.applyLedgerDelta(world, delta);

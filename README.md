@@ -10,7 +10,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-在线即刻体验-f59e0b?style=for-the-badge)](https://behalcyon.github.io/worldloom/)
 [![Scenarios](https://img.shields.io/badge/Built--in-8_Worlds_·_80_NPCs_·_23_Endings-38bdf8?style=for-the-badge)](#worlds)
-[![Logic Audits](https://img.shields.io/badge/Logic_Audits-26%2F26_Passing-10b981?style=for-the-badge)](#architecture)
+[![Logic Audits](https://img.shields.io/badge/Logic_Audits-32%2F32_Passing-10b981?style=for-the-badge)](#architecture)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
 
 <br />
@@ -125,8 +125,8 @@
 
 在推演的**任意一幕或终局**，点击顶部 `导出`（或在终局复盘、电影海报弹窗内一键进入），即可零延迟直出两种高密度专业 Markdown 文档，无缝接入 **Obsidian / Notion / 飞书文档 / GitHub**：
 
-- **📖 长篇小说章回草稿（`.md`）**：按编年体自动织入时代背景、硬账本约束、登场人物志（身份、羁绊与软肋）、逐幕因果过渡、完整 1v1 密谈与多人对质原稿、生死拍板高潮与下回伏笔；支持一键勾选/隐藏**「人物内心潜台词与暗线注释」**（自由切换作者导演版 vs 纯读者版）。
-- **📊 复杂局势复盘与利益分析简报（`.md`）**：自动生成执行摘要与核心判词、五维态势起止对照表、硬账本风险评级审计、全员干系人筹码/压力/隐藏议程矩阵、关键决策链、铁证与谣言传染谱系表、平行世界线对照及二阶反噬预警。
+- **📖 长篇小说章回草稿（`.md`）**：按编年体自动织入时代背景、硬账本约束、登场人物志（身份、羁绊与软肋）、逐幕因果过渡、完整 1v1 密谈与多人对质原稿、生死拍板高潮与下回伏笔；支持一键勾选/隐藏**「人物内心潜台词与暗线注释」**（自由切换作者导演版 vs 纯读者版）。若本局开启**多视角换魂**或**信息迷雾**，导出的小说将自动沿换魂轨迹无缝切换多主角 POV 章节，并附加**「罗生门幕后番外」**揭晓迷雾中错过的全部暗线与真实内心独白。
+- **📊 复杂局势复盘与利益分析简报（`.md`）**：自动生成执行摘要与核心判词、五维态势起止对照表、硬账本风险评级审计、全员干系人筹码/压力/隐藏议程矩阵、关键决策链、铁证与谣言传染谱系表、**玩家言行信用与反噬审计（Promise Credit Audit）**、平行世界线对照及二阶反噬预警。
 - **✨ 可选 AI 深度精修**：离线 1ms 直出完整结构原稿；接入真实大模型后，可一键触发「AI 文学精修（成稿级润色）」或「AI 战略深化（决策层简报）」，并支持随时在精修版与结构原稿间来回切换对照。
 
 <table>
@@ -138,6 +138,48 @@
     <td width="50%">
       <img src="./docs/screenshots/17-export-briefing.png" alt="一键导出局势复盘与利益分析简报 Markdown" />
       <p align="center"><b>局势分析简报（.md）</b>：五维起止表、硬账本审计、干系人矩阵与谣言谱系</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🚀 Worldloom V4 六大硬核突破
+
+在 V3 因果沙盘与导出工坊基础上，**Worldloom V4** 引入六大面向深度博弈、群像创作与现实压力测试的底层引擎能力（全栈支持本地运行与零后端 GitHub Pages）：
+
+1. **真实信息迷雾 + 终局罗生门揭雾回放（Fog of War & Rashomon Reveal）**  
+   一键开启迷雾模式后，沙盘地图自动遮蔽非当前所在区域，锁定所有角色内心独白，远地风暴仅以传闻简报碎片抵达；终局一键「揭雾回放」，左右并排拆解「当时你以为的表象 × 暗处真实发生的阴谋与独白」，还原电影级罗生门反转。
+2. **玩家言行反噬账本（Player Promise & Hypocrisy Engine）**  
+   彻底告别“AI 永远顺着玩家健忘”——引擎实时记录你对不同阵营许下的每一条承诺与表态。一旦两头讨好、前后改口，敌对或知情 NPC 将直接**逐字翻出你的前话原稿当堂拆穿**，引爆公信力暴跌与情绪激变。
+3. **20 路蒙特卡洛压力测试 + 一键钻进最惨失败线救火（Monte Carlo Pre-Mortem War-Room）**  
+   基于当前局势瞬间并行推演 10~20 路随机命运分支（支持切换「当前基线 / 全面透明安抚 / 高压铁腕封控 / 暗线私下交易」策略假设），输出稳态存活率、结局概率分布与高危倒戈人物榜；点一下即可**直接复现并钻入最惨崩盘世界线亲自救场**。
+4. **长文 / 小说草稿 / 会议纪要导入 + 防降智逻辑体检 & 红蓝彩排（Document Ingestion & Logic Audit）**  
+   直接粘贴小说前三章草稿、真实会议纪要或危机预案，自动抽离原文具名角色与隐藏秘密，先出**防降智逻辑体检报告**（精准揪出信息穿帮、硬资源约束缺失、沉默关键利益方与人设扁平隐患），再一键开机演活并生成专属红蓝彩排追问。
+5. **多视角换魂 & 同屏 2~4 真人 × AI 混合博弈（Multi-POV Relay & Hot-Seat Hybrid）**  
+   随时在中途切换执掌任意角色并自动记录完整 `POV Timeline`；或开启 **2~4 人同屏混战模式**，由多位真人轮流执掌对立阵营核心角色、其余人物由 AI 生态自主博弈，自带**换人防窥交接幕布**彻底杜绝同屏偷看密谈与暗线情报。
+6. **四大可插拔现实硬规律包（Pluggable Domain Law Packs）**  
+   内置**「大明财政与官场铁律」「科技企业现金流与劳动合规律」「舆情裂变与公关攻防律」「地缘制裁与供应链硬约束律」**四大行业铁律包，现已自动挂载于《改稻为桑》《裁员前夜》《顶流塌房》并可随心装配到任意 WorldForge 或长文导入沙盘，锁死跨时代穿帮与无中生有。
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/18-v4-fog-hypocrisy.png" alt="战争迷雾与玩家言行反噬当堂拆穿" />
+      <p align="center"><b>① 真实信息迷雾 + 言行反噬账本</b>：远地遮蔽与独白锁定下，郑泌昌当堂原话拆穿双面承诺</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/19-v4-montecarlo.png" alt="蒙特卡洛前瞻压力测试战情室" />
+      <p align="center"><b>② 蒙特卡洛压力测试战情室</b>：多路并行概率分布、高危倒戈榜与一键潜入最惨世界线救火</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/20-v4-ingest-audit.png" alt="长文导入防降智逻辑体检与四大硬规律包" />
+      <p align="center"><b>③ 长文导入体检 + 四大硬规律包</b>：自动抽离原文角色、诊断逻辑漏洞并挂载行业硬账本</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/21-v4-hotseat.png" alt="2至4人同屏混战与多视角换魂控制台" />
+      <p align="center"><b>④ 2~4 真人 × AI 同屏博弈 & 换魂</b>：轮流执掌对立阵营、防窥交接幕布与完整 POV 轨迹</p>
     </td>
   </tr>
 </table>
@@ -278,31 +320,31 @@ HOST=127.0.0.1
 
 ```text
 worldloom/
-├── shared/                     # 前后端共享领域类型 + 纯前端/后端通用小说章节与局势简报 Markdown 导出引擎
+├── shared/                     # 前后端共享领域类型 + 四大现实硬规律包 + 迷雾规则 + 小说/简报 Markdown 导出引擎
 ├── server/
-│   ├── src/engine/             # 认知核心、因果剧情编排、记忆与谣言隔离、先知复盘、26 项自动化测试
+│   ├── src/engine/             # 认知核心、因果剧情、言行反噬账本、蒙特卡洛压测、先知复盘、32 项自动化测试
 │   ├── src/graph/              # Local Temporal GraphRAG（零外部依赖本地时序知识图谱）
 │   ├── src/llm/                # Antigravity ACP / 本地 CLI / Ollama / OpenAI 兼容统一调度与热降级
-│   ├── src/scenarios/          # 8 套原创剧本（80 位角色 · 23 种终局）+ WorldForge 一句话创世
+│   ├── src/scenarios/          # 8 套原创剧本（80 位角色 · 23 种终局）+ WorldForge 一句话创世与长文体检导入
 │   ├── src/storage/            # 全本地 JSON 持久化存档库（刷新零丢失）
 │   └── src/security/           # 本地环境变量安全加载（默认 127.0.0.1 回环监听）
-├── client/                     # React + Vite + Canvas 2.5D 实时沙盘 + 1080×1600 电影海报直出 + 纯前端 Pages 引擎
+├── client/                     # React + Vite + Canvas 2.5D 实时沙盘 + V4 战情模态窗 + 电影海报 + 纯前端 Pages 引擎
 └── docs/screenshots/           # 实机高清截图画廊
 ```
 
-我们用 **26 项自动化逻辑与因果审计测试** 持续守住沙盘底线——不靠口头承诺，每次改动直接跑检验：
+我们用 **32 项自动化逻辑、因果与 V4 突破审计测试**（`engine.test.ts` + `logicAudit.test.ts` + `v4Breakthrough.test.ts`）持续守住沙盘底线——不靠口头承诺，每次改动直接跑检验：
 
 ```bash
 npm run typecheck   # shared / server / client 全量 TypeScript 严格类型校验
-npm test            # 运行 26 项核心引擎、严苛逻辑审计与 Markdown 导出测试（Vitest）
+npm test            # 运行 32 项核心引擎、严苛逻辑审计与 V4 六大突破测试（Vitest）
 npm run build       # 构建完整前后端生产包
 npm run build:pages # 构建零后端静态 GitHub Pages 演示包
 ```
 
 审计覆盖范围包括：
 - **0% 复读与反套话校验**：多剧本 24 刻连续演化零精确重复发言、低跨角色开场撞句率、零 AI 技术术语/元信息泄露
-- **反事实分叉有效性**：同一世界在关键刻分裂出不同干预支线后，群体信任/恐慌必须产生显著可量化分化并收敛至不同结局
-- **制度与时代准确性**：全量 8 套剧本 80 位角色的前史羁绊完整性、零时代穿帮词与硬账本数值严格守恒（零 `NaN`/越界/分支污染）
+- **反事实分叉与蒙特卡洛压测校验**：平行世界线显著量化分化与不同结局收敛；蒙特卡洛多路概率守恒（`存活 + 崩盘 + 混乱 = 100%`）且最惨失败线可精确复现并钻入救火
+- **V4 迷雾、言行反噬、长文体检与硬规律包校验**：迷雾空间遮蔽与罗生门揭雾回放、跨对象矛盾承诺逐字拆穿、长文防降智审计抽离、多视角换魂与同屏防窥流转，以及四大现实硬规律包数值严格守恒（零 `NaN`/越界/时代穿帮）
 
 ---
 

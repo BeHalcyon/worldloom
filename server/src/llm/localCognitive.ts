@@ -1,7 +1,9 @@
 import type {
   DominantMood,
+  HypocrisyExposureEvent,
   NpcActionType,
   NpcAgent,
+  PlayerPromiseRecord,
   RumorEntity,
   ThemeStyle,
   WorldEvent,
@@ -26,6 +28,8 @@ export interface LocalDeliberationExtras {
   knownFacts?: EpistemicFact[];
   relevantEpisodes?: StructuredEpisode[];
   contradictionAlert?: ContradictionDetection;
+  hypocrisyExposure?: HypocrisyExposureEvent;
+  activePlayerPromises?: PlayerPromiseRecord[];
   presentedClue?: {
     id: string;
     title: string;
@@ -2633,6 +2637,8 @@ export class LocalCognitiveEngine {
         .find((x): x is string => Boolean(x)) || null;
 
     const contradiction = extras?.contradictionAlert;
+    const hypocrisyExposure = extras?.hypocrisyExposure;
+    const hasContradiction = Boolean(contradiction || hypocrisyExposure);
     const presentedClue = extras?.presentedClue;
 
     // STRICT evidence presentation detector: ONLY when a clue is formally presented OR player explicitly hands over concrete evidence!
@@ -2643,7 +2649,7 @@ export class LocalCognitiveEngine {
         msg
       );
 
-    const secretHit = !contradiction && !mentionsEvidence ? detectSecretOrSoftSpotHit(msg, npc, allNpcs) : { hit: false };
+    const secretHit = !hasContradiction && !mentionsEvidence ? detectSecretOrSoftSpotHit(msg, npc, allNpcs) : { hit: false };
     const isBribeDeal =
       /\d+\s*[万wW块元两贯千亿]|给钱|加钱|封口|买断|价码|开价|开个价|处理掉|摆平|谈条件|提条件|分成|好处|酬劳|报酬|打钱|收买|赎买|公关费|预算/.test(
         msg
@@ -2668,9 +2674,9 @@ export class LocalCognitiveEngine {
     const isStatusCheckIn = /^(?:现在)?(?:怎么样了?|啥情况|什么情况|进展如何|进度怎么样|有动静吗|谈得怎么样)[？?！!。]*$/.test(msg);
 
     const trustPlayer =
-      playerMessage.credibility + npc.traits.agreeableness * 24 - npc.traits.neuroticism * 14 - (contradiction ? 45 : 0);
-    const accepts = trustPlayer > 50 && !contradiction;
-    const isDeceptive = !accepts && !contradiction && npc.traits.agreeableness < 0.46;
+      playerMessage.credibility + npc.traits.agreeableness * 24 - npc.traits.neuroticism * 14 - (hasContradiction ? 45 : 0);
+    const accepts = trustPlayer > 50 && !hasContradiction;
+    const isDeceptive = !accepts && !hasContradiction && npc.traits.agreeableness < 0.46;
 
     const playedNpcId = extras?.playerAddressal
       ? allNpcs.find((n) => extras.playerIdentityLabel?.startsWith(n.name))?.id
@@ -2691,9 +2697,43 @@ export class LocalCognitiveEngine {
     let deceptiveOverride: boolean | undefined;
 
     // ------------------------------------------------------------------------
-    // INTENT 1 (PRIORITY A): Contradiction / Lie Callout!
+    // INTENT 1 (PRIORITY A): Promise Hypocrisy / Contradiction Lie Callout!
     // ------------------------------------------------------------------------
-    if (contradiction) {
+    if (hypocrisyExposure) {
+      intentTag = 'contradiction';
+      const earlierQuote = extractNaturalSnippet(hypocrisyExposure.earlierPromiseQuote, 42);
+      const laterQuote = extractNaturalSnippet(hypocrisyExposure.laterContradictionQuote, 42);
+      const earlierAud = hypocrisyExposure.earlierAudience || '另一方';
+
+      causalChain = {
+        observedFact: `当场戳穿${playerMessage.senderName}两面承诺：先前对${earlierAud}许诺“${earlierQuote}”，此刻却改口“${laterQuote}”`,
+        motiveEval: `对方在不同派系间两头画饼、言而无信，已彻底丧失可信度`,
+        strategicChoice: '原话揭穿其先前承诺并公之于众，绝不再受其摆布',
+      };
+
+      monoCandidates = [
+        `${mOp}好一手两面三刀！刚传过来的口风清清楚楚——你先前对${earlierAud}亲口承诺“${earlierQuote}”，转脸却对我说“${laterQuote}”！这种两头通吃的人必须当场拆穿！`,
+        `抓了个现行！${playerMessage.senderName}前面还向${earlierAud}打包票说“${earlierQuote}”，眼下又来哄我说“${laterQuote}”——绝不能再让这种虚伪之辈在${zone.name}糊弄人心！`,
+      ];
+
+      speechCandidates = isAncient
+        ? [
+            `慢着！刚有人递来口风：你此前对${earlierAud}亲口许诺“${earlierQuote}”，转脸今日却在我面前改口称“${laterQuote}”——两头讨好、言而无信，真当我等皆是糊涂虫么？！`,
+            `${hypocrisyExposure.confrontationLine}`,
+            `休要再演了！你给${earlierAud}许下的原话是“${earlierQuote}”，如今塞给我的却是“${laterQuote}”——围绕${lex}竟敢玩两面派，往后你的话我半个字都不信！`,
+          ]
+        : [
+            `等等！我们私下早核对过口风了——你先前对${earlierAud}信誓旦旦承诺“${earlierQuote}”，转身现在又来跟我说“${laterQuote}”！两头画饼玩这套，当大家都是傻子吗？！`,
+            `${hypocrisyExposure.confrontationLine}`,
+            `别演了！你前面才跟${earlierAud}打包票说“${earlierQuote}”，现在又改口兜售“${laterQuote}”——围绕${lex}前后两张嘴，从现在起你的承诺我一个字都不会再信！`,
+          ];
+
+      moodDelta.anger = 15;
+      moodDelta.trust = -6;
+      moodDelta.stress = 8;
+      deceptiveOverride = false;
+      chosenAction = 'broadcast_post';
+    } else if (contradiction) {
       intentTag = 'contradiction';
       const earlierShort = extractNaturalSnippet(contradiction.earlierClaimText, 22);
       const laterShort = extractNaturalSnippet(contradiction.laterClaimText, 22);
@@ -3259,6 +3299,9 @@ export class LocalCognitiveEngine {
       histories.allSpeeches,
       histories.selfSpeeches,
       (attempt) => {
+        if (hypocrisyExposure) {
+          return `别在我眼前演戏了！你先前对${hypocrisyExposure.earlierAudience}亲口承诺“${extractNaturalSnippet(hypocrisyExposure.earlierPromiseQuote, 30)}”，眼下又改口称“${extractNaturalSnippet(hypocrisyExposure.laterContradictionQuote, 30)}”，两面三刀休想蒙蔽${zone.name}！`;
+        }
         if (contradiction) {
           return `别在我眼前演戏了！你先前明明说过“${extractNaturalSnippet(contradiction.earlierClaimText, 18)}”，眼下又改口称“${extractNaturalSnippet(contradiction.laterClaimText, 18)}”，两面三刀休想蒙蔽${zone.name}！`;
         }
@@ -3696,7 +3739,8 @@ export class LocalCognitiveEngine {
   public deliberateGroupDialogue(
     world: WorldState,
     targets: NpcAgent[],
-    message: string
+    message: string,
+    freshExposure?: HypocrisyExposureEvent | null
   ): {
     reactions: Array<{
       npcId: string;
@@ -3777,7 +3821,37 @@ export class LocalCognitiveEngine {
       const moodDelta: { fear?: number; anger?: number; hope?: number; trust?: number; stress?: number } = {};
       let attitudeDelta = 0;
 
-      if (secretHit.hit) {
+      const isHypocrisyExposer =
+        Boolean(freshExposure) &&
+        (npc.id === freshExposure!.exposerNpcId ||
+          (idx === 0 && !targets.some((t) => t.id === freshExposure!.exposerNpcId)));
+
+      if (freshExposure && isHypocrisyExposer) {
+        const earlierQuote = extractNaturalSnippet(freshExposure.earlierPromiseQuote, 36);
+        const laterQuote = extractNaturalSnippet(freshExposure.laterContradictionQuote, 36);
+        speech = isAncient
+          ? `${addressPrefix}且慢！当着在座诸公的面，我倒要问一句——你此前亲口对${freshExposure.earlierAudience}许诺“${earlierQuote}”，如今怎敢翻脸改口称“${laterQuote}”？！出尔反尔至此，谁还敢与你共事！`
+          : `${addressPrefix}打住！当着全屋子人的面我直接摊牌——你之前对${freshExposure.earlierAudience}打包票说“${earlierQuote}”，现在转头又改口讲“${laterQuote}”！两头画饼骗到今天，脸都不要了吗？！`;
+        innerThought = `正好借全场都在，把他先前对${freshExposure.earlierAudience}许下的承诺原话直接抖出来，彻底打碎他的公信力！`;
+        moodDelta.anger = 15;
+        moodDelta.trust = -8;
+        moodDelta.stress = 8;
+        attitudeDelta = -15;
+        clashNotes.unshift(
+          `${npc.name}当众引述你先前对${freshExposure.earlierAudience}的承诺原话，彻底拆穿你的两面说辞！`
+        );
+      } else if (freshExposure && spokenSoFar.length > 0) {
+        const exposerLabel = freshExposure.exposerNpcName || spokenSoFar[0].npc.name;
+        const earlierQuote = extractNaturalSnippet(freshExposure.earlierPromiseQuote, 26);
+        speech = isAncient
+          ? `${addressPrefix}原来你先前私下对${freshExposure.earlierAudience}许过“${earlierQuote}”！若非${exposerLabel}当堂点破，我等险些全被你玩弄于股掌之间！`
+          : `${addressPrefix}好家伙，听见${exposerLabel}刚才抖出来的原话没？先前跟${freshExposure.earlierAudience}承诺“${earlierQuote}”，现在又换一套说辞糊弄我们——这桌还怎么谈？！`;
+        innerThought = `难怪风声总对不上，原来${world.player.name}一直在两头撒谎！此刻必须划清界限，绝不能被拖下水。`;
+        moodDelta.anger = 10;
+        moodDelta.trust = -8;
+        moodDelta.stress = 6;
+        attitudeDelta = -10;
+      } else if (secretHit.hit) {
         const isAnxious = npc.emotions.fear >= 50 || npc.traits.neuroticism >= 0.56;
         const hitLabel = secretHit.hitLabel || '那些旧事';
         const peerPair = otherTargets.map((t) => t.name).slice(0, 2).join('和');

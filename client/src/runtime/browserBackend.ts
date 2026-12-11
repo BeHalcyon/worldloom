@@ -1,25 +1,38 @@
-import type {
-  ClueItem,
-  CognitionMode,
-  EndingDefinition,
-  EvidenceConfrontationResponse,
-  GroupDialogueEntry,
-  InterventionPayload,
-  MarkdownExportFormat,
-  MarkdownExportResult,
-  PlayMode,
-  PlayerPersona,
-  ProviderConfig,
-  ProviderStatusResponse,
-  ServerWsMessage,
-  SimulationReport,
-  ThemeStyle,
-  UnlockedEndingRecord,
-  Vec2,
-  WorldEnvironment,
-  WorldState,
-  WorldlineDiffReport,
+import {
+  DOMAIN_LAW_PACKS,
+  type ClueItem,
+  type CognitionMode,
+  type DomainLawPack,
+  type DomainLawPackId,
+  type EndingDefinition,
+  type EvidenceConfrontationResponse,
+  type GroupDialogueEntry,
+  type HotSeatPlayer,
+  type IngestionSourceKind,
+  type InterventionPayload,
+  type ManuscriptAuditReport,
+  type MarkdownExportFormat,
+  type MarkdownExportResult,
+  type MonteCarloPolicyPreset,
+  type MonteCarloReport,
+  type PlayMode,
+  type PlayerPersona,
+  type ProviderConfig,
+  type ProviderStatusResponse,
+  type RashomonRevealItem,
+  type ServerWsMessage,
+  type SimulationReport,
+  type ThemeStyle,
+  type UnlockedEndingRecord,
+  type Vec2,
+  type WorldEnvironment,
+  type WorldState,
+  type WorldlineDiffReport,
 } from '@worldloom/shared';
+import {
+  reproduceAndForkStressRun,
+  runMonteCarloStressTest,
+} from '../../../server/src/engine/monteCarloEngine.js';
 import { OracleAgent } from '../../../server/src/engine/oracleAgent.js';
 import { SimulationEngine, buildDefaultRolesForScenario } from '../../../server/src/engine/simulationEngine.js';
 import { LocalTemporalGraphRAG } from '../../../server/src/graph/graphRag.js';
@@ -166,11 +179,16 @@ class BrowserBackend {
     return { world: clone(world) };
   }
 
+  public async getDomainPacks(): Promise<{ packs: DomainLawPack[] }> {
+    return { packs: clone(DOMAIN_LAW_PACKS) };
+  }
+
   public async forgeWorld(payload: {
     title?: string;
     seedText: string;
     theme: ThemeStyle;
     agentCount: number;
+    domainPackId?: DomainLawPackId;
   }): Promise<{ world: WorldState }> {
     const seedText = String(payload.seedText || '').trim();
     if (seedText.length < 10) {
@@ -181,9 +199,52 @@ class BrowserBackend {
       seedText,
       theme: payload.theme || 'corporate',
       agentCount: Number(payload.agentCount) || 12,
+      domainPackId: payload.domainPackId,
     });
     const world = this.engine.createWorldFromScenario(scenario);
     return { world: clone(world) };
+  }
+
+  public async ingestDocument(payload: {
+    title?: string;
+    documentText: string;
+    sourceKind: IngestionSourceKind;
+    theme?: ThemeStyle;
+    domainPackId?: DomainLawPackId;
+    agentCount?: number;
+    auditOnly?: boolean;
+  }): Promise<{ audit: ManuscriptAuditReport; world?: WorldState }> {
+    const documentText = String(payload.documentText || '').trim();
+    if (documentText.length < 20) {
+      throw new Error('请输入至少 20 字的小说草稿、会议纪要或危机预案文本。');
+    }
+    const sourceKind: IngestionSourceKind =
+      payload.sourceKind === 'meeting_brief' || payload.sourceKind === 'crisis_plan'
+        ? payload.sourceKind
+        : 'novel_manuscript';
+
+    if (payload.auditOnly) {
+      const audit = this.worldForge.auditDocument({
+        title: payload.title ? String(payload.title) : undefined,
+        documentText,
+        sourceKind,
+        theme: payload.theme,
+        domainPackId: payload.domainPackId,
+        agentCount: payload.agentCount,
+      });
+      return { audit: clone(audit) };
+    }
+
+    const { audit, scenario } = await this.worldForge.auditAndIngestDocument({
+      title: payload.title ? String(payload.title) : undefined,
+      documentText,
+      sourceKind,
+      theme: payload.theme,
+      domainPackId: payload.domainPackId,
+      agentCount: payload.agentCount,
+    });
+    const world = this.engine.createWorldFromScenario(scenario);
+    return { audit: clone(audit), world: clone(world) };
   }
 
   public async getWorld(worldId: string): Promise<{ world: WorldState }> {
@@ -222,10 +283,82 @@ class BrowserBackend {
       speedMs?: number;
       rules?: Partial<WorldEnvironment['rules']>;
       playerPersona?: PlayerPersona | null;
+      fogOfWarEnabled?: boolean;
+      domainPackId?: DomainLawPackId;
     }
   ): Promise<{ world: WorldState }> {
     const world = this.engine.updateSettings(worldId, payload);
     if (!world) throw new Error('World not found');
+    return { world: clone(world) };
+  }
+
+  // ---- V4 Breakthroughs: Monte Carlo Stress Test, Fog Reveal & Hot-Seat ----
+
+  public async runStressTest(
+    worldId: string,
+    payload?: {
+      runCount?: number;
+      policyPreset?: MonteCarloPolicyPreset;
+      maxHorizonTicks?: number;
+    }
+  ): Promise<{ report: MonteCarloReport }> {
+    const world = this.engine.getWorld(worldId);
+    if (!world) throw new Error('World not found');
+    const report = await runMonteCarloStressTest(world, payload);
+    return { report: clone(report) };
+  }
+
+  public async jumpToStressTestRun(
+    worldId: string,
+    payload: {
+      seed: number;
+      policyPreset: MonteCarloPolicyPreset;
+      label?: string;
+      maxHorizonTicks?: number;
+    }
+  ): Promise<{ world: WorldState }> {
+    const world = await reproduceAndForkStressRun(
+      this.engine,
+      worldId,
+      Number(payload.seed),
+      payload.policyPreset || 'baseline',
+      payload.label,
+      payload.maxHorizonTicks
+    );
+    return { world: clone(world) };
+  }
+
+  public async revealFog(
+    worldId: string
+  ): Promise<{ world: WorldState; timeline: RashomonRevealItem[] }> {
+    const result = this.engine.revealFog(worldId);
+    return clone(result);
+  }
+
+  public async updateHotSeat(
+    worldId: string,
+    payload: {
+      action: 'configure' | 'next_seat' | 'dismiss_curtain' | 'disable';
+      seats?: HotSeatPlayer[];
+      enableCurtain?: boolean;
+    }
+  ): Promise<{ world: WorldState }> {
+    let world: WorldState;
+    if (payload.action === 'configure') {
+      const seats = Array.isArray(payload.seats) ? payload.seats : [];
+      if (seats.length < 2) {
+        throw new Error('多人同屏热座模式至少需要配置 2 位席位角色。');
+      }
+      world = this.engine.configureHotSeat(worldId, seats, payload.enableCurtain ?? true);
+    } else if (payload.action === 'next_seat') {
+      world = this.engine.advanceHotSeatTurn(worldId);
+    } else if (payload.action === 'dismiss_curtain') {
+      world = this.engine.dismissHotSeatCurtain(worldId);
+    } else if (payload.action === 'disable') {
+      world = this.engine.disableHotSeat(worldId);
+    } else {
+      throw new Error(`Unsupported hot-seat action '${String(payload.action)}'`);
+    }
     return { world: clone(world) };
   }
 

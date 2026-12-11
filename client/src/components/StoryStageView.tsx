@@ -12,10 +12,13 @@ import {
   GitBranch,
   Link2,
   Loader2,
+  Lock,
   MapPin,
   MessageSquare,
   Play,
   RotateCcw,
+  Scale,
+  ScrollText,
   Send,
   Sparkles,
   Swords,
@@ -25,17 +28,23 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type {
-  ConfrontationScene,
-  GroupDialogueEntry,
-  InterventionPayload,
-  NpcAgent,
-  SocialPost,
-  TurnBeat,
-  TurnBeatChange,
-  Vec2,
-  WorldEvent,
-  WorldState,
+import {
+  getDomainLawPack,
+  isFogOfWarActive,
+  isNpcVisibleToPlayer,
+  isZoneShrouded,
+  type ConfrontationScene,
+  type EpistemicIntelReliability,
+  type GroupDialogueEntry,
+  type InterventionPayload,
+  type NpcAgent,
+  type PlayerPromiseStatus,
+  type SocialPost,
+  type TurnBeat,
+  type TurnBeatChange,
+  type Vec2,
+  type WorldEvent,
+  type WorldState,
 } from '@worldloom/shared';
 import { MOOD_VISUALS } from '../art/characterArt.js';
 import { getScenarioGuide, type QuickReplyChip } from '../data/scenarioGuides.js';
@@ -97,6 +106,10 @@ interface Props {
   onOpenPoster?: () => void;
   onOpenStoryBriefing: () => void;
   onReopenDilemma: () => void;
+  onOpenFogReveal?: () => void;
+  onOpenHotSeat?: () => void;
+  onHotSeatNextTurn?: () => Promise<void>;
+  hotSeatBusy?: boolean;
 }
 
 type RightTab = 'chat' | 'feed' | 'timeline';
@@ -207,6 +220,43 @@ const EVENT_KIND_BADGE: Record<string, { label: string; color: string; bg: strin
   turning_point: { label: '局势转折', color: '#CFC5FF', bg: 'rgba(139,127,214,0.18)' },
   rumor_outbreak: { label: '流言发酵', color: '#FFAC9A', bg: 'rgba(224,90,71,0.15)' },
   crisis: { label: '危机爆发', color: '#FF9282', bg: 'rgba(224,90,71,0.18)' },
+};
+
+const PROMISE_STATUS_STYLE: Record<
+  PlayerPromiseStatus,
+  { label: string; color: string; bg: string; border: string }
+> = {
+  active: {
+    label: '待兑现',
+    color: '#8EE6DC',
+    bg: 'rgba(75, 163, 155, 0.16)',
+    border: 'rgba(75, 163, 155, 0.45)',
+  },
+  kept: {
+    label: '已兑现',
+    color: '#F5D892',
+    bg: 'rgba(212, 163, 89, 0.18)',
+    border: 'rgba(232, 190, 118, 0.48)',
+  },
+  contradicted: {
+    label: '口风矛盾',
+    color: '#FFC078',
+    bg: 'rgba(232, 146, 79, 0.18)',
+    border: 'rgba(232, 146, 79, 0.5)',
+  },
+  exposed: {
+    label: '当堂反噬',
+    color: '#FF9687',
+    bg: 'rgba(224, 90, 71, 0.22)',
+    border: 'rgba(224, 90, 71, 0.6)',
+  },
+};
+
+const INTEL_RELIABILITY_LABEL: Record<EpistemicIntelReliability, string> = {
+  witnessed: '亲眼目击',
+  rumor: '街巷风声',
+  intercepted: '截获密报',
+  distorted: '失真驿报',
 };
 
 type DramaFeedEntry =
@@ -367,6 +417,10 @@ export const StoryStageView: React.FC<Props> = ({
   onOpenPoster,
   onOpenStoryBriefing,
   onReopenDilemma,
+  onOpenFogReveal,
+  onOpenHotSeat,
+  onHotSeatNextTurn,
+  hotSeatBusy = false,
 }) => {
   const [rightTab, setRightTab] = useState<RightTab>('chat');
   const [chatMode, setChatMode] = useState<'single' | 'group'>('single');
@@ -423,6 +477,9 @@ export const StoryStageView: React.FC<Props> = ({
   } | null>(null);
   const [investigating, setInvestigating] = useState(false);
   const [forking, setForking] = useState(false);
+  const [promiseDrawerOpen, setPromiseDrawerOpen] = useState(false);
+  const [fogIntelOpen, setFogIntelOpen] = useState(false);
+  const [dismissedExposureId, setDismissedExposureId] = useState<string | null>(null);
 
   const feedScrollRef = useRef<HTMLDivElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
@@ -463,6 +520,9 @@ export const StoryStageView: React.FC<Props> = ({
       setChatMode('single');
       setSelectedGroupIds([]);
       setRightTab('chat');
+      setPromiseDrawerOpen(false);
+      setFogIntelOpen(false);
+      setDismissedExposureId(null);
     }
   }, [world.worldId, world.environment.tick]);
 
@@ -533,6 +593,24 @@ export const StoryStageView: React.FC<Props> = ({
   const playedNpcId = persona?.mode === 'role' ? persona.npcId : undefined;
   const latestBeat = world.latestTurnBeat || null;
   const turnBeats = world.turnBeats || [];
+  const fogActive = isFogOfWarActive(world);
+  const activeDomainPack = getDomainLawPack(world.domainPackId);
+  const playerPromises = world.playerPromises || [];
+  const hypocrisyExposures = world.hypocrisyExposures || [];
+  const latestExposure = hypocrisyExposures.length > 0 ? hypocrisyExposures[hypocrisyExposures.length - 1] : null;
+  const epistemicIntelLog = world.epistemicIntelLog || [];
+  const hotSeatPlayers = world.hotSeatPlayers && world.hotSeatPlayers.length >= 2 ? world.hotSeatPlayers : null;
+  const activeSeatIndex = hotSeatPlayers
+    ? Math.min(Math.max(0, world.activeSeatIndex ?? 0), hotSeatPlayers.length - 1)
+    : 0;
+  const activeSeat = hotSeatPlayers ? hotSeatPlayers[activeSeatIndex] : null;
+  const nextSeat = hotSeatPlayers
+    ? hotSeatPlayers[(activeSeatIndex + 1) % hotSeatPlayers.length]
+    : null;
+  const exposedPromiseCount = playerPromises.filter(
+    (p) => p.status === 'exposed' || p.status === 'contradicted'
+  ).length;
+  const showHypocrisyCard = Boolean(latestExposure && dismissedExposureId !== latestExposure.id);
   const spotlightSet = useMemo(
     () => new Set(latestBeat?.spotlightNpcIds || []),
     [latestBeat]
@@ -1064,7 +1142,94 @@ export const StoryStageView: React.FC<Props> = ({
       {/* ====================================================================
           LEFT COLUMN (58%): Turn Beat Card + 2.5D Theater + Clean Action Dock
           ==================================================================== */}
-      <section className="story-left-stage">
+      <section
+        className="story-left-stage"
+        style={{
+          gap: showHypocrisyCard || Boolean(hotSeatPlayers) ? 6 : 8,
+          padding: '9px 12px 10px 14px',
+        }}
+      >
+        {/* A0. V4 #5 Hot-Seat Multi-Human Seat Bar (Only when 2+ human seats active) */}
+        {hotSeatPlayers && activeSeat && (
+          <div
+            data-testid="hotseat-seat-bar"
+            style={{
+              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '6px 11px',
+              borderRadius: 10,
+              background:
+                'linear-gradient(120deg, rgba(22, 42, 46, 0.94), rgba(24, 28, 42, 0.95) 60%, rgba(44, 34, 20, 0.92))',
+              border: `1px solid ${activeSeat.accentColor || '#4BA39B'}88`,
+              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.3)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' }}>
+              <span
+                className="pill mono"
+                style={{
+                  fontSize: 10.5,
+                  padding: '2px 8px',
+                  borderColor: `${activeSeat.accentColor || '#4BA39B'}99`,
+                  background: `${activeSeat.accentColor || '#4BA39B'}24`,
+                  color: '#FAF3E3',
+                  fontWeight: 800,
+                }}
+              >
+                <Users size={11} />
+                席位 {activeSeatIndex + 1}/{hotSeatPlayers.length}
+              </span>
+              <span
+                style={{
+                  fontSize: 12.2,
+                  fontWeight: 700,
+                  color: '#FAF3E3',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                当前执子：{activeSeat.seatName} · {activeSeat.roleName}
+              </span>
+              {activeSeat.title && (
+                <span style={{ fontSize: 11, color: '#A5B4C9', whiteSpace: 'nowrap' }}>
+                  （{activeSeat.title}）
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              {onOpenHotSeat && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={onOpenHotSeat}
+                  style={{ padding: '3px 7px', fontSize: 10.8, color: '#B8C6DA' }}
+                >
+                  管理席位
+                </button>
+              )}
+              {onHotSeatNextTurn && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={hotSeatBusy}
+                  onClick={() => void onHotSeatNextTurn()}
+                  data-testid="hotseat-next-turn-btn"
+                  title={nextSeat ? `交棒给 ${nextSeat.seatName} · ${nextSeat.roleName}（将拉起防窥幕布）` : '交棒给下一位玩家'}
+                  style={{ padding: '4px 10px', fontSize: 11.2, fontWeight: 800 }}
+                >
+                  {hotSeatBusy ? <Loader2 size={11} className="story-spin" /> : null}
+                  换下一位玩家 →
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* A. 「本幕变故播报卡」 */}
         {world.environment.tick === 0 || !latestBeat ? (
           <div
@@ -1310,11 +1475,36 @@ export const StoryStageView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* A1.5. Compact Hard Institutional Ledger Strip (e.g. Ming Jiajing 40 Fiscal & Dike Ledger) */}
+        {/* A1.5. Generic Hard Institutional Ledger Strip (Powered by Domain Law Pack or Scenario Ledger) */}
         {world.scenarioLedger && world.scenarioLedger.length > 0 && (
           <div className="scenario-ledger-strip" data-testid="scenario-ledger-strip">
-            <span className="scenario-ledger-badge" title={world.institutionalRules?.join('\n') || '本局制度硬账本'}>
-              📜 {world.scenarioId === 'ming_silk_reform' ? '嘉靖硬账本' : '制度硬账本'}
+            <span
+              className="scenario-ledger-badge"
+              data-testid="domain-pack-ledger-badge"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                ...(activeDomainPack
+                  ? {
+                      borderColor: `${activeDomainPack.badgeColor}88`,
+                      background: `${activeDomainPack.badgeColor}24`,
+                      color: '#F8E7C4',
+                    }
+                  : {}),
+              }}
+              title={
+                activeDomainPack
+                  ? `${activeDomainPack.name}（${activeDomainPack.subtitle}）\n${activeDomainPack.summary}\n\n${(world.institutionalRules || activeDomainPack.institutionalRules).join('\n')}`
+                  : world.institutionalRules?.join('\n') || '本局制度硬账本'
+              }
+            >
+              <Scale size={11} color={activeDomainPack?.badgeColor || '#E8BE76'} style={{ flexShrink: 0 }} />
+              {activeDomainPack
+                ? `${activeDomainPack.name}硬账本`
+                : world.scenarioId === 'ming_silk_reform'
+                  ? '大明财政与官场硬账本'
+                  : '领域规律硬账本'}
             </span>
             <div className="scenario-ledger-items">
               {world.scenarioLedger.map((item) => (
@@ -1335,25 +1525,457 @@ export const StoryStageView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* A2. Subtle Contextual 1-Line 「🎬 本幕行动建议」 Cue Bar */}
-        <div className="act-director-hint" data-testid="act-director-hint">
-          <span className="act-director-hint-badge">🎬 本幕行动建议</span>
-          <span className="act-director-hint-text" title={contextualActHint.text}>
-            {contextualActHint.text}
-          </span>
-          {contextualActHint.ctaLabel && contextualActHint.onCta && (
-            <button
-              type="button"
-              className="act-director-hint-cta"
-              onClick={contextualActHint.onCta}
+        {/* A1.6. V4 #2 Hypocrisy Exposure Dramatic Alert Card (Compact so Action Dock never clips @ 1440x900) */}
+        {showHypocrisyCard && latestExposure && (
+          <div
+            data-testid="hypocrisy-exposure-card"
+            style={{
+              flexShrink: 0,
+              borderRadius: 10,
+              padding: '6px 10px',
+              background:
+                'linear-gradient(135deg, rgba(78, 17, 22, 0.94) 0%, rgba(36, 17, 24, 0.96) 65%, rgba(44, 30, 16, 0.94) 100%)',
+              border: '1px solid rgba(242, 170, 96, 0.72)',
+              borderLeft: '4px solid #FF5E47',
+              boxShadow: '0 8px 20px rgba(224, 68, 48, 0.22)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                flexWrap: 'wrap',
+              }}
             >
-              {contextualActHint.ctaLabel} →
-            </button>
-          )}
-        </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <AlertTriangle size={13} color="#FF9678" style={{ flexShrink: 0 }} />
+                <strong className="serif" style={{ fontSize: 12, color: '#FFE0B8' }}>
+                  言行反噬！你的前话已被当堂翻出
+                </strong>
+                <span
+                  className="pill mono"
+                  style={{
+                    fontSize: 9.8,
+                    padding: '1px 6px',
+                    borderColor: 'rgba(255, 134, 114, 0.65)',
+                    background: 'rgba(224, 90, 71, 0.24)',
+                    color: '#FFC0B4',
+                  }}
+                >
+                  {latestExposure.exposerNpcName} 拆穿 · 公信力 -{latestExposure.credibilityPenalty}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setDismissedExposureId(latestExposure.id)}
+                title="收起本条反噬警报"
+                style={{ padding: 1.5, color: '#E6B8A8' }}
+              >
+                <X size={12.5} />
+              </button>
+            </div>
 
-        {/* B. Spacious 2.5D Interactive Theater Stage */}
-        <div className="story-canvas-frame">
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: 6,
+                fontSize: 10.8,
+                lineHeight: 1.38,
+              }}
+            >
+              <div
+                style={{
+                  padding: '4px 7px',
+                  borderRadius: 6,
+                  background: 'rgba(12, 14, 22, 0.55)',
+                  border: '1px solid rgba(232, 190, 118, 0.28)',
+                  color: '#EBD9B7',
+                }}
+                title={latestExposure.earlierPromiseQuote}
+              >
+                <div style={{ fontSize: 9.8, color: '#E8BE76', fontWeight: 700, marginBottom: 1 }}>
+                  前话承诺（对 {latestExposure.earlierAudience}）
+                </div>
+                <div
+                  style={{
+                    overflowWrap: 'anywhere',
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  “{latestExposure.earlierPromiseQuote}”
+                </div>
+              </div>
+              <div
+                style={{
+                  padding: '4px 7px',
+                  borderRadius: 6,
+                  background: 'rgba(12, 14, 22, 0.55)',
+                  border: '1px solid rgba(224, 90, 71, 0.4)',
+                  color: '#FFD0C7',
+                }}
+                title={latestExposure.laterContradictionQuote}
+              >
+                <div style={{ fontSize: 9.8, color: '#FF9888', fontWeight: 700, marginBottom: 1 }}>
+                  最新改口（第 {latestExposure.tick} 幕）
+                </div>
+                <div
+                  style={{
+                    overflowWrap: 'anywhere',
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                >
+                  “{latestExposure.laterContradictionQuote}”
+                </div>
+              </div>
+            </div>
+
+            <div
+              style={{
+                fontSize: 11.1,
+                color: '#FFF1DC',
+                lineHeight: 1.4,
+                padding: '4px 8px',
+                borderRadius: 6,
+                background: 'rgba(224, 90, 71, 0.16)',
+                borderLeft: '2.5px solid #F5C26B',
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+              }}
+              title={latestExposure.confrontationLine}
+            >
+              <strong style={{ color: '#F6D38A' }}>{latestExposure.exposerNpcName} 当堂质问：</strong>
+              “{latestExposure.confrontationLine}”
+            </div>
+          </div>
+        )}
+
+        {/* A1.7. Compact Expandable V4 Status Strips: Promise Credit Ledger + Fog of War Intel Briefing */}
+        {(playerPromises.length > 0 || epistemicIntelLog.length > 0) && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              {playerPromises.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="promise-ledger-bar"
+                  onClick={() => setPromiseDrawerOpen((v) => !v)}
+                  style={{
+                    flex: epistemicIntelLog.length > 0 ? '1 1 220px' : '1 1 100%',
+                    justifyContent: 'space-between',
+                    padding: '3.5px 9px',
+                    fontSize: 11,
+                    borderColor:
+                      exposedPromiseCount > 0
+                        ? 'rgba(224, 90, 71, 0.55)'
+                        : 'rgba(212, 163, 89, 0.42)',
+                    background:
+                      exposedPromiseCount > 0
+                        ? 'rgba(54, 20, 24, 0.85)'
+                        : 'rgba(22, 27, 39, 0.88)',
+                    color: '#F5E8CE',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                    <ScrollText size={12} color="#E8BE76" style={{ flexShrink: 0 }} />
+                    <strong style={{ whiteSpace: 'nowrap' }}>
+                      我的言行信用账本（{playerPromises.length} 条承诺）
+                    </strong>
+                    {exposedPromiseCount > 0 && (
+                      <span
+                        className="mono"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          fontSize: 9.8,
+                          padding: '0.5px 6px',
+                          borderRadius: 99,
+                          background: 'rgba(224, 90, 71, 0.26)',
+                          color: '#FFA89A',
+                          border: '1px solid rgba(224, 90, 71, 0.5)',
+                        }}
+                      >
+                        <AlertTriangle size={9.5} />
+                        {exposedPromiseCount} 条反噬
+                      </span>
+                    )}
+                  </span>
+                  {promiseDrawerOpen ? <ChevronUp size={12.5} /> : <ChevronDown size={12.5} />}
+                </button>
+              )}
+
+              {epistemicIntelLog.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  data-testid="fog-intel-strip"
+                  onClick={() => setFogIntelOpen((v) => !v)}
+                  style={{
+                    flex: playerPromises.length > 0 ? '1 1 220px' : '1 1 100%',
+                    justifyContent: 'space-between',
+                    padding: '3.5px 9px',
+                    fontSize: 11,
+                    borderColor: 'rgba(156, 139, 240, 0.5)',
+                    background: 'rgba(24, 21, 48, 0.9)',
+                    color: '#E6E0FF',
+                    minWidth: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      minWidth: 0,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <EyeOff size={12} color="#C3B4FF" style={{ flexShrink: 0 }} />
+                    <strong style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                      迷雾情报简报（{epistemicIntelLog.length}）
+                    </strong>
+                    <span
+                      style={{
+                        color: '#B8B0DF',
+                        fontSize: 10.6,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {epistemicIntelLog[epistemicIntelLog.length - 1].publicRumoredVersion}
+                    </span>
+                  </span>
+                  {fogIntelOpen ? <ChevronUp size={12.5} /> : <ChevronDown size={12.5} />}
+                </button>
+              )}
+            </div>
+
+            {/* Expanded Promise Credit Ledger Drawer */}
+            {promiseDrawerOpen && playerPromises.length > 0 && (
+              <div
+                data-testid="promise-ledger-list"
+                style={{
+                  maxHeight: 132,
+                  overflowY: 'auto',
+                  borderRadius: 9,
+                  padding: '7px 9px',
+                  background: 'rgba(13, 18, 28, 0.95)',
+                  border: '1px solid rgba(212, 163, 89, 0.36)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 5,
+                }}
+              >
+                {[...playerPromises].reverse().map((pr) => {
+                  const st = PROMISE_STATUS_STYLE[pr.status] || PROMISE_STATUS_STYLE.active;
+                  return (
+                    <div
+                      key={pr.id}
+                      style={{
+                        padding: '5px 8px',
+                        borderRadius: 7,
+                        background: 'rgba(22, 28, 42, 0.85)',
+                        border: `1px solid ${st.border}`,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 2.5,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                          <span
+                            style={{
+                              fontSize: 9.8,
+                              fontWeight: 700,
+                              padding: '1px 6px',
+                              borderRadius: 99,
+                              background: st.bg,
+                              color: st.color,
+                              border: `1px solid ${st.border}`,
+                            }}
+                          >
+                            {st.label}
+                          </span>
+                          <strong style={{ fontSize: 11.2, color: '#F5ECDA' }}>
+                            对 {pr.audienceNames.join('、') || '众人'} · {pr.topic}
+                          </strong>
+                        </div>
+                        <span className="mono" style={{ fontSize: 9.8, color: '#8A98AF' }}>
+                          第 {pr.tick} 幕
+                        </span>
+                      </div>
+                      <div style={{ fontSize: 11.1, color: '#D6DFEE', lineHeight: 1.4 }}>
+                        “{pr.quote}”
+                      </div>
+                      {pr.exposedByNpcName && (
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            fontSize: 10.3,
+                            color: '#FF9F8F',
+                          }}
+                        >
+                          <AlertTriangle size={10} />
+                          已被 {pr.exposedByNpcName} 当堂翻出旧账
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Expanded Fog of War Epistemic Intel Briefing (Strictly publicRumoredVersion ONLY while shrouded!) */}
+            {fogIntelOpen && epistemicIntelLog.length > 0 && (
+              <div
+                data-testid="fog-intel-list"
+                style={{
+                  maxHeight: 132,
+                  overflowY: 'auto',
+                  borderRadius: 9,
+                  padding: '7px 9px',
+                  background: 'rgba(17, 15, 36, 0.95)',
+                  border: '1px solid rgba(156, 139, 240, 0.45)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 5,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    fontSize: 10.6,
+                    color: '#C7BEFA',
+                  }}
+                >
+                  <span>
+                    {world.fogRevealed
+                      ? '迷雾已揭开：可一键打开罗生门对照幕后真相'
+                      : '当前仅汇总远地驿报与市井风声（真实内幕已受战争迷雾保护，终局揭晓）'}
+                  </span>
+                  {world.fogRevealed && onOpenFogReveal && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={onOpenFogReveal}
+                      style={{
+                        padding: '2px 8px',
+                        fontSize: 10.4,
+                        borderColor: 'rgba(232, 190, 118, 0.6)',
+                        color: '#F5DB9C',
+                      }}
+                    >
+                      打开真相回放 →
+                    </button>
+                  )}
+                </div>
+                {[...epistemicIntelLog].reverse().map((intel) => (
+                  <div
+                    key={intel.id}
+                    style={{
+                      padding: '5px 8px',
+                      borderRadius: 7,
+                      background: 'rgba(29, 26, 58, 0.78)',
+                      border: '1px solid rgba(156, 139, 240, 0.28)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 2.5,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <strong
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: 11.2,
+                          color: '#EDE7FF',
+                        }}
+                      >
+                        <EyeOff size={11} color="#C3B4FF" />
+                        {intel.zoneName} · {intel.headline}
+                      </strong>
+                      <span
+                        className="mono"
+                        style={{
+                          fontSize: 9.6,
+                          padding: '1px 6px',
+                          borderRadius: 99,
+                          background: 'rgba(139, 127, 214, 0.22)',
+                          color: '#CFC5FF',
+                        }}
+                      >
+                        {INTEL_RELIABILITY_LABEL[intel.reliability] || '驿报传闻'} · {intel.clockLabel}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 11.2, color: '#D3CCF0', lineHeight: 1.42 }}>
+                      {intel.publicRumoredVersion}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* A2. Subtle Contextual 1-Line 「本幕行动建议」 Cue Bar (auto-hidden when Hypocrisy Alert occupies slot) */}
+        {!showHypocrisyCard && (
+          <div className="act-director-hint" data-testid="act-director-hint">
+            <span className="act-director-hint-badge">本幕行动建议</span>
+            <span className="act-director-hint-text" title={contextualActHint.text}>
+              {contextualActHint.text}
+            </span>
+            {contextualActHint.ctaLabel && contextualActHint.onCta && (
+              <button
+                type="button"
+                className="act-director-hint-cta"
+                onClick={contextualActHint.onCta}
+              >
+                {contextualActHint.ctaLabel} →
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* B. Spacious 2.5D Interactive Theater Stage (shrinks gracefully so action dock stays inside 1440x900) */}
+        <div className="story-canvas-frame" style={{ minHeight: 155 }}>
           <WorldCanvas2D
             world={world}
             selectedNpcId={selectedNpcId}
@@ -1548,19 +2170,22 @@ export const StoryStageView: React.FC<Props> = ({
                 const isSpot = spotlightSet.has(npc.id);
                 const fac = factionById.get(npc.factionId);
                 const chatCount = npc.playerConversationHistory?.length || 0;
+                const npcVisibleInFog = !fogActive || isNpcVisibleToPlayer(world, npc);
                 return (
                   <button
                     key={npc.id}
                     type="button"
-                    className={`story-cast-chip ${isSel ? 'active' : ''} ${isSelf ? 'self' : ''} ${isSpot ? 'spotlight' : ''}`}
+                    className={`story-cast-chip ${isSel ? 'active' : ''} ${isSelf ? 'self' : ''} ${isSpot && npcVisibleInFog ? 'spotlight' : ''}`}
                     onClick={() => handleSelectNpcAndChat(npc.id)}
                     data-testid={`story-cast-chip-${npc.id}`}
                     title={
                       isSelf
                         ? `${npc.name}（你当前扮演的角色）`
-                        : chatCount > 0
-                          ? `点击查看与 ${npc.name} 的 ${chatCount} 轮对话记录`
-                          : `点击与 ${npc.name}（${npc.role}）一对一对话`
+                        : fogActive
+                          ? `${npc.name}（${npcVisibleInFog ? '同处现场' : '远地（仅靠驿报/传闻）'}）`
+                          : chatCount > 0
+                            ? `点击查看与 ${npc.name} 的 ${chatCount} 轮对话记录`
+                            : `点击与 ${npc.name}（${npc.role}）一对一对话`
                     }
                   >
                     <CharacterPortrait
@@ -1570,11 +2195,23 @@ export const StoryStageView: React.FC<Props> = ({
                       size="xs"
                       shape="circle"
                       showMoodBadge={false}
-                      style={{ width: 24, height: 24 }}
+                      style={{ width: 24, height: 24, opacity: fogActive && !isSelf && !npcVisibleInFog ? 0.72 : 1 }}
                     />
                     <span style={{ fontSize: 11.5, fontWeight: isSel || isSelf ? 700 : 500 }}>
                       {npc.name}
                     </span>
+                    {!isSelf && fogActive && (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          color: npcVisibleInFog ? '#8EE6DC' : '#B8ADEC',
+                        }}
+                        title={npcVisibleInFog ? '同处现场' : '远地（仅靠驿报/传闻）'}
+                      >
+                        {npcVisibleInFog ? <MapPin size={10} /> : <EyeOff size={10} />}
+                      </span>
+                    )}
                     {isSelf && (
                       <span
                         style={{
@@ -2015,21 +2652,40 @@ export const StoryStageView: React.FC<Props> = ({
 
                                     {rx.innerThought && (
                                       <div>
-                                        <button
-                                          type="button"
-                                          className="chat-monologue-toggle"
-                                          onClick={() =>
-                                            setGroupThoughtOverrides((prev) => ({
-                                              ...prev,
-                                              [thoughtKey]: !thoughtOpen,
-                                            }))
-                                          }
-                                        >
-                                          <span>💭 真实心声</span>
-                                          {thoughtOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-                                        </button>
-                                        {thoughtOpen && (
-                                          <div className="chat-monologue-box">{rx.innerThought}</div>
+                                        {fogActive ? (
+                                          <span
+                                            className="pill"
+                                            data-testid="fog-locked-monologue"
+                                            style={{
+                                              fontSize: 10.4,
+                                              padding: '2px 8px',
+                                              borderColor: 'rgba(156, 139, 240, 0.42)',
+                                              background: 'rgba(139, 127, 214, 0.14)',
+                                              color: '#CFC5FF',
+                                            }}
+                                          >
+                                            <Lock size={10} />
+                                            迷雾模式已隐藏真实内心（终局可一键揭雾回放）
+                                          </span>
+                                        ) : (
+                                          <>
+                                            <button
+                                              type="button"
+                                              className="chat-monologue-toggle"
+                                              onClick={() =>
+                                                setGroupThoughtOverrides((prev) => ({
+                                                  ...prev,
+                                                  [thoughtKey]: !thoughtOpen,
+                                                }))
+                                              }
+                                            >
+                                              <span>💭 真实心声</span>
+                                              {thoughtOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                                            </button>
+                                            {thoughtOpen && (
+                                              <div className="chat-monologue-box">{rx.innerThought}</div>
+                                            )}
+                                          </>
                                         )}
                                       </div>
                                     )}
@@ -2335,6 +2991,7 @@ export const StoryStageView: React.FC<Props> = ({
                       count > 0
                         ? npc.playerConversationHistory![count - 1].npcReply
                         : null;
+                    const npcVisibleInFog = !fogActive || isNpcVisibleToPlayer(world, npc);
 
                     return (
                       <div
@@ -2363,18 +3020,46 @@ export const StoryStageView: React.FC<Props> = ({
                           >
                             <strong style={{ fontSize: 13.5, color: '#F7EFE0' }}>{npc.name}</strong>
                             <span style={{ fontSize: 11.2, color: '#97A5BC' }}>{npc.role}</span>
-                            <span
-                              style={{
-                                fontSize: 10,
-                                fontWeight: 700,
-                                padding: '1px 6px',
-                                borderRadius: 99,
-                                border: `1px solid ${mood.color}55`,
-                                color: mood.color,
-                              }}
-                            >
-                              {mood.label}
-                            </span>
+                            {(!fogActive || npcVisibleInFog) && (
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  padding: '1px 6px',
+                                  borderRadius: 99,
+                                  border: `1px solid ${mood.color}55`,
+                                  color: mood.color,
+                                }}
+                              >
+                                {mood.label}
+                              </span>
+                            )}
+                            {fogActive && (
+                              <span
+                                data-testid={`fog-presence-badge-${npc.id}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  padding: '1px 7px',
+                                  borderRadius: 99,
+                                  background: npcVisibleInFog
+                                    ? 'rgba(75, 163, 155, 0.18)'
+                                    : 'rgba(139, 127, 214, 0.18)',
+                                  border: `1px solid ${
+                                    npcVisibleInFog
+                                      ? 'rgba(75, 163, 155, 0.5)'
+                                      : 'rgba(156, 139, 240, 0.45)'
+                                  }`,
+                                  color: npcVisibleInFog ? '#93E8DF' : '#CFC5FF',
+                                }}
+                              >
+                                {npcVisibleInFog ? <MapPin size={10} /> : <EyeOff size={10} />}
+                                {npcVisibleInFog ? '同处现场' : '远地（仅靠驿报/传闻）'}
+                              </span>
+                            )}
                             {count > 0 && (
                               <span className="story-cast-chat-count mono">已聊 {count} 轮</span>
                             )}
@@ -2389,7 +3074,11 @@ export const StoryStageView: React.FC<Props> = ({
                               textOverflow: 'ellipsis',
                             }}
                           >
-                            {lastLine ? `上次回复：“${lastLine}”` : `${rel.label}${zone ? ` · ${zone.name}` : ''}`}
+                            {lastLine
+                              ? `上次回复：“${lastLine}”`
+                              : fogActive && !npcVisibleInFog
+                                ? `${rel.label} · 仅靠驿报传闻与飞鸽往来`
+                                : `${rel.label}${zone ? ` · ${zone.name}` : ''}`}
                           </div>
                         </div>
 
@@ -2467,18 +3156,46 @@ export const StoryStageView: React.FC<Props> = ({
                             {selectedRelation.label}
                           </span>
                         )}
-                        {selectedZone && (
+                        {fogActive ? (
                           <span
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: 3,
-                              color: '#8D9CB3',
+                              fontSize: 10.2,
+                              fontWeight: 700,
+                              padding: '1px 7px',
+                              borderRadius: 99,
+                              background: isNpcVisibleToPlayer(world, selectedNpc)
+                                ? 'rgba(75, 163, 155, 0.18)'
+                                : 'rgba(139, 127, 214, 0.18)',
+                              border: `1px solid ${
+                                isNpcVisibleToPlayer(world, selectedNpc)
+                                  ? 'rgba(75, 163, 155, 0.5)'
+                                  : 'rgba(156, 139, 240, 0.48)'
+                              }`,
+                              color: isNpcVisibleToPlayer(world, selectedNpc) ? '#93E8DF' : '#CFC5FF',
                             }}
                           >
-                            <MapPin size={11} />
-                            {selectedZone.name}
+                            {isNpcVisibleToPlayer(world, selectedNpc) ? <MapPin size={10} /> : <EyeOff size={10} />}
+                            {isNpcVisibleToPlayer(world, selectedNpc)
+                              ? `同处现场${selectedZone ? ` · ${selectedZone.name}` : ''}`
+                              : '远地（仅靠驿报/传闻）'}
                           </span>
+                        ) : (
+                          selectedZone && (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                color: '#8D9CB3',
+                              }}
+                            >
+                              <MapPin size={11} />
+                              {selectedZone.name}
+                            </span>
+                          )
                         )}
                       </div>
                     </div>
@@ -2583,26 +3300,46 @@ export const StoryStageView: React.FC<Props> = ({
                               </div>
                               <div className="chat-bubble-text">{turn.npcReply}</div>
 
-                              {/* Collapsible Inner Monologue */}
+                              {/* Collapsible Inner Monologue (Locked cleanly under active Fog of War) */}
                               {turn.innerMonologue && (
                                 <div style={{ marginTop: 6 }}>
-                                  <button
-                                    type="button"
-                                    className="chat-monologue-toggle"
-                                    onClick={() =>
-                                      setMonologueOverrides((prev) => ({
-                                        ...prev,
-                                        [turnKey]: !monologueOpen,
-                                      }))
-                                    }
-                                  >
-                                    <span>💭 TA 心里真想的是…</span>
-                                    {monologueOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-                                  </button>
-                                  {monologueOpen && (
-                                    <div className="chat-monologue-box">
-                                      {turn.innerMonologue}
-                                    </div>
+                                  {fogActive ? (
+                                    <span
+                                      className="pill"
+                                      data-testid="fog-locked-monologue"
+                                      style={{
+                                        fontSize: 10.4,
+                                        padding: '2.5px 8px',
+                                        borderColor: 'rgba(156, 139, 240, 0.45)',
+                                        background: 'rgba(139, 127, 214, 0.14)',
+                                        color: '#CFC5FF',
+                                        whiteSpace: 'normal',
+                                      }}
+                                    >
+                                      <Lock size={10} style={{ flexShrink: 0 }} />
+                                      迷雾模式已隐藏真实内心（终局可一键揭雾回放）
+                                    </span>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="chat-monologue-toggle"
+                                        onClick={() =>
+                                          setMonologueOverrides((prev) => ({
+                                            ...prev,
+                                            [turnKey]: !monologueOpen,
+                                          }))
+                                        }
+                                      >
+                                        <span>💭 TA 心里真想的是…</span>
+                                        {monologueOpen ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                                      </button>
+                                      {monologueOpen && (
+                                        <div className="chat-monologue-box">
+                                          {turn.innerMonologue}
+                                        </div>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               )}
@@ -2645,7 +3382,7 @@ export const StoryStageView: React.FC<Props> = ({
                                 </span>
                               )}
 
-                              {turn.isDeceptive && (
+                              {turn.isDeceptive && !fogActive && (
                                 <span className="chat-impact-chip chat-impact-chip--deceptive">
                                   🎭 话中有保留
                                 </span>
@@ -2716,7 +3453,7 @@ export const StoryStageView: React.FC<Props> = ({
                                 {selectedNpc.name} 正在思考… ({elapsedSec}s)
                               </span>
                             </div>
-                            {liveStreamTextForSelected && (
+                            {liveStreamTextForSelected && !fogActive && (
                               <div
                                 style={{
                                   marginTop: 6,
@@ -2847,6 +3584,41 @@ export const StoryStageView: React.FC<Props> = ({
                   {group.items.map((entry) => {
                     if (entry.kind === 'confrontation') {
                       const sc = entry.scene;
+                      const shroudedClash = fogActive && isZoneShrouded(world, sc.zoneId);
+                      if (shroudedClash) {
+                        return (
+                          <div
+                            key={entry.id}
+                            className="story-drama-card"
+                            style={{
+                              borderColor: 'rgba(156, 139, 240, 0.42)',
+                              background: 'rgba(22, 19, 46, 0.85)',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.2, color: '#D8CEFF' }}>
+                                <EyeOff size={12} color="#C3B4FF" />
+                                远地风声 · {sc.zoneName}
+                              </strong>
+                              <span
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  padding: '2px 7px',
+                                  borderRadius: 99,
+                                  background: 'rgba(139, 127, 214, 0.22)',
+                                  color: '#CFC5FF',
+                                }}
+                              >
+                                迷雾遮蔽
+                              </span>
+                            </div>
+                            <div style={{ fontSize: 12, color: '#B7B0DB', lineHeight: 1.5 }}>
+                              外间隐约传闻「{sc.zoneName}」有人激烈争执，但你未在现场，具体交锋实录须待揭雾后方可回放。
+                            </div>
+                          </div>
+                        );
+                      }
                       return (
                         <div key={entry.id} className="story-drama-card story-drama-card--clash">
                           <div
@@ -3077,40 +3849,61 @@ export const StoryStageView: React.FC<Props> = ({
 
                         {post.innerSubtext && (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                            <div>
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-ghost"
+                            {fogActive ? (
+                              <span
+                                className="pill"
+                                data-testid="fog-locked-monologue"
                                 style={{
-                                  padding: '2px 7px',
-                                  fontSize: 11,
-                                  color: subtextOpen ? '#CFC5FF' : '#8E9BB4',
-                                }}
-                                onClick={() =>
-                                  setRevealedSubtexts((prev) => ({
-                                    ...prev,
-                                    [post.id]: !prev[post.id],
-                                  }))
-                                }
-                              >
-                                {subtextOpen ? <EyeOff size={11} /> : <Eye size={11} />}
-                                {subtextOpen ? '收起心声' : '💭 偷看心声'}
-                              </button>
-                            </div>
-                            {subtextOpen && (
-                              <div
-                                style={{
-                                  fontSize: 11.8,
-                                  color: '#D2C8FF',
+                                  fontSize: 10.4,
+                                  padding: '2.5px 8px',
+                                  borderColor: 'rgba(156, 139, 240, 0.42)',
                                   background: 'rgba(139, 127, 214, 0.14)',
-                                  border: '1px solid rgba(139, 127, 214, 0.28)',
-                                  borderRadius: 8,
-                                  padding: '6px 9px',
-                                  lineHeight: 1.5,
+                                  color: '#CFC5FF',
+                                  alignSelf: 'flex-start',
+                                  whiteSpace: 'normal',
                                 }}
                               >
-                                💭 {post.innerSubtext}
-                              </div>
+                                <Lock size={10} style={{ flexShrink: 0 }} />
+                                迷雾模式已隐藏真实内心（终局可一键揭雾回放）
+                              </span>
+                            ) : (
+                              <>
+                                <div>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-ghost"
+                                    style={{
+                                      padding: '2px 7px',
+                                      fontSize: 11,
+                                      color: subtextOpen ? '#CFC5FF' : '#8E9BB4',
+                                    }}
+                                    onClick={() =>
+                                      setRevealedSubtexts((prev) => ({
+                                        ...prev,
+                                        [post.id]: !prev[post.id],
+                                      }))
+                                    }
+                                  >
+                                    {subtextOpen ? <EyeOff size={11} /> : <Eye size={11} />}
+                                    {subtextOpen ? '收起心声' : '💭 偷看心声'}
+                                  </button>
+                                </div>
+                                {subtextOpen && (
+                                  <div
+                                    style={{
+                                      fontSize: 11.8,
+                                      color: '#D2C8FF',
+                                      background: 'rgba(139, 127, 214, 0.14)',
+                                      border: '1px solid rgba(139, 127, 214, 0.28)',
+                                      borderRadius: 8,
+                                      padding: '6px 9px',
+                                      lineHeight: 1.5,
+                                    }}
+                                  >
+                                    💭 {post.innerSubtext}
+                                  </div>
+                                )}
+                              </>
                             )}
                           </div>
                         )}
@@ -3231,6 +4024,26 @@ export const StoryStageView: React.FC<Props> = ({
                             >
                               {moodSpec.label}
                             </span>
+                            {!isSelf && fogActive && (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  fontSize: 9.8,
+                                  fontWeight: 700,
+                                  padding: '1px 6px',
+                                  borderRadius: 99,
+                                  background: isNpcVisibleToPlayer(world, npc)
+                                    ? 'rgba(75, 163, 155, 0.16)'
+                                    : 'rgba(139, 127, 214, 0.16)',
+                                  color: isNpcVisibleToPlayer(world, npc) ? '#8EE6DC' : '#CFC5FF',
+                                }}
+                              >
+                                {isNpcVisibleToPlayer(world, npc) ? <MapPin size={9.5} /> : <EyeOff size={9.5} />}
+                                {isNpcVisibleToPlayer(world, npc) ? '同处现场' : '远地（仅靠驿报/传闻）'}
+                              </span>
+                            )}
                             {!isSelf && chatCount > 0 && (
                               <span
                                 className="story-cast-chat-count mono"

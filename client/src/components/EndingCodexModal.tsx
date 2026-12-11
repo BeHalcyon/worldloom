@@ -4,6 +4,7 @@ import {
   BarChart3,
   CheckCircle2,
   Compass,
+  Eye,
   FileText,
   Flame,
   GitBranch,
@@ -11,6 +12,7 @@ import {
   MessageSquare,
   Newspaper,
   Play,
+  Scale,
   Search,
   Sparkles,
   TrendingUp,
@@ -19,13 +21,14 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type {
-  EndingDefinition,
-  EndingRank,
-  MarkdownExportFormat,
-  UnlockedEndingRecord,
-  VitalsHistoryPoint,
-  WorldState,
+import {
+  getDomainLawPack,
+  type EndingDefinition,
+  type EndingRank,
+  type MarkdownExportFormat,
+  type UnlockedEndingRecord,
+  type VitalsHistoryPoint,
+  type WorldState,
 } from '@worldloom/shared';
 import { api } from '../api/client.js';
 import { MOOD_VISUALS } from '../art/characterArt.js';
@@ -36,6 +39,8 @@ interface Props {
   onClose: () => void;
   onOpenPoster: () => void;
   onOpenExport?: (format?: MarkdownExportFormat) => void;
+  onOpenFogReveal?: () => void;
+  onOpenMonteCarlo?: () => void;
   onForkReplay: () => Promise<void>;
   onContinueSandbox: () => Promise<void>;
   onEndingUpdated: () => Promise<void>;
@@ -877,6 +882,8 @@ export const EndingCodexModal: React.FC<Props> = ({
   onClose,
   onOpenPoster,
   onOpenExport,
+  onOpenFogReveal,
+  onOpenMonteCarlo,
   onForkReplay,
   onContinueSandbox,
   onEndingUpdated,
@@ -886,6 +893,8 @@ export const EndingCodexModal: React.FC<Props> = ({
   const [unlockedIds, setUnlockedIds] = useState<string[]>(world.unlockedEndingIds || []);
   const [loading, setLoading] = useState(true);
   const [evaluating, setEvaluating] = useState(false);
+
+  const activeDomainPack = getDomainLawPack(world.domainPackId);
 
   useEffect(() => {
     let active = true;
@@ -949,6 +958,22 @@ export const EndingCodexModal: React.FC<Props> = ({
                 >
                   第 {world.environment.tick}/{world.environment.maxTicks} 幕
                 </span>
+                {activeDomainPack && (
+                  <span
+                    className="pill"
+                    data-testid="ending-domain-pack-badge"
+                    title={`${activeDomainPack.name}（${activeDomainPack.subtitle}）\n${activeDomainPack.summary}`}
+                    style={{
+                      fontSize: 10.5,
+                      borderColor: `${activeDomainPack.badgeColor}88`,
+                      background: `${activeDomainPack.badgeColor}20`,
+                      color: '#F6E8CC',
+                    }}
+                  >
+                    <Scale size={11} color={activeDomainPack.badgeColor} />
+                    {activeDomainPack.name}
+                  </span>
+                )}
               </div>
               <div style={{ fontSize: 11.5, color: '#9BA4B5', marginTop: 2 }}>
                 {(() => {
@@ -1137,8 +1162,48 @@ export const EndingCodexModal: React.FC<Props> = ({
                 ))}
               </div>
 
-              {/* One-Click Replay / Chronicle / Extend CTAs */}
+              {/* One-Click Replay / Chronicle / V4 Warroom CTAs */}
               <div style={{ display: 'flex', gap: 9, flexWrap: 'wrap', paddingTop: 2 }}>
+                {onOpenFogReveal && (
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="ending-fog-reveal-btn"
+                    style={{
+                      borderColor: 'rgba(167, 148, 252, 0.65)',
+                      background: 'linear-gradient(135deg, rgba(139, 127, 214, 0.24), rgba(66, 56, 132, 0.28))',
+                      color: '#EFEAFF',
+                      fontWeight: 700,
+                    }}
+                    onClick={() => {
+                      onClose();
+                      onOpenFogReveal();
+                    }}
+                  >
+                    <Eye size={14} color="#D4C7FF" />
+                    揭开迷雾：幕后罗生门真相回放
+                  </button>
+                )}
+                {onOpenMonteCarlo && (
+                  <button
+                    type="button"
+                    className="btn"
+                    data-testid="ending-montecarlo-btn"
+                    style={{
+                      borderColor: 'rgba(232, 152, 79, 0.62)',
+                      background: 'linear-gradient(135deg, rgba(224, 122, 71, 0.22), rgba(212, 163, 89, 0.16))',
+                      color: '#FCE2B8',
+                      fontWeight: 700,
+                    }}
+                    onClick={() => {
+                      onClose();
+                      onOpenMonteCarlo();
+                    }}
+                  >
+                    <Zap size={14} color="#F2B86B" />
+                    20 路蒙特卡洛压力测试
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -1197,44 +1262,97 @@ export const EndingCodexModal: React.FC<Props> = ({
               className="section-card"
               style={{
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
+                flexDirection: 'column',
+                gap: 11,
                 borderColor: 'rgba(75, 163, 155, 0.45)',
                 background: 'linear-gradient(135deg, rgba(20, 34, 42, 0.85), rgba(16, 22, 33, 0.92))',
               }}
             >
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <div style={{ fontWeight: 700, fontSize: 13.5, color: '#F2E9D6', marginBottom: 4 }}>
-                  当前阶段复盘 · 推演至第 {world.environment.tick} / {world.environment.maxTicks} 幕
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13.5, color: '#F2E9D6', marginBottom: 4 }}>
+                    当前阶段复盘 · 推演至第 {world.environment.tick} / {world.environment.maxTicks} 幕
+                  </div>
+                  <div style={{ fontSize: 12, color: '#A5B4C8', lineHeight: 1.5 }}>
+                    下方已汇总你的走势曲线、关键操盘与全员状态；抵达终局将自动定格结局，也可随时揭雾回放、发起压力测试或提前结算。
+                  </div>
                 </div>
-                <div style={{ fontSize: 12, color: '#A5B4C8', lineHeight: 1.5 }}>
-                  下方已汇总你的走势曲线、关键操盘与全员状态；抵达终局将自动定格结局，也可随时提前结算或生成分享海报。
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-teal"
+                    onClick={() => {
+                      onClose();
+                      onOpenPoster();
+                    }}
+                  >
+                    <Newspaper size={13} />
+                    🎨 生成阶段海报
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleEvaluateNow}
+                    disabled={evaluating}
+                  >
+                    <Sparkles size={13} />
+                    {evaluating ? '结算中…' : '提前结算结局'}
+                  </button>
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                <button
-                  type="button"
-                  className="btn btn-teal"
-                  onClick={() => {
-                    onClose();
-                    onOpenPoster();
-                  }}
-                >
-                  <Newspaper size={13} />
-                  🎨 生成阶段海报
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handleEvaluateNow}
-                  disabled={evaluating}
-                >
-                  <Sparkles size={13} />
-                  {evaluating ? '结算中…' : '提前结算结局'}
-                </button>
-              </div>
+
+              {(onOpenFogReveal || onOpenMonteCarlo) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {onOpenFogReveal && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      data-testid="ending-fog-reveal-btn"
+                      style={{
+                        borderColor: 'rgba(167, 148, 252, 0.62)',
+                        background: 'rgba(139, 127, 214, 0.18)',
+                        color: '#EDE7FF',
+                        fontWeight: 700,
+                      }}
+                      onClick={() => {
+                        onClose();
+                        onOpenFogReveal();
+                      }}
+                    >
+                      <Eye size={13} color="#D4C7FF" />
+                      揭开迷雾：幕后罗生门真相回放
+                    </button>
+                  )}
+                  {onOpenMonteCarlo && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      data-testid="ending-montecarlo-btn"
+                      style={{
+                        borderColor: 'rgba(232, 152, 79, 0.58)',
+                        background: 'rgba(224, 122, 71, 0.16)',
+                        color: '#FCE2B8',
+                        fontWeight: 700,
+                      }}
+                      onClick={() => {
+                        onClose();
+                        onOpenMonteCarlo();
+                      }}
+                    >
+                      <Zap size={13} color="#F2B86B" />
+                      20 路蒙特卡洛压力测试
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

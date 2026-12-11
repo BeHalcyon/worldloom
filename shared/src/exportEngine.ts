@@ -6,6 +6,7 @@
 //   2. Executive Situation & Stakeholder Analysis Briefing (.md)
 // ============================================================================
 
+import { buildRashomonRevealTimeline } from './fogOfWar.js';
 import type {
   ClueItem,
   ConfrontationScene,
@@ -13,6 +14,9 @@ import type {
   GroupDialogueEntry,
   NpcAgent,
   PlayerDialogueTurn,
+  PlayerPromiseStance,
+  PlayerPromiseStatus,
+  PovTimelineEntry,
   ResolvedDilemmaRecord,
   RumorEntity,
   ScenarioLedgerItem,
@@ -74,6 +78,8 @@ export interface NovelChapterDossier {
   }>;
   dilemmas: Array<{ title: string; choiceLabel: string; outcome: string }>;
   isFinalChapter: boolean;
+  povRoleName?: string;
+  povRoleTitle?: string;
 }
 
 const MOOD_ZH: Record<DominantMood, string> = {
@@ -97,6 +103,23 @@ const EMOTION_CHARGE_ZH: Record<RumorEntity['emotionalCharge'], string> = {
   anger: '激愤对抗',
   hope: '希望寄托',
   scandal: '丑闻引爆',
+};
+
+const PROMISE_STANCE_ZH: Record<PlayerPromiseStance, string> = {
+  pro_relief: '兜底救济',
+  pro_order: '强硬控局',
+  pro_reform: '透明革新',
+  pro_coverup: '封锁压事',
+  pro_expose: '揭穿追责',
+  pro_alliance: '结盟站队',
+  threat: '强硬威慑',
+};
+
+const PROMISE_STATUS_ZH: Record<PlayerPromiseStatus, string> = {
+  active: '🟢 履约中',
+  kept: '✅ 已兑现',
+  contradicted: '🟠 口径冲突',
+  exposed: '🔴 当场拆穿',
 };
 
 const CN_NUMERALS = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
@@ -233,6 +256,44 @@ function getShortRoleName(world: WorldState): string {
   if (world.playerPersona?.roleName) return world.playerPersona.roleName;
   if (world.playMode === 'player' && world.player?.name) return world.player.name;
   return '局中人';
+}
+
+function resolveActivePovForTick(world: WorldState, tick: number): PovTimelineEntry | undefined {
+  const timeline = world.povTimeline;
+  if (!timeline || timeline.length === 0) return undefined;
+  let matched: PovTimelineEntry | undefined;
+  for (const entry of timeline) {
+    if (entry.fromTick <= tick && (entry.toTick === undefined || tick <= entry.toTick)) {
+      matched = entry;
+    }
+  }
+  if (matched) return matched;
+  const prior = [...timeline].reverse().find((entry) => entry.fromTick <= tick);
+  return prior || timeline[0];
+}
+
+function resolveChapterPov(
+  world: WorldState,
+  fromTick: number,
+  toTick: number
+): PovTimelineEntry | undefined {
+  const timeline = world.povTimeline;
+  if (!timeline || timeline.length <= 1) return undefined;
+  // Prefer a fresh POV handoff that begins inside this chapter (excluding tick 0 initial entry if another started inside)
+  const startedInChapter = [...timeline]
+    .reverse()
+    .find((entry) => entry.fromTick >= fromTick && entry.fromTick <= toTick && entry.fromTick > 0);
+  if (startedInChapter) return startedInChapter;
+  return resolveActivePovForTick(world, fromTick);
+}
+
+function ensureProseSentence(raw: string): string {
+  const s = sanitizeProseText(raw)
+    .replace(/（公信力\s*[-−+]\d+）/g, '')
+    .replace(/公信力\s*[-−+]\d+/g, '')
+    .trim();
+  if (!s) return '';
+  return /[。！？…]$/.test(s) ? s : `${s}。`;
 }
 
 function getActiveBranchLabel(world: WorldState): string {
@@ -548,14 +609,17 @@ export function buildNovelChapterDossiers(
       for (const { npc, turn } of dialoguesByTick.get(t) || []) {
         const zName = zoneMap.get(npc.zoneId);
         const inner = includeInner ? formatInnerProse(turn.innerMonologue) : undefined;
+        const tickPov = resolveActivePovForTick(world, t);
+        const activeSpeakerName = tickPov?.roleName || shortRole;
+        const activeSpeakerRole = tickPov?.title || world.playerPersona?.title || world.player?.role || '';
         dialogues.push({
           kind: 'private',
           zoneName: zName,
-          context: `${shortRole}与${npc.name}私下交谈`,
+          context: `${activeSpeakerName}与${npc.name}私下交谈`,
           lines: [
             {
-              speaker: shortRole,
-              role: world.playerPersona?.title || world.player?.role || '',
+              speaker: activeSpeakerName,
+              role: activeSpeakerRole,
               speech: formatQuotedSpeech(turn.playerText),
             },
             {
@@ -657,6 +721,7 @@ export function buildNovelChapterDossiers(
       isFinalChapter
     );
 
+    const chapterPov = resolveChapterPov(world, fromTick, toTick);
     dossiers.push({
       chapterNumber: startNum + idx,
       chapterTitle,
@@ -671,6 +736,8 @@ export function buildNovelChapterDossiers(
         outcome: sanitizeProseText(d.outcomeSummary),
       })),
       isFinalChapter,
+      povRoleName: chapterPov?.roleName,
+      povRoleTitle: chapterPov?.title,
     });
   }
 
@@ -806,6 +873,8 @@ export function buildNovelChapterMarkdown(
   lines.push('');
 
   let seqCounter = 0;
+  const hasMultiPov = Boolean(world.povTimeline && world.povTimeline.length > 1);
+  let prevChapterPovName: string | undefined;
 
   for (const ch of dossiers) {
     const numZh = toChineseNumber(ch.chapterNumber);
@@ -815,6 +884,26 @@ export function buildNovelChapterMarkdown(
 
     lines.push(heading);
     lines.push('');
+
+    // Multi-POV literary perspective transition (pure prose, zero game jargon)
+    if (hasMultiPov && ch.povRoleName) {
+      if (!prevChapterPovName) {
+        lines.push(
+          historical
+            ? `这一段风云，且先从${ch.povRoleName}眼中所见落笔。`
+            : `这一程风浪，先从${ch.povRoleName}的眼中所见缓缓展开。`
+        );
+        lines.push('');
+      } else if (ch.povRoleName !== prevChapterPovName) {
+        lines.push(
+          historical
+            ? `笔锋一转，且将目光移至${ch.povRoleName}身侧。同一场压城风雨，落在不同人眼中，竟是截然不同的光景。`
+            : `目光悄然移向${ch.povRoleName}这边。同一场风暴，换作站在另一侧回望，台面下的风向早已全然不同。`
+        );
+        lines.push('');
+      }
+      prevChapterPovName = ch.povRoleName;
+    }
 
     // Opening atmosphere paragraph
     lines.push(ch.atmosphereHint);
@@ -842,9 +931,10 @@ export function buildNovelChapterMarkdown(
     }
 
     // Climax decision moments woven as dramatic narrative turning points
+    const chapterActor = ch.povRoleName || shortRole;
     for (const dil of ch.dilemmas) {
       lines.push(
-        `局势逼至绝境，再无半分退让余地。面对“${dil.title}”的生死抉择，${shortRole}权衡再三，终究咬牙落子——${dil.choiceLabel}。`
+        `局势逼至绝境，再无半分退让余地。面对“${dil.title}”的生死抉择，${chapterActor}权衡再三，终究咬牙落子——${dil.choiceLabel}。`
       );
       lines.push('');
       if (dil.outcome) {
@@ -865,6 +955,51 @@ export function buildNovelChapterMarkdown(
         );
         lines.push('');
       }
+    }
+  }
+
+  // Literary Rashomon Appendix when Fog of War was enabled and hidden truths exist
+  if (world.fogOfWarEnabled) {
+    const rashomonItems = buildRashomonRevealTimeline(world);
+    if (rashomonItems.length > 0) {
+      lines.push('## 番外　拨云见日（幕后罗生门）');
+      lines.push('');
+      lines.push(
+        historical
+          ? '身在局中者，目力终究限于一室一隅。待风浪暂歇、迷雾散尽，那些曾隔着高墙、雨夜与客套寒暄悄然落下的暗棋与真心，方才一一浮出水面。'
+          : '置身风暴中心的人，往往只能听见眼前的只言片语。待尘埃落定、迷雾褪去，那些曾在紧闭的门后、深夜私聊与客套笑容背后悄然发生的一切，才真正拼出完整的真相。'
+      );
+      lines.push('');
+
+      const shockRank = { bombshell: 3, high: 2, medium: 1 } as const;
+      const featured = [...rashomonItems]
+        .sort((a, b) => shockRank[b.shockLevel] - shockRank[a.shockLevel] || a.tick - b.tick)
+        .slice(0, 14)
+        .sort((a, b) => a.tick - b.tick);
+
+      const rashomonBridges = [
+        '然而帷幕背后真正的实情却是——',
+        '可无人知晓的是，门后真正发生过的却是另一番光景——',
+        '待事后追根溯源，众人才惊觉彼时暗处真正的算计原是——',
+        '直到云开雾散，藏在表象之下的真相才水落石出——',
+      ];
+
+      featured.forEach((item, idx) => {
+        const surface = ensureProseSentence(item.whatYouSaw);
+        const reality = ensureProseSentence(item.whatActuallyHappened);
+        if (!reality) return;
+        const zonePhrase =
+          item.zoneName && item.zoneName !== '暗处风声' ? `在${item.zoneName}一带，` : '彼时暗潮之下，';
+        const rawTime = cleanText(item.clockLabel.split('·')[0] || '');
+        const timePhrase = rawTime && !/^第\d+幕$/.test(rawTime) ? `${rawTime}，` : '';
+        const bridge = rashomonBridges[idx % rashomonBridges.length];
+        if (surface) {
+          lines.push(`${timePhrase}${zonePhrase}当时落入耳目中的风声不过是：${surface}${bridge}${reality}`);
+        } else {
+          lines.push(`${timePhrase}${zonePhrase}${bridge}${reality}`);
+        }
+        lines.push('');
+      });
     }
   }
 
@@ -1124,6 +1259,40 @@ export function buildSituationBriefingMarkdown(
       );
     }
     lines.push('');
+  }
+
+  if (world.playerPromises && world.playerPromises.length > 0) {
+    const exposures = world.hypocrisyExposures || [];
+    const exposedCount = world.playerPromises.filter(
+      (p) => p.status === 'exposed' || p.status === 'contradicted'
+    ).length;
+    lines.push('### 玩家言行反噬与信用审计');
+    lines.push('');
+    lines.push(
+      `- **信用盘点**：当前公信力 \`${Math.round(world.player.credibility)}/100\` · 已追踪关键表态与承诺 \`${world.playerPromises.length}\` 条 · 触发口径冲突/拆穿 \`${exposedCount}\` 条 · 现场反噬事件 \`${exposures.length}\` 次。`
+    );
+    lines.push('');
+    lines.push('| 幕次 | 承诺对象 | 立场与议题 | 承诺原话 | 信用状态 |');
+    lines.push('|---|---|---|---|---|');
+    for (const p of world.playerPromises) {
+      const aud = p.audienceNames.length > 0 ? p.audienceNames.join('、') : '在场众人';
+      const stanceTag = PROMISE_STANCE_ZH[p.stance] || p.stance;
+      const statusTag = PROMISE_STATUS_ZH[p.status] || p.status;
+      lines.push(
+        `| 第 ${p.tick} 幕 | ${escapeTableCell(aud)} | ${escapeTableCell(stanceTag)} · ${escapeTableCell(p.topic)} | ${escapeTableCell(p.quote)} | ${statusTag} |`
+      );
+    }
+    lines.push('');
+    if (exposures.length > 0) {
+      lines.push('**当场揭穿与言行反噬实录**：');
+      lines.push('');
+      for (const exp of exposures) {
+        lines.push(
+          `- **第 ${exp.tick} 幕 · ${escapeTableCell(exp.exposerNpcName)}（${escapeTableCell(exp.exposerRole)}）当面拆穿**（公信力 \`-${exp.credibilityPenalty}\`）：此前对 ${escapeTableCell(exp.earlierAudience)} 承诺「${cleanText(exp.earlierPromiseQuote)}」，随后改口「${cleanText(exp.laterContradictionQuote)}」。`
+        );
+      }
+      lines.push('');
+    }
   }
 
   lines.push('## 六、平行世界线对照、二阶风险预警与反事实建议');

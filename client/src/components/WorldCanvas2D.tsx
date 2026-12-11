@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Compass,
   Eye,
+  EyeOff,
   Flame,
   Maximize2,
   Network,
@@ -11,7 +12,17 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { MapOverlayMode, NpcAgent, ThemeStyle, Vec2, WorldState, WorldZone } from '@worldloom/shared';
+import {
+  isFogOfWarActive,
+  isNpcVisibleToPlayer,
+  isZoneShrouded,
+  type MapOverlayMode,
+  type NpcAgent,
+  type ThemeStyle,
+  type Vec2,
+  type WorldState,
+  type WorldZone,
+} from '@worldloom/shared';
 import {
   getCharacterVisualProfile,
   MOOD_VISUALS,
@@ -1153,6 +1164,120 @@ function drawExpressiveNpcSprite(
 }
 
 // ============================================================================
+// Fog of War: Shrouded Zone Dark-Indigo Mist Veil & Mysterious "?" Silhouettes
+// ============================================================================
+function drawShroudedZoneFogVeil(ctx: CanvasRenderingContext2D, zone: WorldZone, t: number) {
+  ctx.save();
+  drawRoundedRect(ctx, zone.x, zone.y, zone.width, zone.height, 12);
+  ctx.clip();
+
+  // Translucent dark-indigo atmospheric fog veil across the room interior (keeping header plaque crisp)
+  const veilTop = zone.y + 27;
+  const veilH = Math.max(20, zone.height - 27);
+  const veilGrad = ctx.createLinearGradient(zone.x, veilTop, zone.x + zone.width, zone.y + zone.height);
+  veilGrad.addColorStop(0, 'rgba(14, 13, 36, 0.8)');
+  veilGrad.addColorStop(0.5, 'rgba(26, 22, 62, 0.76)');
+  veilGrad.addColorStop(1, 'rgba(13, 12, 32, 0.84)');
+  ctx.fillStyle = veilGrad;
+  ctx.fillRect(zone.x, veilTop, zone.width, veilH);
+
+  // Soft drifting mist plumes
+  for (let i = 0; i < 3; i++) {
+    const driftX = zone.x + zone.width * (0.22 + i * 0.28) + Math.sin(t * 0.45 + i * 2.1 + zone.x * 0.01) * 16;
+    const driftY = veilTop + veilH * (0.45 + (i % 2) * 0.2) + Math.cos(t * 0.38 + i * 1.6) * 8;
+    const mistR = Math.max(46, Math.min(zone.width, zone.height) * 0.44);
+    const mistGrad = ctx.createRadialGradient(driftX, driftY, 4, driftX, driftY, mistR);
+    mistGrad.addColorStop(0, 'rgba(128, 114, 220, 0.2)');
+    mistGrad.addColorStop(0.6, 'rgba(72, 62, 146, 0.09)');
+    mistGrad.addColorStop(1, 'rgba(20, 18, 46, 0)');
+    ctx.fillStyle = mistGrad;
+    ctx.beginPath();
+    ctx.arc(driftX, driftY, mistR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Subtle centered watermark: "迷雾区 · 情报未明"
+  const cx = zone.x + zone.width / 2;
+  const cy = veilTop + veilH / 2;
+  ctx.font = '700 11px "Noto Sans SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(210, 202, 252, 0.62)';
+  ctx.fillText('迷雾区 · 情报未明', cx, cy + 4);
+  ctx.textAlign = 'left';
+
+  ctx.restore();
+
+  // Dashed indigo mist outline around the shrouded zone
+  ctx.save();
+  ctx.strokeStyle = 'rgba(154, 138, 238, 0.52)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([6, 5]);
+  drawRoundedRect(ctx, zone.x, zone.y, zone.width, zone.height, 12);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+function drawShroudedNpcSilhouette(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  t: number,
+  seed: number
+) {
+  const pulse = 0.72 + Math.sin(t * 2.2 + seed * 1.4) * 0.14;
+  const bob = Math.sin(t * 1.9 + seed) * 1.1;
+
+  ctx.save();
+  // Ground shadow
+  ctx.fillStyle = 'rgba(6, 5, 18, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + 11, 11, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Misty indigo halo
+  const halo = ctx.createRadialGradient(x, y - 3, 2, x, y - 3, 20);
+  halo.addColorStop(0, `rgba(148, 132, 236, ${0.32 * pulse})`);
+  halo.addColorStop(1, 'rgba(148, 132, 236, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(x, y - 3, 20, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cloaked mystery silhouette torso
+  ctx.fillStyle = 'rgba(26, 23, 56, 0.92)';
+  ctx.strokeStyle = `rgba(176, 162, 250, ${0.58 * pulse})`;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(x - 7.5, y - 2 + bob);
+  ctx.quadraticCurveTo(x, y - 5 + bob, x + 7.5, y - 2 + bob);
+  ctx.lineTo(x + 9.5, y + 10 + bob);
+  ctx.lineTo(x - 9.5, y + 10 + bob);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Hooded head silhouette
+  ctx.beginPath();
+  ctx.arc(x, y - 10 + bob, 7.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Crisp glowing "?" glyph
+  ctx.font = '800 12px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = `rgba(226, 218, 255, ${0.92 * pulse})`;
+  ctx.fillText('?', x, y - 6 + bob);
+
+  // Subtle unknown tag underneath
+  ctx.font = '600 8.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = 'rgba(176, 166, 230, 0.72)';
+  ctx.fillText('???', x, y + 22);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+// ============================================================================
 // Live Confrontation Dramatic Sparks & Spotlight Ring Renderer
 // ============================================================================
 function drawConfrontationClash(
@@ -1534,9 +1659,11 @@ export const WorldCanvas2D: React.FC<Props> = ({
       const curOverlay: MapOverlayMode = compactStoryModeRef.current ? 'diorama' : overlayRef.current;
       const factionColorMap = new Map(curWorld.factions.map((f) => [f.id, f.color]));
       const isDark = curWorld.environment.hourOfDay < 7 || curWorld.environment.hourOfDay >= 18;
+      const fogActive = isFogOfWarActive(curWorld);
 
       for (const zone of curWorld.zones) {
         const isSelected = selectedZoneRef.current === zone.id;
+        const zoneShrouded = fogActive && isZoneShrouded(curWorld, zone.id);
         const occupants = curWorld.npcs.filter((n) => n.zoneId === zone.id);
         const depth = 12;
 
@@ -1600,8 +1727,8 @@ export const WorldCanvas2D: React.FC<Props> = ({
           ctx.fill();
         }
 
-        // Top accent cornice strip
-        ctx.fillStyle = `${zone.accentColor}34`;
+        // Top accent cornice strip (dark-indigo mist tint when shrouded)
+        ctx.fillStyle = zoneShrouded ? 'rgba(62, 52, 128, 0.58)' : `${zone.accentColor}34`;
         drawRoundedRect(ctx, zone.x + 1, zone.y + 1, zone.width - 2, 27, 11);
         ctx.fill();
 
@@ -1619,8 +1746,12 @@ export const WorldCanvas2D: React.FC<Props> = ({
         }
 
         // Border highlight
-        ctx.strokeStyle = isSelected ? '#F2CE82' : `${zone.accentColor}80`;
-        ctx.lineWidth = isSelected ? 2.5 : 1.25;
+        ctx.strokeStyle = isSelected
+          ? '#F2CE82'
+          : fogActive && !zoneShrouded
+            ? 'rgba(232, 190, 118, 0.82)'
+            : `${zone.accentColor}80`;
+        ctx.lineWidth = isSelected || (fogActive && !zoneShrouded) ? 2.4 : 1.25;
         drawRoundedRect(ctx, zone.x, zone.y, zone.width, zone.height, 12);
         ctx.stroke();
 
@@ -1637,32 +1768,43 @@ export const WorldCanvas2D: React.FC<Props> = ({
         }
 
         // Zone Header Plaque (Chinese Name + Archival English + Occupancy Pill)
-        ctx.fillStyle = '#F2EAD9';
+        ctx.fillStyle = zoneShrouded ? '#CBC4EA' : '#F2EAD9';
         ctx.font = '700 12.5px "Noto Sans SC", sans-serif';
         ctx.fillText(zone.name, zone.x + 11, zone.y + 18);
 
-        ctx.fillStyle = 'rgba(232, 223, 200, 0.45)';
+        ctx.fillStyle = zoneShrouded ? 'rgba(182, 172, 232, 0.55)' : 'rgba(232, 223, 200, 0.45)';
         ctx.font = '600 8.5px "JetBrains Mono", monospace';
         ctx.fillText(zone.enName, zone.x + 11, zone.y + 38.5);
 
-        // Live occupant badge & mini tension bar top-right
-        const badgeText = `${occupants.length}人`;
+        // Live occupant badge & mini tension bar top-right (masked when shrouded)
+        const badgeText = zoneShrouded ? '迷雾 · ?' : fogActive ? `现场 ${occupants.length}人` : `${occupants.length}人`;
         ctx.font = '600 10px "JetBrains Mono", monospace';
         const bw = ctx.measureText(badgeText).width + 12;
-        ctx.fillStyle = 'rgba(10, 14, 20, 0.72)';
+        ctx.fillStyle = zoneShrouded ? 'rgba(24, 20, 54, 0.85)' : 'rgba(10, 14, 20, 0.72)';
         drawRoundedRect(ctx, zone.x + zone.width - bw - 8, zone.y + 5, bw, 17, 6);
         ctx.fill();
-        ctx.fillStyle = zone.tension > 70 ? '#FF8B7B' : '#E8BE76';
+        ctx.fillStyle = zoneShrouded
+          ? '#BDB2F2'
+          : zone.tension > 70
+            ? '#FF8B7B'
+            : '#E8BE76';
         ctx.fillText(badgeText, zone.x + zone.width - bw - 2, zone.y + 17);
 
-        // Mini tension meter under badge
-        const barW = 46;
-        const barX = zone.x + zone.width - barW - 10;
-        const barY = zone.y + 33;
-        ctx.fillStyle = 'rgba(255,255,255,0.09)';
-        ctx.fillRect(barX, barY, barW, 3);
-        ctx.fillStyle = zone.tension > 70 ? '#E05A47' : zone.tension > 45 ? '#D4A359' : '#4BA39B';
-        ctx.fillRect(barX, barY, (barW * Math.min(100, zone.tension)) / 100, 3);
+        // Mini tension meter under badge (hidden in shrouded zones to avoid leaking intel)
+        if (!zoneShrouded) {
+          const barW = 46;
+          const barX = zone.x + zone.width - barW - 10;
+          const barY = zone.y + 33;
+          ctx.fillStyle = 'rgba(255,255,255,0.09)';
+          ctx.fillRect(barX, barY, barW, 3);
+          ctx.fillStyle = zone.tension > 70 ? '#E05A47' : zone.tension > 45 ? '#D4A359' : '#4BA39B';
+          ctx.fillRect(barX, barY, (barW * Math.min(100, zone.tension)) / 100, 3);
+        }
+
+        // Atmospheric translucent dark-indigo fog veil over shrouded zones
+        if (zoneShrouded) {
+          drawShroudedZoneFogVeil(ctx, zone, t);
+        }
       }
 
       // 5. Smoothly Interpolate NPC & Player Positions (clamped strictly inside zone padding with anti-stacking!)
@@ -1755,9 +1897,19 @@ export const WorldCanvas2D: React.FC<Props> = ({
       }
 
       // 6. Draw Relationship / Rumor Pulses & Live Confrontation Clashes!
+      const npcLookup = new Map<string, NpcAgent>(curWorld.npcs.map((n) => [n.id, n]));
       const placedBoxes: Array<{ x: number; y: number; w: number; h: number }> = [];
       const renderedClashPairs = new Set<string>();
       for (const pulse of curWorld.pulses) {
+        const fromNpc = npcLookup.get(pulse.fromNpcId);
+        const toNpc = npcLookup.get(pulse.toNpcId);
+        if (
+          fogActive &&
+          ((fromNpc && !isNpcVisibleToPlayer(curWorld, fromNpc)) ||
+            (toNpc && !isNpcVisibleToPlayer(curWorld, toNpc)))
+        ) {
+          continue;
+        }
         const fromPos = animPosRef.current.get(pulse.fromNpcId);
         const toPos = animPosRef.current.get(pulse.toNpcId);
         if (!fromPos || !toPos) continue;
@@ -1821,7 +1973,7 @@ export const WorldCanvas2D: React.FC<Props> = ({
       // Also spotlight active/recent Live Confrontations from world.confrontations!
       if (curWorld.confrontations && curWorld.confrontations.length > 0) {
         const recentClashes = curWorld.confrontations.filter(
-          (c) => curWorld.environment.tick - c.tick <= 1
+          (c) => curWorld.environment.tick - c.tick <= 1 && (!fogActive || !isZoneShrouded(curWorld, c.zoneId))
         );
         for (const clash of recentClashes) {
           const pairKey = [clash.initiatorId, clash.targetId].sort().join(':');
@@ -1878,6 +2030,13 @@ export const WorldCanvas2D: React.FC<Props> = ({
           vy: 0,
           facing: 1 as const,
         };
+
+        // In active Fog of War, hide exact NPC sprites & speech bubbles in shrouded zones behind "?" silhouettes
+        if (fogActive && !isNpcVisibleToPlayer(curWorld, npc)) {
+          drawShroudedNpcSilhouette(ctx, anim.x, anim.y, t, npc.avatarSeed);
+          continue;
+        }
+
         const isSel = selectedNpcRef.current === npc.id;
         const isHov = hoveredNpcRef.current === npc.id;
         const isRoleNpc = Boolean(playerRoleNpcId && npc.id === playerRoleNpcId);
@@ -2145,9 +2304,11 @@ export const WorldCanvas2D: React.FC<Props> = ({
   };
 
   const findNpcAt = (wx: number, wy: number): NpcAgent | undefined => {
+    const fogActive = isFogOfWarActive(world);
     let best: NpcAgent | undefined;
     let bestDist = 26;
     for (const npc of world.npcs) {
+      if (fogActive && !isNpcVisibleToPlayer(world, npc)) continue;
       const pos = animPosRef.current.get(npc.id) || npc.position;
       const d = Math.hypot(wx - pos.x, wy - (pos.y - 4));
       if (d < bestDist) {
@@ -2232,7 +2393,10 @@ export const WorldCanvas2D: React.FC<Props> = ({
     userMovedCamRef.current = true;
   };
 
-  const hoveredNpc = hoveredNpcId ? world.npcs.find((n) => n.id === hoveredNpcId) : null;
+  const fogActiveNow = isFogOfWarActive(world);
+  const hoveredNpc = hoveredNpcId
+    ? world.npcs.find((n) => n.id === hoveredNpcId && (!fogActiveNow || isNpcVisibleToPlayer(world, n))) || null
+    : null;
   const hoveredFaction = hoveredNpc ? world.factions.find((f) => f.id === hoveredNpc.factionId) : null;
 
   return (
@@ -2252,6 +2416,35 @@ export const WorldCanvas2D: React.FC<Props> = ({
           cursor: hoveredNpcId ? 'pointer' : world.playMode === 'player' ? 'crosshair' : 'grab',
         }}
       />
+
+      {/* Top-left floating Fog of War Indicator (Story & Director Modes) */}
+      {fogActiveNow && (
+        <div
+          data-testid="canvas-fog-badge"
+          style={{
+            position: 'absolute',
+            top: compactStoryMode ? 10 : 44,
+            left: 12,
+            pointerEvents: 'none',
+            zIndex: 8,
+          }}
+        >
+          <span
+            className="pill"
+            style={{
+              background: 'rgba(20, 17, 44, 0.9)',
+              borderColor: 'rgba(156, 139, 240, 0.6)',
+              color: '#E2DCFF',
+              fontSize: 10.5,
+              padding: '3px 9px',
+              boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
+            }}
+          >
+            <EyeOff size={11} color="#C3B4FF" />
+            战争迷雾生效中 · 远地情报已遮蔽
+          </span>
+        </div>
+      )}
 
       {/* Top-left floating Play Mode hint (hidden in Story Mode for clean theater look) */}
       {!compactStoryMode && (
@@ -2281,8 +2474,8 @@ export const WorldCanvas2D: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Live Character Thinking Streaming Banner (Sanitized: ZERO raw JSON keys!) */}
-      {liveThoughtToast && (() => {
+      {/* Live Character Thinking Streaming Banner (Sanitized: ZERO raw JSON keys! Hidden during Fog of War) */}
+      {liveThoughtToast && !fogActiveNow && (() => {
         const raw = liveThoughtToast.text;
         let preview = '';
         if (liveThoughtToast.kind === 'thought') {

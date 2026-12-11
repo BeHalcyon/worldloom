@@ -10,7 +10,7 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Try_in_Browser-f59e0b?style=for-the-badge)](https://behalcyon.github.io/worldloom/)
 [![Scenarios](https://img.shields.io/badge/Built--in-8_Worlds_·_80_Characters_·_23_Endings-38bdf8?style=for-the-badge)](#worlds)
-[![Logic Audits](https://img.shields.io/badge/Logic_Audits-26%2F26_Passing-10b981?style=for-the-badge)](#architecture)
+[![Logic Audits](https://img.shields.io/badge/Logic_Audits-32%2F32_Passing-10b981?style=for-the-badge)](#architecture)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
 
 <br />
@@ -123,8 +123,8 @@ In Act 1 of the 1561 Ming fiscal crisis, we confronted the exact same officials 
 
 Turn any live or completed simulation — at **any act**, mid-run or post-ending — directly into publication-ready or boardroom-ready Markdown files (available from the top bar, Ending Review modal, and Poster modal, in both local mode and zero-backend GitHub Pages!):
 
-- **📖 Serialized Novel Chapter Draft (`.md`)**: Weaves the world premise, cast dossiers (bonds & vulnerabilities), act-by-act chronological pacing, verbatim 1v1 interrogations, multi-NPC roundtables, crisis decisions, and sequel/branch hooks into an editable chapter draft — with a toggle to include or hide **inner-monologue subtext notes** (*Director's Cut vs. Reader Cut*).
-- **📊 Executive Situation & Stakeholder Analysis Briefing (`.md`)**: Generates a structured decision memo containing executive verdict, macro 5-vital start-to-end delta table, Hard Institutional Ledger risk audit, full Stakeholder Power/Stress/Hidden-Agenda matrix, key decision tree, clue & rumor contagion autopsy, multiverse branch table, and second-order risk forecast — ready for **Obsidian, Notion, Feishu/Lark, or GitHub**.
+- **📖 Serialized Novel Chapter Draft (`.md`)**: Weaves the world premise, cast dossiers (bonds & vulnerabilities), act-by-act chronological pacing, verbatim 1v1 interrogations, multi-NPC roundtables, crisis decisions, and sequel/branch hooks into an editable chapter draft — with a toggle to include or hide **inner-monologue subtext notes** (*Director's Cut vs. Reader Cut*). Runs with **Multi-POV Relay** or **Fog of War** automatically structure chapters along the POV timeline and append a **Rashomon Behind-the-Scenes Appendix** (`罗生门幕后番外`) revealing every hidden scheme and locked inner monologue you missed in the fog.
+- **📊 Executive Situation & Stakeholder Analysis Briefing (`.md`)**: Generates a structured decision memo containing executive verdict, macro 5-vital start-to-end delta table, Hard Institutional Ledger risk audit, full Stakeholder Power/Stress/Hidden-Agenda matrix, key decision tree, clue & rumor contagion autopsy, a **Player Promise Credit & Hypocrisy Audit**, multiverse branch table, and second-order risk forecast — ready for **Obsidian, Notion, Feishu/Lark, or GitHub**.
 - **✨ Optional AI Deep Polish**: Instant **1ms deterministic export** works offline with zero tokens; when connected to a real LLM, click **AI Deep Polish** to elevate the chapter into publication-grade prose or deepen the strategic briefing while keeping every real quote and ledger figure intact.
 
 <table>
@@ -136,6 +136,48 @@ Turn any live or completed simulation — at **any act**, mid-run or post-ending
     <td width="50%">
       <img src="./docs/screenshots/17-export-briefing.png" alt="1-Click Executive Situation Briefing Export" />
       <p align="center"><b>Executive Situation Briefing (<code>.md</code>)</b>: 5-vital deltas, ledger audit, stakeholder matrix & rumor autopsy</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🚀 Worldloom V4: Six Breakthrough Capabilities
+
+Building on the V3 causal engine and export studio, **Worldloom V4** ships six deep-simulation breakthroughs — running natively in both the local full-stack studio and the zero-backend GitHub Pages edition:
+
+1. **True Fog of War & Endgame Rashomon Reveal**  
+   Toggle Fog of War to shroud distant zones on the 2.5D map and lock every NPC's private inner monologue; off-stage crises reach you only as fragmented rumor dispatches. At the endgame, trigger **Rashomon Reveal** for a side-by-side timeline contrasting *what you believed in the fog* against *what actually unfolded behind closed doors*.
+2. **Player Promise & Hypocrisy Engine**  
+   End the "amnesiac sycophantic AI" trope for good — Worldloom tracks every promise and commitment *you* make across different audiences. Promise opposite outcomes to rival factions, and informed NPCs will **quote your own contradictory words verbatim to your face**, tanking your credibility and triggering immediate fallout.
+3. **20-Run Monte Carlo Pre-Mortem War-Room + Jump Into Worst-Case Rescue**  
+   Fan out 10–20 parallel stochastic simulations from your live state (across selectable policy hypotheses: *Baseline*, *Full Transparency*, *Iron-Fist Lockdown*, *Backroom Deal*) to inspect survival/collapse probabilities, ending distributions, and Top Risk NPCs — then **1-click reproduce and jump straight into the worst-case collapse branch** to try rescuing it live.
+4. **Document & Manuscript Ingestion + Continuity Logic Audit & Red/Blue Rehearsal**  
+   Paste novel manuscript drafts, executive meeting minutes, or crisis playbooks directly into WorldForge. Worldloom extracts named cast members and secrets, runs an automated **Anti-Plot-Hole Logic Audit** (flagging epistemic leaks, missing hard resource budgets, omitted veto stakeholders, and flat motivations), and boots a playable rehearsal sandbox with tailored stress-test prompts.
+5. **Multi-POV Role Relay & 2–4 Player Hot-Seat × AI Hybrid**  
+   Switch control to any character mid-run with an automatic `POV Timeline` — or launch **2–4 Human Hot-Seat × AI Hybrid** mode where multiple human players take turns piloting rival faction leaders inside a living AI ecosystem, protected by a full-screen **Opaque Privacy Handoff Curtain** between turns.
+6. **Four Pluggable Domain Law Packs**  
+   Mount realistic institutional physics in one click — **Ming Fiscal & Court Law** (`大明财政与官场铁律`), **Corporate Runway & Labor Law** (`科技企业现金流与劳动合规律`), **PR Virality & Optics Law** (`舆情裂变与公关攻防律`), and **Geopolitics & Supply Chain Law** (`地缘制裁与供应链硬约束律`) — now auto-mounted on *Silk Over Rice*, *Eve of Layoffs*, *48-Hour Celebrity PR Meltdown*, and attachable to any WorldForge or ingested scenario.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/18-v4-fog-hypocrisy.png" alt="Fog of War and Player Promise Hypocrisy Confrontation" />
+      <p align="center"><b>1. Fog of War + Promise Hypocrisy</b>: Shrouded zones & locked inner thoughts while Zheng Bichang quotes your contradicting promises verbatim</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/19-v4-montecarlo.png" alt="Monte Carlo Pre-Mortem War-Room Dashboard" />
+      <p align="center"><b>2. Monte Carlo War-Room</b>: Parallel survival/collapse odds, Top Risk NPCs & 1-click jump into the worst collapse branch</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/20-v4-ingest-audit.png" alt="Manuscript Ingestion Logic Audit and Domain Law Packs" />
+      <p align="center"><b>3. Manuscript Audit + Domain Law Packs</b>: Extract cast, flag plot-hole & budget blind spots, and mount institutional law packs</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/21-v4-hotseat.png" alt="Hot-Seat Multi-Human Hybrid and Multi-POV Console" />
+      <p align="center"><b>4. 2–4 Human × AI Hot-Seat & Multi-POV</b>: Turn-based rival seats, privacy handoff curtain & full POV Timeline</p>
     </td>
   </tr>
 </table>
@@ -270,23 +312,23 @@ Binds strictly to `127.0.0.1` loopback by default so your private creative draft
 
 ```text
 worldloom/
-├── shared/                     # Shared domain model + pure Novel & Briefing Markdown export engine
+├── shared/                     # Shared domain types + 4 Domain Law Packs + Fog rules + Novel & Briefing Markdown engine
 ├── server/
-│   ├── src/engine/             # Cognitive core, causal plot, epistemic memory, OracleAgent, 26 Vitest audits
+│   ├── src/engine/             # Cognitive core, causal plot, Promise Hypocrisy, Monte Carlo, OracleAgent, 32 Vitest audits
 │   ├── src/graph/              # Local Temporal GraphRAG (zero external cloud DB dependency)
 │   ├── src/llm/                # Antigravity ACP / Local CLI / Ollama / OpenAI-compat router & graceful fallback
-│   ├── src/scenarios/          # 8 original scenarios (80 characters · 23 endings) + WorldForge
+│   ├── src/scenarios/          # 8 original scenarios (80 characters · 23 endings) + WorldForge & Manuscript Audit ingestion
 │   ├── src/storage/            # Local JSON world persistence (refresh-safe)
 │   └── src/security/           # Local env loader (127.0.0.1 loopback default)
-├── client/                     # React + Vite + 2.5D Canvas + 1080×1600 Poster + Markdown Studio + Pages runtime
+├── client/                     # React + Vite + 2.5D Canvas + V4 War-Room Modals + Cinema Poster + Pages runtime
 └── docs/screenshots/           # Verified live UI screenshots
 ```
 
-We enforce simulation rigor with **26 automated logic, causality & export audits**:
+We enforce simulation rigor with **32 automated logic, causality & V4 breakthrough audits** (`engine.test.ts` + `logicAudit.test.ts` + `v4Breakthrough.test.ts`):
 
 ```bash
 npm run typecheck   # Full strict TypeScript check across shared / server / client
-npm test            # Run all 26 core engine, ruthless logic audit & Markdown export tests (Vitest)
+npm test            # Run all 32 core engine, ruthless logic audit & V4 breakthrough tests (Vitest)
 npm run build       # Build production full-stack bundle
 npm run build:pages # Build zero-backend GitHub Pages static bundle
 ```

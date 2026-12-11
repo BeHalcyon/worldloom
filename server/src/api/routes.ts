@@ -1,15 +1,24 @@
 import { Router, type Request, type Response } from 'express';
-import type {
-  CognitionMode,
-  InterventionPayload,
-  MarkdownExportFormat,
-  PlayMode,
-  PlayerPersona,
-  ProviderConfig,
-  ThemeStyle,
-  Vec2,
-  WorldEnvironment,
+import {
+  DOMAIN_LAW_PACKS,
+  type CognitionMode,
+  type DomainLawPackId,
+  type HotSeatPlayer,
+  type IngestionSourceKind,
+  type InterventionPayload,
+  type MarkdownExportFormat,
+  type MonteCarloPolicyPreset,
+  type PlayMode,
+  type PlayerPersona,
+  type ProviderConfig,
+  type ThemeStyle,
+  type Vec2,
+  type WorldEnvironment,
 } from '@worldloom/shared';
+import {
+  reproduceAndForkStressRun,
+  runMonteCarloStressTest,
+} from '../engine/monteCarloEngine.js';
 import type { OracleAgent } from '../engine/oracleAgent.js';
 import { buildDefaultRolesForScenario, type SimulationEngine } from '../engine/simulationEngine.js';
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
@@ -146,6 +155,10 @@ export function createApiRouter(deps: {
     });
   });
 
+  router.get('/domain-packs', (_req, res) => {
+    res.json({ packs: DOMAIN_LAW_PACKS });
+  });
+
   router.post('/worlds/forge', async (req, res) => {
     try {
       const seedText = String(req.body?.seedText || '').trim();
@@ -153,14 +166,68 @@ export function createApiRouter(deps: {
         res.status(400).json({ error: '请输入至少 10 个字的场景描述、新闻或故事种子文本。' });
         return;
       }
+      const rawPackId = req.body?.domainPackId;
+      const domainPackId =
+        typeof rawPackId === 'string' && rawPackId.trim()
+          ? (rawPackId.trim() as DomainLawPackId)
+          : undefined;
       const scenario = await worldForge.forge({
         title: req.body?.title ? String(req.body.title) : undefined,
         seedText,
         theme: (req.body?.theme as ThemeStyle) || 'corporate',
         agentCount: Number(req.body?.agentCount) || 12,
+        domainPackId,
       });
       const world = engine.createWorldFromScenario(scenario);
       res.json({ world });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/ingest', async (req, res) => {
+    try {
+      const documentText = String(req.body?.documentText || '').trim();
+      if (documentText.length < 20) {
+        res.status(400).json({ error: '请输入至少 20 字的小说草稿、会议纪要或危机预案文本。' });
+        return;
+      }
+      const rawKind = String(req.body?.sourceKind || 'novel_manuscript');
+      const sourceKind: IngestionSourceKind =
+        rawKind === 'meeting_brief' || rawKind === 'crisis_plan' ? rawKind : 'novel_manuscript';
+      const rawPackId = req.body?.domainPackId;
+      const domainPackId =
+        typeof rawPackId === 'string' && rawPackId.trim()
+          ? (rawPackId.trim() as DomainLawPackId)
+          : undefined;
+      const theme = req.body?.theme ? (String(req.body.theme) as ThemeStyle) : undefined;
+      const agentCount = req.body?.agentCount ? Number(req.body.agentCount) : undefined;
+      const title = req.body?.title ? String(req.body.title) : undefined;
+      const auditOnly = Boolean(req.body?.auditOnly);
+
+      if (auditOnly) {
+        const audit = worldForge.auditDocument({
+          title,
+          documentText,
+          sourceKind,
+          theme,
+          domainPackId,
+          agentCount,
+        });
+        res.json({ audit });
+        return;
+      }
+
+      const { audit, scenario } = await worldForge.auditAndIngestDocument({
+        title,
+        documentText,
+        sourceKind,
+        theme,
+        domainPackId,
+        agentCount,
+      });
+      const world = engine.createWorldFromScenario(scenario);
+      res.json({ audit, world });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
@@ -230,19 +297,24 @@ export function createApiRouter(deps: {
 
   const handleUpdateSettings = (req: Request, res: Response) => {
     const worldId = String(req.params.worldId || '');
-    const { playMode, cognitionMode, speedMs, rules, playerPersona } = req.body as {
-      playMode?: PlayMode;
-      cognitionMode?: CognitionMode;
-      speedMs?: number;
-      rules?: Partial<WorldEnvironment['rules']>;
-      playerPersona?: PlayerPersona | null;
-    };
+    const { playMode, cognitionMode, speedMs, rules, playerPersona, fogOfWarEnabled, domainPackId } =
+      req.body as {
+        playMode?: PlayMode;
+        cognitionMode?: CognitionMode;
+        speedMs?: number;
+        rules?: Partial<WorldEnvironment['rules']>;
+        playerPersona?: PlayerPersona | null;
+        fogOfWarEnabled?: boolean;
+        domainPackId?: DomainLawPackId;
+      };
     const world = engine.updateSettings(worldId, {
       playMode,
       cognitionMode,
       speedMs,
       rules,
       playerPersona,
+      fogOfWarEnabled,
+      domainPackId,
     });
     if (!world) {
       res.status(404).json({ error: 'World not found' });
@@ -252,6 +324,98 @@ export function createApiRouter(deps: {
   };
   router.post('/worlds/:worldId/settings', handleUpdateSettings);
   router.patch('/worlds/:worldId/settings', handleUpdateSettings);
+
+  // ---- V4 Breakthroughs: Monte Carlo Stress Test, Fog Reveal & Hot-Seat ----
+
+  router.post('/worlds/:worldId/stress-test', async (req, res) => {
+    try {
+      const world = engine.getWorld(req.params.worldId);
+      if (!world) {
+        res.status(404).json({ error: 'World not found' });
+        return;
+      }
+      const runCount =
+        req.body?.runCount !== undefined ? Number(req.body.runCount) : undefined;
+      const policyPreset = req.body?.policyPreset as MonteCarloPolicyPreset | undefined;
+      const maxHorizonTicks =
+        req.body?.maxHorizonTicks !== undefined ? Number(req.body.maxHorizonTicks) : undefined;
+
+      const report = await runMonteCarloStressTest(world, {
+        runCount,
+        policyPreset,
+        maxHorizonTicks,
+      });
+      res.json({ report });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/stress-test/jump', async (req, res) => {
+    try {
+      const seed = Number(req.body?.seed);
+      if (!Number.isFinite(seed)) {
+        res.status(400).json({ error: 'seed is required and must be a finite number' });
+        return;
+      }
+      const policyPreset = (req.body?.policyPreset as MonteCarloPolicyPreset) || 'baseline';
+      const label = req.body?.label ? String(req.body.label) : undefined;
+      const maxHorizonTicks =
+        req.body?.maxHorizonTicks !== undefined ? Number(req.body.maxHorizonTicks) : undefined;
+
+      const world = await reproduceAndForkStressRun(
+        engine,
+        req.params.worldId,
+        seed,
+        policyPreset,
+        label,
+        maxHorizonTicks
+      );
+      res.json({ world });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/fog/reveal', (req, res) => {
+    try {
+      const result = engine.revealFog(req.params.worldId);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post('/worlds/:worldId/hot-seat', (req, res) => {
+    try {
+      const worldId = req.params.worldId;
+      const action = String(req.body?.action || '');
+      let world;
+      if (action === 'configure') {
+        const seats = Array.isArray(req.body?.seats)
+          ? (req.body.seats as HotSeatPlayer[])
+          : [];
+        if (seats.length < 2) {
+          res.status(400).json({ error: '多人同屏热座模式至少需要配置 2 位席位角色。' });
+          return;
+        }
+        const enableCurtain = req.body?.enableCurtain !== false;
+        world = engine.configureHotSeat(worldId, seats, enableCurtain);
+      } else if (action === 'next_seat') {
+        world = engine.advanceHotSeatTurn(worldId);
+      } else if (action === 'dismiss_curtain') {
+        world = engine.dismissHotSeatCurtain(worldId);
+      } else if (action === 'disable') {
+        world = engine.disableHotSeat(worldId);
+      } else {
+        res.status(400).json({ error: `Unsupported hot-seat action '${action}'` });
+        return;
+      }
+      res.json({ world });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
 
   // ---- Real-Time Player & God Interventions --------------------------------
 

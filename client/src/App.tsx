@@ -1,17 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Flame, Sparkles, Swords, X } from 'lucide-react';
-import type {
-  ConfrontationScene,
-  EvidenceConfrontationResponse,
-  GroupDialogueEntry,
-  InterventionPayload,
-  MarkdownExportFormat,
-  PlayerPersona,
-  PlayMode,
-  ProviderStatusResponse,
-  ThemeStyle,
-  Vec2,
-  WorldState,
+import { AlertTriangle, Eye, Flame, Loader2, Lock, Sparkles, Swords, Users, X } from 'lucide-react';
+import {
+  isFogOfWarActive,
+  isZoneShrouded,
+  type ConfrontationScene,
+  type DomainLawPackId,
+  type EvidenceConfrontationResponse,
+  type GroupDialogueEntry,
+  type InterventionPayload,
+  type MarkdownExportFormat,
+  type PlayerPersona,
+  type PlayMode,
+  type ProviderStatusResponse,
+  type ThemeStyle,
+  type Vec2,
+  type WorldState,
 } from '@worldloom/shared';
 import { api, connectWorldWs, type SavedWorldItem, type ScenarioCardInfo } from './api/client.js';
 import { MOOD_VISUALS } from './art/characterArt.js';
@@ -20,8 +23,11 @@ import { ChroniclePosterModal } from './components/ChroniclePosterModal.js';
 import { DilemmaModal } from './components/DilemmaModal.js';
 import { DirectorPanel } from './components/DirectorPanel.js';
 import { EndingCodexModal } from './components/EndingCodexModal.js';
+import { FogRevealModal } from './components/FogRevealModal.js';
+import { HotSeatModal } from './components/HotSeatModal.js';
 import { InspectorPanel, type InspectorTab } from './components/InspectorPanel.js';
 import { MarkdownExportModal } from './components/MarkdownExportModal.js';
+import { MonteCarloModal } from './components/MonteCarloModal.js';
 import { ProviderSettingsModal } from './components/ProviderSettingsModal.js';
 import { SaveArchiveModal } from './components/SaveArchiveModal.js';
 import { ScenarioGallery } from './components/ScenarioGallery.js';
@@ -102,6 +108,10 @@ export const App: React.FC = () => {
   const [showPoster, setShowPoster] = useState(false);
   const [exportModalFormat, setExportModalFormat] = useState<MarkdownExportFormat | null>(null);
   const [showEndingCodex, setShowEndingCodex] = useState(false);
+  const [showMonteCarlo, setShowMonteCarlo] = useState(false);
+  const [showFogReveal, setShowFogReveal] = useState(false);
+  const [showHotSeat, setShowHotSeat] = useState(false);
+  const [hotSeatBusy, setHotSeatBusy] = useState(false);
   const [showSaveArchive, setShowSaveArchive] = useState(false);
   const [loadingSaves, setLoadingSaves] = useState(false);
   const [restoringWorld, setRestoringWorld] = useState<boolean>(() => Boolean(getSavedActiveWorldId()));
@@ -185,6 +195,9 @@ export const App: React.FC = () => {
     setConfrontationSpotlight(null);
     setDilemmaMinimized(false);
     setShowEndingCodex(false);
+    setShowMonteCarlo(false);
+    setShowFogReveal(false);
+    setShowHotSeat(false);
   }, []);
 
   // Load gallery scenarios, saved worlds & local AI engine status on boot
@@ -352,6 +365,9 @@ export const App: React.FC = () => {
       clearActiveWorld();
       setWorld(null);
       setShowEndingCodex(false);
+      setShowMonteCarlo(false);
+      setShowFogReveal(false);
+      setShowHotSeat(false);
       setShowPoster(false);
       setShowStoryBriefing(false);
     }
@@ -360,22 +376,28 @@ export const App: React.FC = () => {
     showNotification('存档已删除', '该局推演存档已从历史列表中移除。', 'info');
   };
 
+  const handleWorldCreated = (createdWorld: WorldState) => {
+    setShowWorldForge(false);
+    resetTrackingRefs(createdWorld);
+    activeWorldIdRef.current = createdWorld.worldId;
+    persistActiveWorld(createdWorld.worldId);
+    setWorld(createdWorld);
+    setSelectedNpcId(null);
+    setInspectorTab('feed');
+    setShowStoryBriefing(false);
+    soundscape.fork();
+    showNotification('世界锻造完成', `已生成并进入《${createdWorld.title}》推演沙盘！`, 'success');
+  };
+
   const handleForgeWorld = async (payload: {
     title?: string;
     seedText: string;
     theme: ThemeStyle;
     agentCount: number;
+    domainPackId?: DomainLawPackId;
   }) => {
     const res = await api.forgeWorld(payload);
-    setShowWorldForge(false);
-    resetTrackingRefs(res.world);
-    activeWorldIdRef.current = res.world.worldId;
-    persistActiveWorld(res.world.worldId);
-    setWorld(res.world);
-    setSelectedNpcId(null);
-    setInspectorTab('feed');
-    soundscape.fork();
-    showNotification('世界锻造完成', `已从你的种子材料生成《${res.world.title}》！`, 'success');
+    handleWorldCreated(res.world);
   };
 
   const handleBackHome = async () => {
@@ -384,6 +406,9 @@ export const App: React.FC = () => {
     clearActiveWorld();
     setWorld(null);
     setShowEndingCodex(false);
+    setShowMonteCarlo(false);
+    setShowFogReveal(false);
+    setShowHotSeat(false);
     setShowPoster(false);
     setShowStoryBriefing(false);
     if (prevId) {
@@ -606,6 +631,63 @@ export const App: React.FC = () => {
     if (activeWorldIdRef.current === targetId) setWorld(res.world);
   }, [world]);
 
+  // V4 #1: Toggle Fog of War (or open Rashomon Reveal when already revealed)
+  const handleToggleFog = async () => {
+    if (!world) return;
+    if (world.fogRevealed) {
+      setShowFogReveal(true);
+      return;
+    }
+    const nextEnabled = !world.fogOfWarEnabled;
+    try {
+      const res = await api.updateWorldSettings(world.worldId, {
+        fogOfWarEnabled: nextEnabled,
+        ...(nextEnabled && world.playMode !== 'player' ? { playMode: 'player' as PlayMode } : {}),
+      });
+      setWorld(res.world);
+      soundscape.tick();
+      showNotification(
+        nextEnabled ? '战争迷雾已开启' : '战争迷雾已关闭',
+        nextEnabled
+          ? '远地场景与角色真实心声已遮蔽；抵达终局或点击「揭雾」即可一键回放幕后罗生门！'
+          : '已恢复全局视野与角色内心透视。',
+        'info'
+      );
+    } catch (err) {
+      showNotification('切换迷雾失败', err instanceof Error ? err.message : String(err), 'crisis');
+    }
+  };
+
+  // V4 #5: Hot-Seat Multi-Human Turn Handoff & Privacy Curtain Dismiss
+  const handleHotSeatNextTurn = async () => {
+    if (!world || hotSeatBusy) return;
+    setHotSeatBusy(true);
+    try {
+      const res = await api.updateHotSeat(world.worldId, { action: 'next_seat' });
+      setWorld(res.world);
+      setSelectedNpcId(null);
+      soundscape.cardPlay();
+    } catch (err) {
+      showNotification('换人交接失败', err instanceof Error ? err.message : String(err), 'crisis');
+    } finally {
+      setHotSeatBusy(false);
+    }
+  };
+
+  const handleHotSeatDismissCurtain = async () => {
+    if (!world || hotSeatBusy) return;
+    setHotSeatBusy(true);
+    try {
+      const res = await api.updateHotSeat(world.worldId, { action: 'dismiss_curtain' });
+      setWorld(res.world);
+      soundscape.tick();
+    } catch (err) {
+      showNotification('揭开幕布失败', err instanceof Error ? err.message : String(err), 'crisis');
+    } finally {
+      setHotSeatBusy(false);
+    }
+  };
+
   // ---- SEAMLESS RESTORE LOADING SHELL (Zero-flash F5 reload) ----------------
   if (!world && restoringWorld) {
     return (
@@ -657,7 +739,11 @@ export const App: React.FC = () => {
           />
         )}
         {showWorldForge && (
-          <WorldForgeModal onClose={() => setShowWorldForge(false)} onForge={handleForgeWorld} />
+          <WorldForgeModal
+            onClose={() => setShowWorldForge(false)}
+            onCreated={handleWorldCreated}
+            onForge={handleForgeWorld}
+          />
         )}
         {showProviderSettings && (
           <ProviderSettingsModal
@@ -671,6 +757,20 @@ export const App: React.FC = () => {
   }
 
   // ---- LIVE 2.5D SANDBOX STUDIO VIEW ---------------------------------------
+  const hotSeatPlayers =
+    world.hotSeatPlayers && world.hotSeatPlayers.length >= 2 ? world.hotSeatPlayers : null;
+  const activeSeatIdx = hotSeatPlayers
+    ? Math.min(Math.max(0, world.activeSeatIndex ?? 0), hotSeatPlayers.length - 1)
+    : 0;
+  const activeHotSeat = hotSeatPlayers ? hotSeatPlayers[activeSeatIdx] : null;
+  const showHotSeatCurtain = Boolean(hotSeatPlayers && activeHotSeat && world.hotSeatPrivacyCurtain);
+  const fogActiveNow = isFogOfWarActive(world);
+  const visibleConfrontationSpotlight =
+    confrontationSpotlight &&
+    (!fogActiveNow || !isZoneShrouded(world, confrontationSpotlight.zoneId))
+      ? confrontationSpotlight
+      : null;
+
   return (
     <div className="studio-shell">
       <TopTelemetryBar
@@ -706,8 +806,13 @@ export const App: React.FC = () => {
           soundscape.enabled = next;
           setSoundEnabled(next);
         }}
+        onToggleFog={() => void handleToggleFog()}
+        onOpenFogReveal={() => setShowFogReveal(true)}
+        onOpenMonteCarlo={() => setShowMonteCarlo(true)}
+        onOpenHotSeat={() => setShowHotSeat(true)}
       />
 
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       {uiMode === 'story' ? (
         <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
           <StoryStageView
@@ -735,6 +840,10 @@ export const App: React.FC = () => {
               setShowStoryBriefing(true);
             }}
             onReopenDilemma={() => setDilemmaMinimized(false)}
+            onOpenFogReveal={() => setShowFogReveal(true)}
+            onOpenHotSeat={() => setShowHotSeat(true)}
+            onHotSeatNextTurn={handleHotSeatNextTurn}
+            hotSeatBusy={hotSeatBusy}
           />
 
           {toast && (
@@ -761,6 +870,52 @@ export const App: React.FC = () => {
           )}
         </div>
       ) : (
+      <>
+      {hotSeatPlayers && activeHotSeat && (
+        <div
+          data-testid="hotseat-seat-bar"
+          style={{
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            padding: '6px 14px',
+            background:
+              'linear-gradient(120deg, rgba(22, 42, 46, 0.94), rgba(24, 28, 42, 0.95) 60%, rgba(44, 34, 20, 0.92))',
+            borderBottom: `1px solid ${activeHotSeat.accentColor || '#4BA39B'}77`,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span
+              className="pill mono"
+              style={{
+                fontSize: 10.5,
+                borderColor: `${activeHotSeat.accentColor || '#4BA39B'}99`,
+                background: `${activeHotSeat.accentColor || '#4BA39B'}24`,
+                color: '#FAF3E3',
+              }}
+            >
+              <Users size={11} />
+              席位 {activeSeatIdx + 1}/{hotSeatPlayers.length}
+            </span>
+            <strong style={{ fontSize: 12.2, color: '#FAF3E3' }}>
+              当前执子：{activeHotSeat.seatName} · {activeHotSeat.roleName}
+            </strong>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={hotSeatBusy}
+            onClick={() => void handleHotSeatNextTurn()}
+            data-testid="hotseat-next-turn-btn"
+            style={{ padding: '4px 10px', fontSize: 11.2, fontWeight: 800 }}
+          >
+            {hotSeatBusy ? <Loader2 size={11} className="story-spin" /> : null}
+            换下一位玩家 →
+          </button>
+        </div>
+      )}
       <main className="studio-body">
         {/* Left Dock: Director Deck / Protagonist Controls */}
         <DirectorPanel
@@ -925,8 +1080,8 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* Live Confrontation Spotlight Card (docked cleanly above bottom-right map HUD) */}
-          {confrontationSpotlight && (
+          {/* Live Confrontation Spotlight Card (docked cleanly above bottom-right map HUD; hidden in shrouded Fog zones) */}
+          {visibleConfrontationSpotlight && (
             <div
               data-testid="confrontation-spotlight"
               style={{
@@ -951,7 +1106,7 @@ export const App: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Swords size={14} color="#FF8E7E" />
                   <strong style={{ fontSize: 12.5, color: '#FFD8D1' }}>
-                    现场正面交锋 · {confrontationSpotlight.zoneName}
+                    现场正面交锋 · {visibleConfrontationSpotlight.zoneName}
                   </strong>
                 </div>
                 <button
@@ -963,12 +1118,12 @@ export const App: React.FC = () => {
                 </button>
               </div>
 
-              <div style={{ fontSize: 10.8, color: '#D4A359' }}>{confrontationSpotlight.triggerReason}</div>
+              <div style={{ fontSize: 10.8, color: '#D4A359' }}>{visibleConfrontationSpotlight.triggerReason}</div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {confrontationSpotlight.exchanges.slice(0, 3).map((ex, i) => (
+                {visibleConfrontationSpotlight.exchanges.slice(0, 3).map((ex, i) => (
                   <div
-                    key={`${confrontationSpotlight.id}_${i}`}
+                    key={`${visibleConfrontationSpotlight.id}_${i}`}
                     style={{
                       fontSize: 11.5,
                       lineHeight: 1.5,
@@ -986,7 +1141,7 @@ export const App: React.FC = () => {
                 ))}
               </div>
 
-              <div style={{ fontSize: 10.5, color: '#9BA4B5' }}>{confrontationSpotlight.outcomeSummary}</div>
+              <div style={{ fontSize: 10.5, color: '#9BA4B5' }}>{visibleConfrontationSpotlight.outcomeSummary}</div>
             </div>
           )}
         </section>
@@ -1008,7 +1163,122 @@ export const App: React.FC = () => {
           onWorldSync={(w) => setWorld(w)}
         />
       </main>
+      </>
       )}
+
+      {/* V4 #5 Full-Stage Hot-Seat Privacy Handoff Curtain (Obscures secrets between room-mates) */}
+      {showHotSeatCurtain && activeHotSeat && hotSeatPlayers && (
+        <div
+          data-testid="hotseat-privacy-curtain"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            zIndex: 85,
+            background:
+              'radial-gradient(circle at 50% 32%, rgba(28, 36, 56, 0.98) 0%, rgba(9, 12, 19, 0.99) 72%)',
+            backdropFilter: 'blur(18px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 24,
+          }}
+        >
+          <div
+            style={{
+              width: 'min(520px, 92vw)',
+              borderRadius: 18,
+              padding: '28px 30px',
+              background: 'linear-gradient(160deg, rgba(22, 29, 44, 0.96), rgba(12, 16, 25, 0.98))',
+              border: `1.5px solid ${activeHotSeat.accentColor || '#E8BE76'}88`,
+              boxShadow: '0 28px 90px rgba(0, 0, 0, 0.78), 0 0 42px rgba(212, 163, 89, 0.14)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: 14,
+            }}
+          >
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                background: `${activeHotSeat.accentColor || '#D4A359'}22`,
+                border: `1.5px solid ${activeHotSeat.accentColor || '#E8BE76'}88`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#F5D692',
+              }}
+            >
+              <Lock size={24} />
+            </div>
+
+            <span
+              className="pill mono"
+              style={{
+                fontSize: 11,
+                borderColor: `${activeHotSeat.accentColor || '#4BA39B'}77`,
+                background: `${activeHotSeat.accentColor || '#4BA39B'}1E`,
+                color: '#EAE1CE',
+              }}
+            >
+              <Users size={11} />
+              防窥交接幕布 · 席位 {activeSeatIdx + 1} / {hotSeatPlayers.length}
+            </span>
+
+            <h2 className="serif" style={{ margin: 0, fontSize: 22, fontWeight: 900, color: '#FAF3E3', lineHeight: 1.38 }}>
+              请将屏幕交给【{activeHotSeat.seatName} · {activeHotSeat.roleName}】
+            </h2>
+
+            {(activeHotSeat.title || activeHotSeat.goalSummary) && (
+              <div
+                style={{
+                  fontSize: 12.6,
+                  color: '#D7DFEC',
+                  lineHeight: 1.55,
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  background: 'rgba(10, 14, 22, 0.65)',
+                  border: '1px solid rgba(232, 223, 200, 0.1)',
+                  width: '100%',
+                }}
+              >
+                {activeHotSeat.title && (
+                  <div style={{ fontWeight: 700, color: '#E8BE76', marginBottom: 3 }}>
+                    身份：{activeHotSeat.title}
+                  </div>
+                )}
+                {activeHotSeat.goalSummary && <div>{activeHotSeat.goalSummary}</div>}
+              </div>
+            )}
+
+            <div style={{ fontSize: 11.8, color: '#94A2B8', lineHeight: 1.55 }}>
+              上一位执子玩家的密谈记录与情报视野已自动遮蔽；确认旁人移开视线后，点击下方按钮进入你的专属视角。
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={hotSeatBusy}
+              onClick={() => void handleHotSeatDismissCurtain()}
+              data-testid="hotseat-dismiss-curtain-btn"
+              style={{
+                marginTop: 4,
+                padding: '10px 24px',
+                fontSize: 14,
+                fontWeight: 800,
+                borderRadius: 10,
+                boxShadow: '0 8px 26px rgba(212, 163, 89, 0.35)',
+              }}
+            >
+              {hotSeatBusy ? <Loader2 size={15} className="story-spin" /> : <Eye size={15} />}
+              我已就位，揭开本轮情报
+            </button>
+          </div>
+        </div>
+      )}
+      </div>
 
       {/* Opening Story & Role Picker Briefing Modal */}
       {showStoryBriefing && (
@@ -1052,6 +1322,8 @@ export const App: React.FC = () => {
           onClose={() => setShowEndingCodex(false)}
           onOpenPoster={() => setShowPoster(true)}
           onOpenExport={(fmt) => setExportModalFormat(fmt || 'novel')}
+          onOpenFogReveal={() => setShowFogReveal(true)}
+          onOpenMonteCarlo={() => setShowMonteCarlo(true)}
           onForkReplay={async () => {
             await handleForkBranch(
               undefined,
@@ -1063,6 +1335,40 @@ export const App: React.FC = () => {
             setWorld(res.world);
           }}
           onEndingUpdated={handleRefreshWorld}
+        />
+      )}
+
+      {/* V4 Breakthrough Warroom Modals: Monte Carlo Stress Test, Rashomon Fog Reveal, Hot-Seat */}
+      {showMonteCarlo && (
+        <MonteCarloModal
+          world={world}
+          onClose={() => setShowMonteCarlo(false)}
+          onWorldUpdated={(nextWorld) => {
+            setWorld(nextWorld);
+            showNotification(
+              '已切入压测世界线',
+              '你已钻入压力测试推演出的分支现场，立刻开始救火扭转乾坤！',
+              'success'
+            );
+          }}
+        />
+      )}
+      {showFogReveal && (
+        <FogRevealModal
+          world={world}
+          onClose={() => setShowFogReveal(false)}
+          onWorldUpdated={(nextWorld) => setWorld(nextWorld)}
+          onOpenExport={(fmt) => setExportModalFormat(fmt || 'novel')}
+        />
+      )}
+      {showHotSeat && (
+        <HotSeatModal
+          world={world}
+          onClose={() => setShowHotSeat(false)}
+          onWorldUpdated={(nextWorld) => {
+            setWorld(nextWorld);
+            setSelectedNpcId(null);
+          }}
         />
       )}
 

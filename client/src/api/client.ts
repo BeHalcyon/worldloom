@@ -1,18 +1,26 @@
 import type {
   ClueItem,
   CognitionMode,
+  DomainLawPack,
+  DomainLawPackId,
   DominantMood,
   EndingDefinition,
   EvidenceConfrontationResponse,
   GroupDialogueEntry,
+  HotSeatPlayer,
+  IngestionSourceKind,
   InterventionPayload,
+  ManuscriptAuditReport,
   MarkdownExportFormat,
   MarkdownExportResult,
+  MonteCarloPolicyPreset,
+  MonteCarloReport,
   PlayMode,
   PlayableRoleOption,
   PlayerPersona,
   ProviderConfig,
   ProviderStatusResponse,
+  RashomonRevealItem,
   ServerWsMessage,
   SimulationReport,
   SimulationStatus,
@@ -119,11 +127,39 @@ export const api = {
           body: JSON.stringify({ scenarioId }),
         })
     ),
-  forgeWorld: (payload: { title?: string; seedText: string; theme: ThemeStyle; agentCount: number }) =>
+  getDomainPacks: () =>
+    callApi(
+      (b) => b.getDomainPacks(),
+      () => request<{ packs: DomainLawPack[] }>('/api/domain-packs')
+    ),
+  forgeWorld: (payload: {
+    title?: string;
+    seedText: string;
+    theme: ThemeStyle;
+    agentCount: number;
+    domainPackId?: DomainLawPackId;
+  }) =>
     callApi(
       (b) => b.forgeWorld(payload),
       () =>
         request<{ world: WorldState }>('/api/worlds/forge', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+    ),
+  ingestDocument: (payload: {
+    title?: string;
+    documentText: string;
+    sourceKind: IngestionSourceKind;
+    theme?: ThemeStyle;
+    domainPackId?: DomainLawPackId;
+    agentCount?: number;
+    auditOnly?: boolean;
+  }) =>
+    callApi(
+      (b) => b.ingestDocument(payload),
+      () =>
+        request<{ audit: ManuscriptAuditReport; world?: WorldState }>('/api/worlds/ingest', {
           method: 'POST',
           body: JSON.stringify(payload),
         })
@@ -161,6 +197,8 @@ export const api = {
       speedMs?: number;
       rules?: Partial<WorldEnvironment['rules']>;
       playerPersona?: PlayerPersona | null;
+      fogOfWarEnabled?: boolean;
+      domainPackId?: DomainLawPackId;
     }
   ) =>
     callApi(
@@ -168,6 +206,64 @@ export const api = {
       () =>
         request<{ world: WorldState }>(`/api/worlds/${worldId}/settings`, {
           method: 'PATCH',
+          body: JSON.stringify(payload),
+        })
+    ),
+  runStressTest: (
+    worldId: string,
+    payload?: {
+      runCount?: number;
+      policyPreset?: MonteCarloPolicyPreset;
+      maxHorizonTicks?: number;
+    }
+  ) =>
+    callApi(
+      (b) => b.runStressTest(worldId, payload),
+      () =>
+        request<{ report: MonteCarloReport }>(`/api/worlds/${worldId}/stress-test`, {
+          method: 'POST',
+          body: JSON.stringify(payload || {}),
+        })
+    ),
+  jumpToStressTestRun: (
+    worldId: string,
+    payload: {
+      seed: number;
+      policyPreset: MonteCarloPolicyPreset;
+      label?: string;
+      maxHorizonTicks?: number;
+    }
+  ) =>
+    callApi(
+      (b) => b.jumpToStressTestRun(worldId, payload),
+      () =>
+        request<{ world: WorldState }>(`/api/worlds/${worldId}/stress-test/jump`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+    ),
+  revealFog: (worldId: string) =>
+    callApi(
+      (b) => b.revealFog(worldId),
+      () =>
+        request<{ world: WorldState; timeline: RashomonRevealItem[] }>(
+          `/api/worlds/${worldId}/fog/reveal`,
+          { method: 'POST' }
+        )
+    ),
+  updateHotSeat: (
+    worldId: string,
+    payload: {
+      action: 'configure' | 'next_seat' | 'dismiss_curtain' | 'disable';
+      seats?: HotSeatPlayer[];
+      enableCurtain?: boolean;
+    }
+  ) =>
+    callApi(
+      (b) => b.updateHotSeat(worldId, payload),
+      () =>
+        request<{ world: WorldState }>(`/api/worlds/${worldId}/hot-seat`, {
+          method: 'POST',
           body: JSON.stringify(payload),
         })
     ),
