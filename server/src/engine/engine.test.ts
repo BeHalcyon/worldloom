@@ -1000,7 +1000,7 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
 
     const latestWorld = engine.getWorld(world.worldId)!;
 
-    // 1. Novel chapter export (with inner thoughts)
+    // 1. Novel prose export (with psychological subtext woven naturally — ZERO game UI/list/stat noise!)
     const novelFull = await oracle.exportMarkdown(latestWorld, 'novel', {
       includeInnerThoughts: true,
       includeLedger: true,
@@ -1008,28 +1008,28 @@ describe('Worldloom Core Cognitive & Simulation Engine', () => {
     });
     expect(novelFull.format).toBe('novel');
     expect(novelFull.filename).toMatch(/\.md$/);
-    expect(novelFull.wordCount).toBeGreaterThan(400);
+    expect(novelFull.wordCount).toBeGreaterThan(250);
     expect(novelFull.stats.dialogues).toBeGreaterThanOrEqual(1);
     expect(novelFull.stats.groupConfrontations).toBe(1);
     expect(novelFull.stats.branches).toBe(2);
-    expect(novelFull.markdown).toContain('第 1 回｜');
-    expect(novelFull.markdown).toContain('登场人物志');
-    expect(novelFull.markdown).toContain('铁律与硬账本');
-    expect(novelFull.markdown).toContain('西洋丝绸进度');
-    expect(novelFull.markdown).toContain('密谈交锋：胡宗宪 × 海瑞');
-    expect(novelFull.markdown).toContain('当堂对质');
-    expect(novelFull.markdown).toContain('作者暗线注释');
-    expect(novelFull.markdown).toContain('已存档平行支线');
-    expect(novelFull.markdown).not.toMatch(/undefined|NaN/);
+    expect(novelFull.markdown).toContain('# 改稻为桑');
+    expect(novelFull.markdown).toContain('## 第一回');
+    expect(novelFull.markdown).toContain('胡宗宪');
+    expect(novelFull.markdown).toContain('海瑞');
+    // Ruthless anti-game-log audit: a novel MUST NOT contain PRD/game UI artifacts!
+    expect(novelFull.markdown).not.toMatch(
+      /作者暗线注释|内心潜台词|表里不一 · 真实想法|命运卡牌触发|线索入档|紧张度|互信跌穿底线|压力\+\d|🟢|🔴|⚡|undefined|NaN/
+    );
+    expect(novelFull.markdown).not.toContain('#### 密谈交锋');
 
-    // 2. Novel chapter export (reader cut: without inner thoughts)
+    // 2. Novel prose export (external narrator cut: without inner thoughts)
     const novelReader = await oracle.exportMarkdown(latestWorld, 'novel', {
       includeInnerThoughts: false,
       includeLedger: true,
       enhanceWithAi: false,
     });
-    expect(novelReader.markdown).not.toContain('作者暗线注释');
-    expect(novelReader.markdown).not.toContain('内心潜台词');
+    expect(novelReader.markdown).not.toContain('心底却早已转过另一层念头');
+    expect(novelReader.markdown).not.toContain('心底真正算计的是');
 
     // 3. Executive situation analysis briefing export
     const briefing = await oracle.exportMarkdown(latestWorld, 'briefing', {

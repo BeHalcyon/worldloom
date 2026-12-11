@@ -515,7 +515,7 @@ export const MarkdownExportModal: React.FC<Props> = ({
               style={{ padding: '6px 11px', fontSize: 12 }}
             >
               <BookOpen size={13} />
-              小说章节草稿
+              小说正文
             </button>
             <button
               type="button"
@@ -584,7 +584,11 @@ export const MarkdownExportModal: React.FC<Props> = ({
                     color: activeExport.isAiPolished ? '#D8CEFF' : '#F0CB85',
                   }}
                 >
-                  {activeExport.isAiPolished ? `✨ AI 精修 (${activeExport.engineUsed})` : '⚡ 实时结构原稿 (1ms)'}
+                  {activeExport.isAiPolished
+                    ? `✨ AI 作家成书 (${activeExport.engineUsed})`
+                    : format === 'novel'
+                      ? '⚡ 纯散文直出版 (1ms)'
+                      : '⚡ 结构化简报 (1ms)'}
                 </span>
                 <span className="mono" style={{ fontSize: 11, color: '#9BA5B8' }}>
                   约 {activeExport.wordCount.toLocaleString()} 字
@@ -694,9 +698,11 @@ export const MarkdownExportModal: React.FC<Props> = ({
             >
               {polishing ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
               {polishing
-                ? '正在调用大模型深度精修…'
+                ? format === 'novel'
+                  ? 'AI 作家正在逐回执笔（约 1~2 分钟）…'
+                  : '正在调用大模型深化简报…'
                 : format === 'novel'
-                  ? 'AI 文学精修（成稿级润色）'
+                  ? 'AI 作家逐回执笔（成书级长篇）'
                   : 'AI 战略深化（决策层简报）'}
             </button>
 
@@ -776,7 +782,7 @@ export const MarkdownExportModal: React.FC<Props> = ({
                 />
                 <span>
                   {format === 'novel'
-                    ? '保留人物内心潜台词与暗线注释（关闭则生成纯读者视角正文）'
+                    ? '将人物隐藏心理融入叙事描写（关闭则严格保持冷静外部视角）'
                     : '暴露各干系人隐藏议程与心理软肋（上帝视角完整情资）'}
                 </span>
               </label>
@@ -823,7 +829,7 @@ export const MarkdownExportModal: React.FC<Props> = ({
                 }}
               >
                 {format === 'novel'
-                  ? '💡 适合小说连载、影视分场与多支线写作：每幕对话与拍板均已按编年体编织，可直接二次扩写。'
+                  ? '💡 已彻底剔除游戏数值、系统日志与剧本列表，按起承转合编排为纯散文章回；点击上方「AI 作家逐回执笔」可由大模型逐回写成出版级长篇小说。'
                   : '💡 适合历史考据、组织复盘与策略推演：内置五维起止表、硬账本审计、干系人矩阵与谣言溯源。'}
               </div>
             </div>

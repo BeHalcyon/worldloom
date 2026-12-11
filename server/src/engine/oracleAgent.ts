@@ -1,9 +1,11 @@
 import {
+  buildNovelChapterDossiers,
   buildWorldMarkdownExport,
   type MarkdownExportFormat,
   type MarkdownExportOptions,
   type MarkdownExportResult,
   type NpcAgent,
+  type NovelChapterDossier,
   type SimulationReport,
   type WorldState,
 } from '@worldloom/shared';
@@ -588,38 +590,192 @@ export class OracleAgent {
     }
 
     const isMing = world.scenarioId === 'ming_silk_reform';
-    const historicalGuard =
-      world.theme === 'changan' || isMing
-        ? '严禁出现现代网络热词（如破防/甩锅/白手套/带节奏）或串朝代官制词（明代严禁清代「密折」「奴才」等）。'
-        : '保持与原剧本高度一致的语言质感，杜绝模型自称与元信息泄露。';
+    const isHistorical =
+      world.theme === 'changan' ||
+      isMing ||
+      world.scenarioId === 'palace_tea' ||
+      world.scenarioId === 'chibi_eve';
+    const historicalGuard = isHistorical
+      ? '严格遵循时代语境与官制称谓：严禁出现任何现代网络热词（如破防/甩锅/白手套/带节奏/KPI）、现代口语或串朝代词（明代严禁清代「密折」「奴才」等）。'
+      : '语言克制洗练、具现实主义质感，绝不出现游戏系统词或模型自称。';
 
-    const systemPrompt =
-      format === 'novel'
-        ? `你是顶级长篇群像小说主笔与剧作家（擅长《大明王朝1566》级别的冷峻张力、潜台词与多线叙事）。请把给定的沙盘推演结构化原稿精修成一篇可直接发表或继续连载的高质感中文 Markdown 小说章回稿。硬性规则：1) 严格忠实于原稿中真实发生的对话、拍板、硬账本数字、人物关系与结局，绝不捏造原稿未发生的重大转折；2) 用电影级的场景描写、神态动作与节奏衔接把各幕编织成浑然一体的章回正文；3) 保留清晰的 Markdown 标题、引言与必要的潜台词注脚（如原稿包含内心戏）；4) ${historicalGuard} 直接输出最终 Markdown 正文，不要包在 \`\`\`markdown 代码块里。`
-        : `你是顶级历史与商业战略首席分析官。请把给定的沙盘推演分析原稿升级为一份可直接呈报决策层或用于复盘会的高密度中文 Markdown 局势分析简报。硬性规则：1) 保留并尊重所有真实硬账本数据、五维起止数值、干系人矩阵、铁证与谣言事实，绝不篡改数字；2) 强化「利益结构拆解」「博弈均衡与脆弱点诊断」「信息隔离造成的误判」「二阶反噬预警」与「反事实备选方案对比」的洞察深度；3) 保持结构清晰的 Markdown 标题、表格与要点清单；4) ${historicalGuard} 直接输出最终 Markdown 正文，不要包在 \`\`\`markdown 代码块里。`;
+    // ---- NOVEL FORMAT: True Multi-Chapter Literary Novelist Pipeline ----
+    if (format === 'novel') {
+      const dossiers = buildNovelChapterDossiers(world, options);
+      const includeInner = options.includeInnerThoughts !== false;
+      const shortRole =
+        world.playerPersona?.roleName ||
+        (world.playMode === 'player' ? world.player?.name : undefined) ||
+        world.npcs[0]?.name ||
+        '主角';
 
-    // Trim extremely long raw drafts cleanly so we stay well within prompt budgets
+      const styleBenchmark = isMing
+        ? '对标《大明王朝1566》原著与严肃明史长篇小说：行文冷峻克制、善用风雨烛影与茶盏衣袖等白描细节，重话中有话与言外之意，人物对话保留原句风骨，绝不写浮夸网文腔或说教总结。'
+        : isHistorical
+          ? '对标古典严肃历史权谋小说：章回体结构典雅凝练，环境描写克制传神，人物神态与潜台词自然融于叙事。'
+          : world.theme === 'frostpunk'
+            ? '对标冷峻社会派硬核科幻长篇：以严寒、金属质感与群体压迫感推进节奏，人物对话干练克制。'
+            : '对标严肃现实主义商战/悬疑长篇小说：镜头感强、心理张力绵密、对话精准犀利。';
+
+      const novelSystemPrompt = [
+        `你是中文出版级长篇群像小说主笔。${styleBenchmark}`,
+        '【绝对铁律——违反任何一条即判废稿】',
+        '1. 纯粹的小说散文正文：严格使用全角中文引号“……”，用自然段落叙述环境、动作、神态、对话与心理。',
+        '2. 绝对禁止使用 Markdown 无序/有序列表（- / * / 1.）、表格、代码块、emoji、粗体剧本前缀（绝不可写「**海瑞**：」或「海瑞答道：」机械重复）、方括号标签（绝不可写「【内心潜台词】」「【表里不一】」「【作者注释】」）。',
+        '3. 绝对禁止出现任何游戏/系统/引擎词汇：严禁出现「第1幕」「信任」「恐慌」「压力」「秩序」「命运卡牌」「线索入档」「生死拍板」「世界线」「评分」「系统」「触发」「推演」「实录」等字眼。',
+        includeInner
+          ? '4. 心理描写自然融入叙事：把素材中人物的真实想法、算盘与犹豫，通过微表情、停顿、袖底攥紧的指节与贴近第三人称限知/全知视角的自然心里活动写出来，像真正的小说一样丝滑。'
+          : '4. 严格保持冷静克制的外部视角：只通过外在言行、停顿、神色与留白传达人物城府，不直接剖白反派或他人的内心独白。',
+        `5. 严守事实底线：忠实保留素材里每一场核心对话与关键抉择，绝不凭空编造未发生的大反转；把硬账本约束（如余粮天数、丝绸死单、军饷）自然化入人物口吻与忧虑中。${historicalGuard}`,
+        '6. 输出格式：第一行直接写本章标题（历史题材用「## 第X回　双句典雅回目」，现代/科幻题材用「## 第X章　凝练章名」），紧接着直接进入有画面感的小说正文（每章 900~1600 字），章末留足悬念或余韵。不要输出任何前言、后记或 ```markdown 代码块。',
+      ].join('\n');
+
+      const ledgerBrief =
+        world.scenarioLedger && world.scenarioLedger.length > 0
+          ? `本局贯穿全篇的现实硬约束（只可化进人物焦虑与台词，绝不可列数值表）：${world.scenarioLedger
+              .map((l) => `${l.label}（${l.hint}，终盘约 ${Math.round(l.value)}${l.unit}）`)
+              .join('；')}`
+          : '';
+
+      const castBrief = world.npcs
+        .map((n) => `${n.name}（${n.role}）：${n.bio.slice(0, 68)}`)
+        .join('\n');
+
+      const formatDossierForWriter = (ch: NovelChapterDossier, prevEnding: string): string => {
+        const parts: string[] = [
+          `【书名】${world.title}`,
+          `【主视点人物】${shortRole}${world.playerPersona?.title ? `（${world.playerPersona.title}）` : ''}`,
+          `【本章序号】第 ${ch.chapterNumber} ${isHistorical ? '回' : '章'} / 共 ${dossiers.length} ${isHistorical ? '回' : '章'}`,
+          `【时间范围】${ch.timeSpanLabel}`,
+          `【参考氛围】${ch.atmosphereHint}`,
+        ];
+        if (ch.chapterNumber === 1) {
+          parts.push(`【主要人物底色】\n${castBrief}`);
+          if (ledgerBrief) parts.push(ledgerBrief);
+        }
+        if (prevEnding) {
+          parts.push(`【上一章结尾衔接（请自然承接其气氛与节奏，不要重复前文）】\n${prevEnding}`);
+        }
+        if (ch.sceneFacts.length > 0) {
+          parts.push(`【本章发生的客观情势与变故】\n${ch.sceneFacts.map((f, i) => `${i + 1}. ${f}`).join('\n')}`);
+        }
+        if (ch.dialogues.length > 0) {
+          const dlgLines: string[] = [];
+          for (const d of ch.dialogues) {
+            dlgLines.push(`场景：${d.context}${d.zoneName ? `（地点：${d.zoneName}）` : ''}`);
+            for (const l of d.lines) {
+              dlgLines.push(
+                `  ${l.speaker}说：“${l.speech}”${includeInner && l.innerThought ? `（此时内心真实想法：${l.innerThought}）` : ''}`
+              );
+            }
+            if (d.aftermath) dlgLines.push(`  结果：${d.aftermath}`);
+          }
+          parts.push(`【本章真实交锋与对话原稿（务必保留核心台词风骨与人物立场，并用小说笔法展开画面、动作与心理流转）】\n${dlgLines.join('\n')}`);
+        }
+        if (ch.dilemmas.length > 0) {
+          parts.push(
+            `【本章高潮抉择（务必写足两难压迫感与落子瞬间的决绝）】\n${ch.dilemmas
+              .map((d) => `困境：${d.title}｜${shortRole}的决定：${d.choiceLabel}｜直接后果：${d.outcome}`)
+              .join('\n')}`
+          );
+        }
+        if (ch.isFinalChapter) {
+          if (world.ending) {
+            parts.push(
+              `【全篇收束定局】结局走向「${world.ending.ending.title}」——${world.ending.ending.epilogue}`
+            );
+          }
+          if (world.latestReport?.futureForecast) {
+            parts.push(`【尾声留白与冷冽余波】${world.latestReport.futureForecast}`);
+          }
+          parts.push('请在本章结尾写出极具余韵与历史/现实纵深感的收束，切忌喊口号或写“至此本局结束”。');
+        } else {
+          parts.push('请在章末留下紧绷的悬念与暗流，自然引出下一章。');
+        }
+        return parts.join('\n\n');
+      };
+
+      const writtenChapters: string[] = [];
+      let prevEndingSnippet = '';
+      let usedModelLabel = '';
+      let totalLatency = 0;
+
+      for (const ch of dossiers) {
+        const aiRes = await this.providerManager.tryExternalGenerate({
+          systemPrompt: novelSystemPrompt,
+          userPrompt: formatDossierForWriter(ch, prevEndingSnippet),
+          maxTokens: 2200,
+          timeoutMs: 90000,
+          priority: 'interactive',
+        });
+
+        if (!aiRes || !aiRes.text) break;
+
+        const cleanedChapter = aiRes.text
+          .replace(/<think>[\s\S]*?<\/think>/gi, '')
+          .replace(/^```(?:markdown|md)?\s*\n?/i, '')
+          .replace(/\n?```\s*$/i, '')
+          .trim();
+
+        if (cleanedChapter.length < 220) break;
+
+        writtenChapters.push(cleanedChapter);
+        prevEndingSnippet = cleanedChapter.slice(-180).trim();
+        usedModelLabel = aiRes.model || aiRes.engineUsed;
+        totalLatency += aiRes.latencyMs || 0;
+      }
+
+      if (writtenChapters.length === dossiers.length && writtenChapters.length > 0) {
+        const epigraph = world.playerPersona?.goalSummary
+          ? `以${shortRole}之眼入局——${world.playerPersona.goalSummary}。`
+          : world.subtitle || world.environment.headline;
+        const fullNovel = [
+          `# ${world.title}`,
+          '',
+          `> *${epigraph}*`,
+          '',
+          writtenChapters.join('\n\n---\n\n'),
+          '',
+        ].join('\n');
+        const cjk = (fullNovel.match(/[\u4e00-\u9fff]/g) || []).length;
+        const latin = (fullNovel.replace(/[\u4e00-\u9fff]/g, ' ').match(/[A-Za-z0-9_]+/g) || []).length;
+        return {
+          ...base,
+          markdown: fullNovel,
+          wordCount: cjk + latin,
+          engineUsed: usedModelLabel || this.providerManager.getEffectiveEngineLabel(),
+          isAiPolished: true,
+          latencyMs: totalLatency || Math.max(1, Date.now() - started),
+        };
+      }
+
+      return {
+        ...base,
+        fallbackReason:
+          this.providerManager.getLastFallbackReason() ||
+          `AI 逐回执笔在第 ${writtenChapters.length + 1} 章中断，已自动保留完整文学排版原稿`,
+        latencyMs: Math.max(1, Date.now() - started),
+      };
+    }
+
+    // ---- BRIEFING FORMAT: Executive Strategic Analysis Polish ----
+    const briefingSystemPrompt = `你是顶级历史与商业战略首席分析官。请把给定的沙盘推演分析原稿升级为一份可直接呈报决策层或用于复盘会的高密度中文 Markdown 局势分析简报。硬性规则：1) 保留并尊重所有真实硬账本数据、五维起止数值、干系人矩阵、铁证与谣言事实，绝不篡改数字；2) 强化「利益结构拆解」「博弈均衡与脆弱点诊断」「信息隔离造成的误判」「二阶反噬预警」与「反事实备选方案对比」的洞察深度；3) 保持结构清晰的 Markdown 标题、表格与要点清单；4) ${historicalGuard} 直接输出最终 Markdown 正文，不要包在 \`\`\`markdown 代码块里。`;
+
     const cappedDraft =
       base.markdown.length > 9200
         ? `${base.markdown.slice(0, 7400)}\n\n[……中段详录略，以下为终局与复盘收束……]\n\n${base.markdown.slice(-1600)}`
         : base.markdown;
 
-    const userPrompt = [
-      `请基于以下《${world.title}》推演实录原稿，生成「${format === 'novel' ? '深度精修小说章回稿' : '深度战略局势分析简报'}」：`,
-      '',
-      cappedDraft,
-    ].join('\n');
-
     const aiRes = await this.providerManager.tryExternalGenerate({
-      systemPrompt,
-      userPrompt,
+      systemPrompt: briefingSystemPrompt,
+      userPrompt: `请基于以下《${world.title}》推演实录原稿，生成「深度战略局势分析简报」：\n\n${cappedDraft}`,
       maxTokens: 2400,
       timeoutMs: 90000,
       priority: 'interactive',
     });
 
     if (aiRes && aiRes.text) {
-      let polished = aiRes.text
+      const polished = aiRes.text
         .replace(/<think>[\s\S]*?<\/think>/gi, '')
         .replace(/^```(?:markdown|md)?\s*\n?/i, '')
         .replace(/\n?```\s*$/i, '')
