@@ -3,6 +3,7 @@ import {
   cloneDomainLawPackLedger,
   getDomainLawPack,
   getPlayerCurrentZoneId,
+  type CheckpointForkPayload,
   type ClueItem,
   type CognitionMode,
   type ConfrontationScene,
@@ -32,7 +33,8 @@ import {
 } from '@worldloom/shared';
 import { LocalTemporalGraphRAG } from '../graph/graphRag.js';
 import type { ProviderManager } from '../llm/providerManager.js';
-import { getCluesForScenario, pickNextDilemma } from '../scenarios/dilemmas.js';
+import { SCENARIO_DILEMMAS, getCluesForScenario, pickNextDilemma } from '../scenarios/dilemmas.js';
+import { getScenarioById } from '../scenarios/index.js';
 import { SCENARIO_PLAYER_ROLES, hydrateCharacterDepth } from '../scenarios/characterDepth.js';
 import {
   ENDING_CATALOG,
@@ -589,6 +591,244 @@ export class SimulationEngine {
     });
 
     this.store.saveWorld(world);
+    return world;
+  }
+
+  /**
+   * Creates a live playable world forked directly from a featured real-LLM replay checkpoint
+   * (any act 0..maxTicks-1), preserving role persona, hard ledger values, vitals, narrative flags,
+   * POV timeline, and mission alignment so players can take over history in one click.
+   */
+  public createWorldFromCheckpoint(payload: CheckpointForkPayload): WorldState {
+    if (!payload || !payload.scenarioId) {
+      throw new Error('缺少剧本 ID，无法从高光战报节点接管世界线。');
+    }
+    const scenario = getScenarioById(payload.scenarioId);
+    if (!scenario) {
+      throw new Error(`未找到剧本「${payload.scenarioId}」，无法从高光战报接管世界线。`);
+    }
+
+    const world = this.createWorldFromScenario(scenario);
+    const managed = this.worlds.get(world.worldId)!;
+
+    // 1. Clamp tick into 0..maxTicks-1 and compute matching in-world clockLabel
+    const maxTakeoverTick = Math.max(0, world.environment.maxTicks - 1);
+    const rawTick = typeof payload.tick === 'number' && Number.isFinite(payload.tick) ? Math.floor(payload.tick) : 0;
+    const targetTick = safeClamp(rawTick, 0, maxTakeoverTick, 0);
+    world.environment.tick = targetTick;
+
+    const stepHours = world.environment.hoursPerTick ?? 1.5;
+    const totalHours = scenario.startHour + targetTick * stepHours;
+    world.environment.day = 1 + Math.floor(totalHours / 24);
+    world.environment.hourOfDay = ((totalHours % 24) + 24) % 24;
+    world.environment.clockLabel =
+      world.environment.clockLabels?.[targetTick] ||
+      formatClockLabel(world.environment.day, world.environment.hourOfDay);
+
+    // 2. Select requested playable role, hydrate playerPersona, povTimeline & auto-bind role mission
+    const roles = world.playableRoles || [];
+    const chosenRole =
+      (payload.roleId
+        ? roles.find((r) => r.id === payload.roleId || r.npcId === payload.roleId)
+        : undefined) ||
+      roles.find((r) => r.mode === 'role') ||
+      roles[0];
+
+    world.playMode = 'player';
+    if (chosenRole) {
+      const persona = buildPersonaFromRole(chosenRole);
+      world.playerPersona = persona;
+      if (persona.mode === 'role') {
+        world.player.name = persona.roleName;
+        world.player.role = persona.title;
+        if (persona.npcId) {
+          const roleNpc = world.npcs.find((n) => n.id === persona.npcId);
+          if (roleNpc) {
+            roleNpc.currentActivity = '由你亲自掌控行动';
+            SpatialEngine.movePlayer(world, undefined, roleNpc.zoneId);
+          }
+          // Auto-bind role-aligned objective mission (mirroring updateSettings)
+          if (world.scenarioId === 'ming_silk_reform' && world.availableMissions) {
+            const roleMissionMap: Record<string, string> = {
+              npc_huzongxian: 'mis_ming_grain_for_silk',
+              npc_hairui: 'mis_ming_clean_law',
+              npc_yangjinshui: 'mis_ming_eunuch_silk_grace',
+            };
+            const targetMissionId = roleMissionMap[persona.npcId];
+            const matchedMission = targetMissionId
+              ? world.availableMissions.find((m) => m.id === targetMissionId)
+              : undefined;
+            if (matchedMission) {
+              world.activeMission = deepClone(matchedMission);
+            }
+          }
+        }
+      } else {
+        world.player.name = SCENARIO_PLAYER_ROLES[world.scenarioId] || persona.roleName;
+        world.player.role = persona.title;
+      }
+      world.povTimeline = [
+        {
+          fromTick: targetTick,
+          roleName: persona.roleName,
+          npcId: persona.npcId,
+          title: persona.title,
+        },
+      ];
+    }
+
+    // 3. Mark strictly earlier scheduled dilemmas as already settled in the prior replay timeline
+    //    so taking over at Act 5 proceeds cleanly to Act 5/8 dilemmas instead of replaying Act 2!
+    if (targetTick > 0) {
+      const priorDilemmas = SCENARIO_DILEMMAS.filter(
+        (d) => d.scenarioId === scenario.id && d.minTick < targetTick
+      );
+      if (priorDilemmas.length > 0) {
+        world.resolvedDilemmas = priorDilemmas.map((d) => ({
+          dilemmaId: d.id,
+          title: d.title,
+          choiceId: 'checkpoint_prior',
+          choiceLabel: '高光战报前情既定',
+          tick: d.minTick,
+          outcomeSummary: `接管前原世界线已于第 ${d.minTick} 幕落定此抉择`,
+        }));
+      }
+    }
+
+    // 4. Apply checkpoint vitals, hard ledger values, narrativeFlags & headline
+    if (payload.vitals) {
+      const v = world.environment.vitals;
+      if (typeof payload.vitals.order === 'number' && Number.isFinite(payload.vitals.order)) {
+        v.order = safeClamp(payload.vitals.order, 0, 100, v.order);
+      }
+      if (typeof payload.vitals.trust === 'number' && Number.isFinite(payload.vitals.trust)) {
+        v.trust = safeClamp(payload.vitals.trust, 0, 100, v.trust);
+      }
+      if (typeof payload.vitals.resources === 'number' && Number.isFinite(payload.vitals.resources)) {
+        v.resources = safeClamp(payload.vitals.resources, 0, 100, v.resources);
+      }
+      if (typeof payload.vitals.panic === 'number' && Number.isFinite(payload.vitals.panic)) {
+        v.panic = safeClamp(payload.vitals.panic, 0, 100, v.panic);
+      }
+      if (typeof payload.vitals.morale === 'number' && Number.isFinite(payload.vitals.morale)) {
+        v.morale = safeClamp(payload.vitals.morale, 0, 100, v.morale);
+      }
+    }
+
+    if (payload.ledgerValues && world.scenarioLedger && world.scenarioLedger.length > 0) {
+      for (const item of world.scenarioLedger) {
+        const nextVal = payload.ledgerValues[item.id];
+        if (typeof nextVal === 'number' && Number.isFinite(nextVal)) {
+          const min = item.min ?? 0;
+          const max = item.max ?? 100;
+          item.value = Math.round(safeClamp(nextVal, min, max, item.value));
+          this.refreshLedgerTone(item);
+        }
+      }
+    }
+
+    if (Array.isArray(payload.narrativeFlags) && payload.narrativeFlags.length > 0) {
+      const flagSet = new Set<string>(world.narrativeFlags || []);
+      for (const flag of payload.narrativeFlags) {
+        if (typeof flag === 'string' && flag.trim()) {
+          flagSet.add(flag.trim());
+        }
+      }
+      world.narrativeFlags = Array.from(flagSet);
+    }
+
+    if (payload.headline && payload.headline.trim()) {
+      world.environment.headline = payload.headline.trim();
+    }
+
+    // 5. Seed clean vitalsHistory point, opening TurnBeat, milestone event & active branch label
+    const vNow = world.environment.vitals;
+    const ckptHistoryPoint = {
+      tick: targetTick,
+      clockLabel: world.environment.clockLabel,
+      order: Math.round(vNow.order),
+      trust: Math.round(vNow.trust),
+      resources: Math.round(vNow.resources),
+      panic: Math.round(vNow.panic),
+      morale: Math.round(vNow.morale),
+      activeRumors: world.rumors.length,
+    };
+    if (targetTick === 0) {
+      world.vitalsHistory = [ckptHistoryPoint];
+    } else {
+      world.vitalsHistory.push(ckptHistoryPoint);
+    }
+
+    const roleLabel = world.playerPersona?.roleName || world.player.name;
+    const sourceTitle = payload.sourceReplayTitle?.trim();
+    const takeoverHeadline =
+      payload.headline?.trim() || `从高光战报第 ${targetTick} 幕接管世界线`;
+    const activeZoneName = SpatialEngine.findZoneById(world, world.player.zoneId)?.name;
+
+    const openingBeat: TurnBeat = {
+      tick: targetTick,
+      clockLabel: world.environment.clockLabel,
+      actTitle: `第 ${targetTick} 幕 · 接管世界线`,
+      headline: trimCleanBeatText(takeoverHeadline, 48),
+      bridgeFromPrevAct: sourceTitle
+        ? `承接实测战报《${trimCleanBeatText(sourceTitle, 22)}》前情 → 你以「${roleLabel}」身份在第 ${targetTick} 幕亲自接管世界线`
+        : `你以「${roleLabel}」身份在第 ${targetTick} 幕切入现场，准备亲手改写接下来的局势`,
+      changes: [
+        {
+          tag: '抉择',
+          actorName: roleLabel,
+          zoneName: activeZoneName,
+          summary: trimCleanBeatText(
+            `从高光战报第 ${targetTick} 幕接管现场，账本与危机态势已同步就位`,
+            44
+          ),
+          tone: 'twist',
+        },
+      ],
+      vitalDeltas: { order: 0, trust: 0, resources: 0, panic: 0 },
+      spotlightNpcIds: world.npcs
+        .filter((n) => n.id !== world.playerPersona?.npcId)
+        .slice(0, 3)
+        .map((n) => n.id),
+    };
+    world.turnBeats = [openingBeat];
+    world.latestTurnBeat = openingBeat;
+
+    const milestoneEvent: WorldEvent = {
+      id: `ev_ckpt_${targetTick}_${Date.now().toString(36)}`,
+      tick: targetTick,
+      clockLabel: world.environment.clockLabel,
+      kind: 'milestone',
+      title: `从高光战报第 ${targetTick} 幕接管世界线`,
+      description: sourceTitle
+        ? `已从真模型战报《${sourceTitle}》第 ${targetTick} 幕切入接管世界线，当前扮演【${roleLabel}】——现在即可私聊斡旋、召集圆桌对质或推进下一幕改写终局。`
+        : `已从高光战报第 ${targetTick} 幕切入接管世界线，当前扮演【${roleLabel}】——接下来的每一步都将开启全新平行结局。`,
+      zoneId: world.player.zoneId,
+      actorIds: world.playerPersona?.npcId ? [world.playerPersona.npcId] : [],
+      impact: {},
+      severity: 'high',
+    };
+    world.events.push(milestoneEvent);
+    LocalTemporalGraphRAG.recordEventIntoGraph(world.graph, milestoneEvent);
+
+    const branchLabel = payload.branchLabel?.trim() || `接管世界线 · 第${targetTick}幕`;
+    const activeBranch = world.branches.find((b) => b.id === world.activeBranchId);
+    if (activeBranch) {
+      activeBranch.label = branchLabel;
+      activeBranch.forkTick = targetTick;
+      activeBranch.forkReason = sourceTitle
+        ? `从高光战报《${sourceTitle}》第 ${targetTick} 幕接管`
+        : `从高光战报第 ${targetTick} 幕接管`;
+      activeBranch.currentTick = targetTick;
+      activeBranch.headline = world.environment.headline;
+      activeBranch.vitals = deepClone(world.environment.vitals);
+    }
+
+    this.enforceWorldInvariants(world);
+    this.refreshMissionProgress(world);
+    this.syncBranchMeta(managed);
+    this.store.saveWorld(world);
+    this.callbacks.onWorldUpdate(world, 'world_state');
     return world;
   }
 
@@ -1270,6 +1510,7 @@ export class SimulationEngine {
     if (!managed || managed.tickInProgress) return managed?.active;
 
     managed.tickInProgress = true;
+    const stepStartedAt = Date.now();
     try {
       const world = managed.active;
       this.ensureV2State(world);
@@ -1297,15 +1538,23 @@ export class SimulationEngine {
         );
       }
 
-      const { newEvents } = await this.core.advanceTick(
-        world,
-        this.callbacks.onThoughtStream,
-        (updatedWorld) => {
-          this.syncBranchMeta(managed);
-          this.store.saveWorld(updatedWorld);
-          this.callbacks.onWorldUpdate(updatedWorld, 'world_state');
-        }
-      );
+      const nextTick = world.environment.tick + 1;
+      const runDirectorConcurrently = this.core.shouldRunAiDirector(world, nextTick);
+
+      // Run NPC System-2 deliberation AND optional World Director macro event generation
+      // concurrently via Promise.all(...) instead of sequentially to slash step latency!
+      const [{ newEvents }, directorDraft] = await Promise.all([
+        this.core.advanceTick(world, this.callbacks.onThoughtStream, undefined, {
+          skipAsyncDirector: true,
+        }),
+        runDirectorConcurrently
+          ? this.core.generateAiDirectorDraft(world, nextTick).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      if (directorDraft) {
+        this.core.applyAiDirectorDraft(world, world.environment.tick, directorDraft, newEvents);
+      }
 
       // Process any delayed Dilemma Ripple consequences due this tick
       this.processDueRipples(world, newEvents);
@@ -1459,6 +1708,8 @@ export class SimulationEngine {
       world.latestTurnBeat = beat;
       if (!world.turnBeats) world.turnBeats = [];
       world.turnBeats.push(beat);
+
+      world.aiStats.lastStepLatencyMs = Math.max(1, Date.now() - stepStartedAt);
 
       this.syncBranchMeta(managed);
       this.callbacks.onWorldUpdate(world, 'tick_delta');

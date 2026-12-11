@@ -16,6 +16,7 @@ export const celebrityScandalScenario: ScenarioTemplate = {
   weather: 'neon_drizzle',
   startHour: 0,
   maxTicks: 8,
+  domainPackId: 'pr_virality_optics',
   isQuickStarter: true,
   playerRoleName: '公关危机操盘顾问',
   playableRoles: [

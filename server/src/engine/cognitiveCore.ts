@@ -225,6 +225,19 @@ export interface DirectDialogueOptions {
   freshHypocrisyExposure?: HypocrisyExposureEvent | null;
 }
 
+export interface AiDirectorDraft {
+  headline?: string;
+  eventTitle: string;
+  eventDescription: string;
+  vitalDelta: {
+    order: number;
+    trust: number;
+    resources: number;
+    panic: number;
+  };
+  actorIds: string[];
+}
+
 /**
  * CognitiveCore (V2 Causal & Epistemic Architecture)
  *
@@ -251,7 +264,8 @@ export class CognitiveCore {
   public async advanceTick(
     world: WorldState,
     onThoughtStream?: ThoughtStreamCallback,
-    onAsyncDirectorUpdate?: (world: WorldState) => void
+    onAsyncDirectorUpdate?: (world: WorldState) => void,
+    options?: { skipAsyncDirector?: boolean }
   ): Promise<{
     newEvents: WorldEvent[];
     newPosts: SocialPost[];
@@ -297,12 +311,12 @@ export class CognitiveCore {
 
     // ------------------------------------------------------------------------
     // PHASE 2: Select High-Salience Spotlight NPCs for System 2 Deliberation
+    // Run any external-AI NPC deliberations concurrently via Promise.all() to cut step latency!
     // ------------------------------------------------------------------------
     const spotlightCount = world.cognitionMode === 'full_ai' ? 4 : world.cognitionMode === 'hybrid' ? 3 : 3;
     const spotlightNpcs = this.selectSpotlightNpcs(world, spotlightCount);
 
-    for (let i = 0; i < spotlightNpcs.length; i++) {
-      const npc = spotlightNpcs[i];
+    const buildSpotlightInputs = (npc: NpcAgent) => {
       const zone = SpatialEngine.findZoneById(world, npc.zoneId) || world.zones[0];
       const nearbyNpcs = world.npcs.filter((other) => other.id !== npc.id && other.zoneId === npc.zoneId);
 
@@ -328,7 +342,6 @@ export class CognitiveCore {
       const recentWorldUtterances = this.collectWorldUtterances(world);
       const recentWorldMonologues = this.collectWorldMonologues(world);
 
-      const hadWhisper = npc.pendingWhispers.length > 0;
       const deliberationCtx: NpcDeliberationContext = {
         worldTitle: world.title,
         scenarioId: world.scenarioId,
@@ -352,21 +365,56 @@ export class CognitiveCore {
         relevantEpisodes,
       };
 
-      const result = await this.deliberateWithCausalReasoning(
-        world,
-        deliberationCtx,
-        extras,
-        onThoughtStream,
-        {
-          allowExternalAi:
-            world.cognitionMode === 'full_ai'
-              ? i < 2
-              : world.cognitionMode === 'hybrid'
-                ? i === 0 || hadWhisper
-                : false,
-          priority: 'simulation',
+      return { zone, nearbyNpcs, deliberationCtx, extras };
+    };
+
+    const precomputedExternal = new Map<number, LocalDeliberationResult>();
+    if (this.providerManager.canUseExternalAi()) {
+      const externalBatch: Array<{
+        index: number;
+        deliberationCtx: NpcDeliberationContext;
+        extras: LocalDeliberationExtras;
+      }> = [];
+      for (let i = 0; i < spotlightNpcs.length; i++) {
+        const npc = spotlightNpcs[i];
+        const hadWhisper = npc.pendingWhispers.length > 0;
+        const allowExternalAi =
+          world.cognitionMode === 'full_ai'
+            ? i < 2
+            : world.cognitionMode === 'hybrid'
+              ? i === 0 || hadWhisper
+              : false;
+        if (allowExternalAi) {
+          const { deliberationCtx, extras } = buildSpotlightInputs(npc);
+          externalBatch.push({ index: i, deliberationCtx, extras });
         }
-      );
+      }
+      if (externalBatch.length > 0) {
+        const externalResults = await Promise.all(
+          externalBatch.map((item) =>
+            this.deliberateWithCausalReasoning(world, item.deliberationCtx, item.extras, onThoughtStream, {
+              allowExternalAi: true,
+              priority: 'simulation',
+            })
+          )
+        );
+        for (let k = 0; k < externalBatch.length; k++) {
+          precomputedExternal.set(externalBatch[k].index, externalResults[k]);
+        }
+      }
+    }
+
+    for (let i = 0; i < spotlightNpcs.length; i++) {
+      const npc = spotlightNpcs[i];
+      const hadWhisper = npc.pendingWhispers.length > 0;
+      const { nearbyNpcs, deliberationCtx, extras } = buildSpotlightInputs(npc);
+
+      const result =
+        precomputedExternal.get(i) ||
+        (await this.deliberateWithCausalReasoning(world, deliberationCtx, extras, onThoughtStream, {
+          allowExternalAi: false,
+          priority: 'simulation',
+        }));
 
       // Consume pending whisper (strictly private provenance!)
       if (hadWhisper) {
@@ -533,8 +581,10 @@ export class CognitiveCore {
     this.updateMacroVitalsAndFactions(world);
     this.enforceNumericInvariants(world);
     this.detectEmergentTurningPoints(world, tick, newEvents);
-    // Run LLM World Director asynchronously in background so each tick returns in ~2-3s instead of blocking!
-    this.scheduleAiDirectorEvolution(world, tick, newPosts, onAsyncDirectorUpdate);
+    // Run LLM World Director asynchronously only if caller isn't already running it concurrently via Promise.all
+    if (!options?.skipAsyncDirector) {
+      this.scheduleAiDirectorEvolution(world, tick, newPosts, onAsyncDirectorUpdate);
+    }
     this.enforceNumericInvariants(world);
 
     // Sync Temporal GraphRAG
@@ -1298,7 +1348,7 @@ export class CognitiveCore {
           userPrompt,
           jsonMode: true,
           maxTokens: routing?.priority === 'interactive' ? 600 : 380,
-          timeoutMs: routing?.priority === 'interactive' ? 60000 : 55000,
+          timeoutMs: routing?.priority === 'interactive' ? 50000 : 18000,
           priority: routing?.priority || 'simulation',
           sessionKey: ctx.playerMessage ? `chat:${ctx.npc.id}` : `sim:${ctx.npc.id}`,
           onDelta: onThoughtStream
@@ -2134,94 +2184,116 @@ export class CognitiveCore {
    * synthesizes a grounded emergent plot twist & headline every 3 ticks (or right
    * after player dialogue/intervention) directly from recent NPC decisions!
    */
-  private scheduleAiDirectorEvolution(
-    world: WorldState,
-    tick: number,
-    newPosts: SocialPost[],
-    onAsyncDirectorUpdate?: (world: WorldState) => void
-  ): void {
-    if (!this.providerManager.canUseExternalAi()) return;
-    if (this.aiDirectorRunning.has(world.worldId)) return;
-    // Run every 3 ticks (and never on the final tick) so background director calls NEVER collide with serial ACP queues!
-    if (tick % 3 !== 0 || tick >= world.environment.maxTicks) return;
-
-    this.aiDirectorRunning.add(world.worldId);
-    const snapshotPosts = newPosts.slice(0, 4);
-    void this.evolveWorldWithAiDirector(world, tick, snapshotPosts)
-      .then((mutated) => {
-        if (mutated) {
-          this.enforceNumericInvariants(world);
-          onAsyncDirectorUpdate?.(world);
-        }
-      })
-      .catch(() => {
-        // Non-fatal background director pass
-      })
-      .finally(() => {
-        this.aiDirectorRunning.delete(world.worldId);
-      });
+  public shouldRunAiDirector(world: WorldState, nextTick: number): boolean {
+    if (!this.providerManager.canUseExternalAi()) return false;
+    if (this.aiDirectorRunning.has(world.worldId)) return false;
+    return nextTick % 3 === 0 && nextTick < world.environment.maxTicks;
   }
 
-  private async evolveWorldWithAiDirector(
+  /**
+   * Generates a World Director macro evolution draft without mutating `world`,
+   * allowing `SimulationEngine.stepOnce` to run it concurrently with NPC System-2
+   * deliberation via `Promise.all(...)`!
+   */
+  public async generateAiDirectorDraft(
     world: WorldState,
     tick: number,
-    newPosts: SocialPost[]
-  ): Promise<boolean> {
-    if (!this.providerManager.canUseExternalAi()) return false;
+    snapshotPosts?: SocialPost[]
+  ): Promise<AiDirectorDraft | null> {
+    if (!this.providerManager.canUseExternalAi()) return null;
+    if (this.aiDirectorRunning.has(world.worldId)) return null;
 
-    const latestActions = newPosts
-      .slice(0, 4)
-      .map((p) => `${p.authorName}(${p.authorRole}): “${p.content.slice(0, 56)}”`)
-      .join('\n');
-    const latestEvents = world.events
-      .slice(-4)
-      .map((e) => `[${e.clockLabel}] ${e.title}`)
-      .join('；');
+    this.aiDirectorRunning.add(world.worldId);
+    try {
+      const posts = (snapshotPosts && snapshotPosts.length > 0 ? snapshotPosts : world.posts).slice(0, 4);
+      const latestActions = posts
+        .map((p) => `${p.authorName}(${p.authorRole}): “${p.content.slice(0, 56)}”`)
+        .join('\n');
+      const latestEvents = world.events
+        .slice(-4)
+        .map((e) => `[${e.clockLabel}] ${e.title}`)
+        .join('；');
+      const clockLabel = world.environment.clockLabels?.[tick] || world.environment.clockLabel;
+      const { rulesBlock, ledgerLine } = formatInstitutionalPromptBlock(world);
+      const vitalsSnapshot = {
+        order: Math.round(world.environment.vitals.order),
+        trust: Math.round(world.environment.vitals.trust),
+        resources: Math.round(world.environment.vitals.resources),
+        panic: Math.round(world.environment.vitals.panic),
+      };
+      const actorIds = posts.slice(0, 3).map((p) => p.authorId);
 
-    const { rulesBlock, ledgerLine } = formatInstitutionalPromptBlock(world);
-    const aiRes = await this.providerManager.tryExternalGenerate({
-      systemPrompt: [
-        `你是社会沙盘《${world.title}》的世界演化导演（World Director）。根据本幕角色刚做出的真实言行与玩家干预，推演一个紧扣因果的【后续连锁局势演变】。`,
-        rulesBlock,
-        `严禁出现任何模型名称、AI术语或串朝代词（明代严禁用清代「密折」，改用题本/奏本/揭帖/密疏）。严格输出单个 JSON：{ "headline": "28字以内鲜活头条", "eventTitle": "14字以内事件名", "eventDescription": "45-85字具体连锁后果（必须提及刚才行动的角色或地点）", "vitalDelta": { "order": -5..5, "trust": -5..5, "resources": -5..5, "panic": -5..5 } }`,
-      ]
-        .filter(Boolean)
-        .join('\n'),
-      userPrompt: [
-        `当前时刻：${world.environment.clockLabel}（第 ${tick} 幕）`,
-        ledgerLine,
-        `指标：秩序${Math.round(world.environment.vitals.order)} / 信任${Math.round(world.environment.vitals.trust)} / 资源${Math.round(world.environment.vitals.resources)} / 恐慌${Math.round(world.environment.vitals.panic)}`,
-        `本幕刚发生的角色言行：\n${latestActions || '各方暗流涌动'}`,
-        `近期关键脉络：${latestEvents || '无'}`,
-        '请给出紧接其后的真实连锁演化 JSON。',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-      jsonMode: true,
-      maxTokens: 280,
-      timeoutMs: 55000,
-      priority: 'simulation',
-      sessionKey: `director:${world.worldId}`,
-    });
+      const aiRes = await this.providerManager.tryExternalGenerate({
+        systemPrompt: [
+          `你是社会沙盘《${world.title}》的世界演化导演（World Director）。根据本幕角色刚做出的真实言行与玩家干预，推演一个紧扣因果的【后续连锁局势演变】。`,
+          rulesBlock,
+          `严禁出现任何模型名称、AI术语或串朝代词（明代严禁用清代「密折」，改用题本/奏本/揭帖/密疏）。严格输出单个 JSON：{ "headline": "28字以内鲜活头条", "eventTitle": "14字以内事件名", "eventDescription": "45-85字具体连锁后果（必须提及刚才行动的角色或地点）", "vitalDelta": { "order": -5..5, "trust": -5..5, "resources": -5..5, "panic": -5..5 } }`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        userPrompt: [
+          `当前时刻：${clockLabel}（第 ${tick} 幕）`,
+          ledgerLine,
+          `指标：秩序${vitalsSnapshot.order} / 信任${vitalsSnapshot.trust} / 资源${vitalsSnapshot.resources} / 恐慌${vitalsSnapshot.panic}`,
+          `近期角色言行：\n${latestActions || '各方暗流涌动'}`,
+          `近期关键脉络：${latestEvents || '无'}`,
+          '请给出紧接其后的真实连锁演化 JSON。',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        jsonMode: true,
+        maxTokens: 280,
+        timeoutMs: 16000,
+        priority: 'simulation',
+        sessionKey: `director:${world.worldId}`,
+      });
 
-    if (!aiRes) return false;
-    const parsed = extractJsonObject(aiRes.text);
-    if (!parsed || typeof parsed.eventTitle !== 'string' || typeof parsed.eventDescription !== 'string') return false;
+      if (!aiRes) return null;
+      const parsed = extractJsonObject(aiRes.text);
+      if (!parsed || typeof parsed.eventTitle !== 'string' || typeof parsed.eventDescription !== 'string') {
+        return null;
+      }
 
-    const vd = (parsed.vitalDelta as Record<string, unknown>) || {};
+      const vd = (parsed.vitalDelta as Record<string, unknown>) || {};
+      return {
+        headline:
+          typeof parsed.headline === 'string' && parsed.headline.trim().length >= 6
+            ? parsed.headline.trim().slice(0, 42)
+            : undefined,
+        eventTitle: parsed.eventTitle.trim().slice(0, 24),
+        eventDescription: parsed.eventDescription.trim(),
+        vitalDelta: {
+          order: safeClamp(Number(vd.order) || 0, -6, 6, 0),
+          trust: safeClamp(Number(vd.trust) || 0, -6, 6, 0),
+          resources: safeClamp(Number(vd.resources) || 0, -6, 6, 0),
+          panic: safeClamp(Number(vd.panic) || 0, -6, 6, 0),
+        },
+        actorIds,
+      };
+    } finally {
+      this.aiDirectorRunning.delete(world.worldId);
+    }
+  }
+
+  /**
+   * Applies a previously generated World Director macro event draft cleanly onto `world`.
+   */
+  public applyAiDirectorDraft(
+    world: WorldState,
+    tick: number,
+    draft: AiDirectorDraft,
+    newEvents?: WorldEvent[]
+  ): boolean {
     const v = world.environment.vitals;
-    const dOrder = safeClamp(Number(vd.order) || 0, -6, 6, 0);
-    const dTrust = safeClamp(Number(vd.trust) || 0, -6, 6, 0);
-    const dRes = safeClamp(Number(vd.resources) || 0, -6, 6, 0);
-    const dPanic = safeClamp(Number(vd.panic) || 0, -6, 6, 0);
+    const { order: dOrder, trust: dTrust, resources: dRes, panic: dPanic } = draft.vitalDelta;
     v.order = safeClamp(v.order + dOrder, 0, 100, v.order);
     v.trust = safeClamp(v.trust + dTrust, 0, 100, v.trust);
     v.resources = safeClamp(v.resources + dRes, 0, 100, v.resources);
     v.panic = safeClamp(v.panic + dPanic, 0, 100, v.panic);
 
-    if (typeof parsed.headline === 'string' && parsed.headline.trim().length >= 6) {
+    if (draft.headline) {
       const headlineTag = world.theme === 'changan' ? '【风波骤起】' : '【局势突变】';
-      world.environment.headline = `${headlineTag}${parsed.headline.trim().slice(0, 42)}`;
+      world.environment.headline = `${headlineTag}${draft.headline}`;
     }
 
     const ev: WorldEvent = {
@@ -2229,14 +2301,45 @@ export class CognitiveCore {
       tick,
       clockLabel: world.environment.clockLabel,
       kind: 'milestone',
-      title: `局势演化：${parsed.eventTitle.trim().slice(0, 24)}`,
-      description: parsed.eventDescription.trim(),
-      actorIds: newPosts.slice(0, 3).map((p) => p.authorId),
+      title: `局势演化：${draft.eventTitle}`,
+      description: draft.eventDescription,
+      actorIds: draft.actorIds,
       impact: { order: dOrder, trust: dTrust, resources: dRes, panic: dPanic },
       severity: Math.abs(dPanic) >= 4 || Math.abs(dTrust) >= 4 ? 'high' : 'medium',
     };
     world.events.push(ev);
+    if (newEvents) newEvents.push(ev);
+    LocalTemporalGraphRAG.recordEventIntoGraph(world.graph, ev);
+    this.enforceNumericInvariants(world);
+
+    const lastHist = world.vitalsHistory[world.vitalsHistory.length - 1];
+    if (lastHist && lastHist.tick === tick) {
+      lastHist.order = Math.round(v.order);
+      lastHist.trust = Math.round(v.trust);
+      lastHist.resources = Math.round(v.resources);
+      lastHist.panic = Math.round(v.panic);
+      lastHist.morale = Math.round(v.morale);
+    }
     return true;
+  }
+
+  private scheduleAiDirectorEvolution(
+    world: WorldState,
+    tick: number,
+    newPosts: SocialPost[],
+    onAsyncDirectorUpdate?: (world: WorldState) => void
+  ): void {
+    if (!this.shouldRunAiDirector(world, tick)) return;
+    const snapshotPosts = newPosts.slice(0, 4);
+    void this.generateAiDirectorDraft(world, tick, snapshotPosts)
+      .then((draft) => {
+        if (draft && this.applyAiDirectorDraft(world, tick, draft)) {
+          onAsyncDirectorUpdate?.(world);
+        }
+      })
+      .catch(() => {
+        // Non-fatal background director pass
+      });
   }
 
   private enforceNumericInvariants(world: WorldState): void {

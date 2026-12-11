@@ -714,6 +714,7 @@ export interface WorldState {
     system2Calls: number;
     acpCalls: number;
     avgLatencyMs: number;
+    lastStepLatencyMs?: number;
     activeProviderLabel: string;
   };
   // ---- V2 Interactive Gameplay, Causal Confrontations & Multi-Endings ------
@@ -1006,6 +1007,8 @@ export interface AntigravityAcpInfo {
 export interface ProviderConfig {
   activeProvider: ProviderKind;
   cognitionMode: CognitionMode;
+  /** Default true: background simulation steps route to fastModel / low effort while interactive 1v1 & roundtables keep the deep primary model */
+  fastSimulation?: boolean;
   antigravity: {
     binaryPath: string;
     appDataDir: string;
@@ -1019,6 +1022,8 @@ export interface ProviderConfig {
     baseUrl: string;
     apiKey: string;
     model: string;
+    /** Optional faster/cheaper model for background simulation ticks (defaults to `model`) */
+    fastModel?: string;
   };
 }
 
@@ -1059,6 +1064,7 @@ export interface ProviderStatusResponse {
       baseUrl: string;
       hasApiKey: boolean;
       model: string;
+      fastModel?: string;
     };
   };
   acp: AntigravityAcpInfo;

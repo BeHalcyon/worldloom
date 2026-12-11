@@ -1,5 +1,6 @@
 import {
   DOMAIN_LAW_PACKS,
+  type CheckpointForkPayload,
   type ClueItem,
   type CognitionMode,
   type DomainLawPack,
@@ -176,6 +177,16 @@ class BrowserBackend {
       throw new Error(`Scenario '${scenarioId}' not found`);
     }
     const world = this.engine.createWorldFromScenario(scenario);
+    return { world: clone(world) };
+  }
+
+  public async createWorldFromCheckpoint(
+    payload: CheckpointForkPayload
+  ): Promise<{ world: WorldState }> {
+    if (!payload || !payload.scenarioId) {
+      throw new Error('scenarioId is required');
+    }
+    const world = this.engine.createWorldFromCheckpoint(payload);
     return { world: clone(world) };
   }
 

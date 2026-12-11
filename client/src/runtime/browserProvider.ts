@@ -7,7 +7,7 @@ import type {
   ProviderStatusResponse,
 } from '@worldloom/shared';
 import { LocalCognitiveEngine } from '../../../server/src/llm/localCognitive.js';
-import { OpenAICompatAdapter } from '../../../server/src/llm/openaiCompat.js';
+import { OpenAICompatAdapter, formatOpenAICompatError } from '../../../server/src/llm/openaiCompat.js';
 import type { ProviderManager as ServerProviderManager } from '../../../server/src/llm/providerManager.js';
 import type {
   CognitiveRequest,
@@ -23,10 +23,12 @@ const DEMO_LLM_STORAGE_KEY = 'worldloom_demo_llm_config';
 interface PersistedDemoLlmConfig {
   activeProvider?: ProviderKind;
   cognitionMode?: CognitionMode;
+  fastSimulation?: boolean;
   openaiCompat?: {
     baseUrl?: string;
     apiKey?: string;
     model?: string;
+    fastModel?: string;
   };
 }
 
@@ -103,7 +105,10 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
 
   constructor() {
     this.config = this.loadInitialConfig();
-    this.openaiAdapter = new OpenAICompatAdapter(this.config.openaiCompat);
+    this.openaiAdapter = new OpenAICompatAdapter({
+      ...this.config.openaiCompat,
+      fastSimulation: this.config.fastSimulation,
+    });
     this.localEngine = new LocalCognitiveEngine();
   }
 
@@ -111,6 +116,7 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
     const defaults: ProviderConfig = {
       activeProvider: 'local_cognitive',
       cognitionMode: 'hybrid',
+      fastSimulation: true,
       antigravity: {
         binaryPath: 'agy',
         appDataDir: '',
@@ -122,6 +128,7 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
         baseUrl: 'https://api.deepseek.com/v1',
         apiKey: '',
         model: '',
+        fastModel: '',
       },
     };
 
@@ -136,6 +143,7 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
         ...defaults,
         activeProvider: normalizeBrowserProvider(saved.activeProvider),
         cognitionMode: normalizeCognitionMode(saved.cognitionMode),
+        fastSimulation: saved.fastSimulation !== undefined ? Boolean(saved.fastSimulation) : true,
         openaiCompat: {
           baseUrl:
             typeof saved.openaiCompat?.baseUrl === 'string' && saved.openaiCompat.baseUrl.trim()
@@ -143,6 +151,7 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
               : defaults.openaiCompat.baseUrl,
           apiKey: typeof saved.openaiCompat?.apiKey === 'string' ? saved.openaiCompat.apiKey : '',
           model: typeof saved.openaiCompat?.model === 'string' ? saved.openaiCompat.model.trim() : '',
+          fastModel: typeof saved.openaiCompat?.fastModel === 'string' ? saved.openaiCompat.fastModel.trim() : '',
         },
       };
     } catch {
@@ -157,10 +166,12 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
       const payload: PersistedDemoLlmConfig = {
         activeProvider: this.config.activeProvider,
         cognitionMode: this.config.cognitionMode,
+        fastSimulation: this.config.fastSimulation !== false,
         openaiCompat: {
           baseUrl: this.config.openaiCompat.baseUrl,
           apiKey: this.config.openaiCompat.apiKey,
           model: this.config.openaiCompat.model,
+          fastModel: this.config.openaiCompat.fastModel || '',
         },
       };
       storage.setItem(DEMO_LLM_STORAGE_KEY, JSON.stringify(payload));
@@ -225,11 +236,13 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
       config: {
         activeProvider: this.config.activeProvider,
         cognitionMode: this.config.cognitionMode,
+        fastSimulation: this.config.fastSimulation !== false,
         antigravity: { ...this.config.antigravity },
         openaiCompat: {
           baseUrl: this.config.openaiCompat.baseUrl,
           hasApiKey: Boolean(this.config.openaiCompat.apiKey),
           model: this.config.openaiCompat.model,
+          fastModel: this.config.openaiCompat.fastModel || '',
         },
       },
       acp: { ...this.acpInfo },
@@ -248,7 +261,11 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
       return '⚡ 内置零延迟本地因果引擎（浏览器纯前端运行）';
     }
     if (this.config.activeProvider === 'openai_compat' && this.openaiAdapter.isConfigured()) {
-      return `🌐 浏览器直连大模型 (${this.config.openaiCompat.model})`;
+      const primary = this.config.openaiCompat.model || this.config.openaiCompat.fastModel || 'LLM';
+      const fast = this.config.openaiCompat.fastModel?.trim();
+      const dualSuffix =
+        this.config.fastSimulation !== false && fast && fast !== primary ? ` / ⚡${fast}` : '';
+      return `🌐 浏览器直连大模型 (${primary}${dualSuffix})`;
     }
     return '⚡ 内置零延迟本地因果引擎（浏览器纯前端运行）';
   }
@@ -259,6 +276,10 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
     }
     if (patch.cognitionMode) {
       this.config.cognitionMode = normalizeCognitionMode(patch.cognitionMode);
+    }
+    if (patch.fastSimulation !== undefined) {
+      this.config.fastSimulation = Boolean(patch.fastSimulation);
+      this.openaiAdapter.updateOptions({ fastSimulation: this.config.fastSimulation });
     }
     if (patch.openaiCompat) {
       this.config.openaiCompat = {
@@ -272,13 +293,20 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
           patch.openaiCompat.model !== undefined
             ? patch.openaiCompat.model.trim()
             : this.config.openaiCompat.model,
+        fastModel:
+          patch.openaiCompat.fastModel !== undefined
+            ? patch.openaiCompat.fastModel.trim()
+            : this.config.openaiCompat.fastModel,
         // Preserve existing key if UI leaves input blank
         apiKey:
           patch.openaiCompat.apiKey && patch.openaiCompat.apiKey.trim().length > 0
             ? patch.openaiCompat.apiKey.trim()
             : this.config.openaiCompat.apiKey,
       };
-      this.openaiAdapter.updateOptions(this.config.openaiCompat);
+      this.openaiAdapter.updateOptions({
+        ...this.config.openaiCompat,
+        fastSimulation: this.config.fastSimulation,
+      });
     }
 
     this.lastFallbackReason = undefined;
@@ -329,13 +357,15 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
       this.lastFallbackAt = undefined;
       return { response: res };
     } catch (err) {
-      const rawMsg = err instanceof Error ? err.message : String(err);
-      const reason = /timed?\s*out|timeout|abort/i.test(rawMsg)
-        ? `外部大模型响应超时 (${Math.max(1, Math.round((req.timeoutMs || 45000) / 1000))}s)`
-        : `外部大模型调用失败：${rawMsg.slice(0, 120)}`;
+      const reason = formatOpenAICompatError(err, {
+        baseUrl: this.config.openaiCompat.baseUrl,
+        model: this.openaiAdapter.resolveModelForRequest(req.priority),
+        timeoutMs: req.timeoutMs || (req.priority === 'simulation' ? 18000 : 45000),
+        isBrowser: true,
+      });
       this.lastFallbackReason = reason;
       this.lastFallbackAt = Date.now();
-      console.warn('[Worldloom Browser] External AI fallback to local:', rawMsg);
+      console.warn('[Worldloom Browser] External AI fallback to local:', reason);
       return { response: null, fallbackReason: reason };
     }
   }
@@ -366,24 +396,35 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
       };
     }
 
-    const aiRes = await this.openaiAdapter.generate({
-      systemPrompt: '你是 Worldloom 沙盘连接探针，请用一句简短中文（20字以内）确认已就绪。',
-      userPrompt: '回复“织世大脑已连通”并附带一句古风或科幻风格问候。',
-      maxTokens: 80,
-      timeoutMs: 18000,
-      priority: 'interactive',
-    });
+    try {
+      const aiRes = await this.openaiAdapter.generate({
+        systemPrompt: '你是 Worldloom 沙盘连接探针，请用一句简短中文（20字以内）确认已就绪。',
+        userPrompt: '回复“织世大脑已连通”并附带一句古风或科幻风格问候。',
+        maxTokens: 80,
+        timeoutMs: 18000,
+        priority: 'interactive',
+      });
 
-    this.stats.system2Calls += 1;
-    this.stats.totalLatencyMs += aiRes.latencyMs;
+      this.stats.system2Calls += 1;
+      this.stats.totalLatencyMs += aiRes.latencyMs;
 
-    return {
-      ok: true,
-      latencyMs: aiRes.latencyMs,
-      model: aiRes.model || this.getEffectiveEngineLabel(),
-      sample: aiRes.text.slice(0, 120),
-      thoughts: aiRes.thoughts?.slice(0, 120),
-    };
+      return {
+        ok: true,
+        latencyMs: aiRes.latencyMs,
+        model: aiRes.model || this.getEffectiveEngineLabel(),
+        sample: aiRes.text.slice(0, 120),
+        thoughts: aiRes.thoughts?.slice(0, 120),
+      };
+    } catch (err) {
+      throw new Error(
+        formatOpenAICompatError(err, {
+          baseUrl: this.config.openaiCompat.baseUrl,
+          model: this.config.openaiCompat.model,
+          timeoutMs: 18000,
+          isBrowser: true,
+        })
+      );
+    }
   }
 
   public async deliberateNpc(
@@ -418,8 +459,9 @@ export class ProviderManager implements PublicInterface<ServerProviderManager> {
         systemPrompt,
         userPrompt,
         jsonMode: true,
-        maxTokens: 520,
-        timeoutMs: 22000,
+        maxTokens: ctx.playerMessage ? 600 : 380,
+        timeoutMs: ctx.playerMessage ? 45000 : 18000,
+        priority: ctx.playerMessage ? 'interactive' : 'simulation',
         onDelta,
       });
 

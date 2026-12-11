@@ -10,14 +10,14 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-在线即刻体验-f59e0b?style=for-the-badge)](https://behalcyon.github.io/worldloom/)
 [![Scenarios](https://img.shields.io/badge/Built--in-8_Worlds_·_80_NPCs_·_23_Endings-38bdf8?style=for-the-badge)](#worlds)
-[![Logic Audits](https://img.shields.io/badge/Logic_Audits-32%2F32_Passing-10b981?style=for-the-badge)](#architecture)
+[![Logic Audits](https://img.shields.io/badge/Logic_Audits-36%2F36_Passing-10b981?style=for-the-badge)](#architecture)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
 
 <br />
 
 ![Worldloom 织世沙盘主大厅](./docs/screenshots/01-gallery.png)
 
-> **零后端在线试玩**：👉 **[https://behalcyon.github.io/worldloom/](https://behalcyon.github.io/worldloom/)**（内置本地 BDI 认知引擎开箱即用；本地启动或填入 API Key 可无缝升级为真实大模型双系统推演）
+> **零后端在线试玩**：👉 **[https://behalcyon.github.io/worldloom/](https://behalcyon.github.io/worldloom/)**（大厅内置**零门槛真模型高光战报馆**支持任意幕一键接管世界线；内置本地 BDI 引擎开箱即用，也可一键填入 DeepSeek / 硅基流动 / Gemini Flash 等 6 大高速平价预设直连真大模型）
 
 </div>
 
@@ -41,6 +41,8 @@
 ## 🔥 一场真实实测，胜过一千句功能吹嘘
 
 > 以下所有对白、硬账本终盘、结局与 AI 总评均来自本仓库旗舰史实剧本 **《改稻为桑：嘉靖四十年浙江七日》** 在真实大模型（`Antigravity ACP · gemini-4-neon-medium`）下的**三局完整 10 幕实机跑测原稿**，未做任何人工润色。
+>
+> 💡 **零门槛交互式战报馆 & 任意幕一键接管**：无需先填 API Key——打开主大厅或 [GitHub Pages 在线演示](https://behalcyon.github.io/worldloom/) 的 **「真模型高光战报馆」**，即可直接翻阅这三局 `gemini-4-neon-medium` 全程实录、**同室两副面孔对照**与 **AI 逐回成书小说（第 1–2 回）**，并点击任意高光节点的 **「从第 X 幕接管世界线」**，瞬间继承当时的硬账本与态势亲自下场改写结局！
 
 ### 1. 同一批人，换个身份走进去，瞬间两副面孔
 
@@ -219,16 +221,16 @@ flowchart LR
 
 ## 🌍 内置 8 座活态世界 + WorldForge 一句话创世
 
-内置 **8 套原创沙盘、80 位具名原创角色（全员专属矢量立绘、个人前史与恩怨羁绊）、23 种可解锁终局**，覆盖明代史实制度博弈、古代权谋战争、现代职场危机、舆情攻防与极境生存：
+内置 **8 套原创沙盘、80 位具名原创角色（全员专属矢量立绘、个人前史与恩怨羁绊）、23 种可解锁终局**（含 **3 座全套硬账本旗舰剧本**：《改稻为桑》《裁员前夜》《顶流塌房 48 小时》），覆盖明代史实制度博弈、现代职场危机、舆情攻防、古代权谋战争与极境生存：
 
 | 分类 | 剧本名称 | 规模与节奏 | 推荐用途 / 体验看点 |
 |---|---|---|---|
-| **👑 旗舰史实硬账本局** | **改稻为桑：嘉靖四十年浙江七日** | 8 人 · 5 地 · 10 幕 · **4 视角可选** | 胡宗宪 / 海瑞 / 杨金水 / 历史导演；四大实时硬账本与大明制度铁律，最佳标杆体验 |
+| **👑 旗舰史实硬账本局** | **改稻为桑：嘉靖四十年浙江七日** | 8 人 · 5 地 · 10 幕 · **4 视角可选** | 胡宗宪 / 海瑞 / 杨金水 / 历史导演；**大明财政与官场铁律硬账本**（丝绸/余粮/军饷/圣意警觉），最佳标杆体验 |
+| **💼 旗舰职场硬账本局** | **裁员前夜：星云大厦 36 小时** | 12 人 · 7 地 · 24 刻 · **4 视角可选** | 沈致远（战略运营 VP）/ 陆燃（首席架构师）/ 苏婉（高级 HRBP）/ 商业导演；**企业现金流跑道与劳动合规硬账本**，还原真实组织博弈 |
+| **⚡ 旗舰舆情硬账本快局** | **顶流塌房 48 小时：热搜公关战** | 6 人 · 4 地 · 8 幕 · **3 视角可选** | 程岚（铁血公关操盘手）/ 林初夏（手握实锤前女友）/ 吃瓜总导演；**舆情裂变与公关攻防硬账本**、实锤拆谎与危机公关推演 |
 | **⚡ 高能快节奏局** | **深宫毒茶：凤仪宫三日** | 6 人 · 4 地 · 8 幕 · **3 视角可选** | 皇后 / 宠妃 / 太医令；快节奏宫廷暗战、投毒查案与当堂对质 |
-| **⚡ 高能快节奏局** | **顶流塌房 48 小时：热搜公关战** | 6 人 · 4 地 · 8 幕 · **3 视角可选** | 经纪人 / 顶流艺人 / 调查记者；舆情攻防、实锤拆谎与危机公关推演 |
 | **🏛️ 12 人经典群像局** | **赤壁前夜：建安十三年江东三日** | 12 人 · 7 地 · 24 刻 | 柴桑大帐战和之争、主战派与主和派的纵横拉锯 |
 | **🏛️ 12 人经典群像局** | **长安米市：三日风波** | 12 人 · 7 地 · 24 刻 | 粮价暴涨、市井流言传染、商帮囤积与官府平抑博弈 |
-| **💼 12 人经典群像局** | **裁员前夜：星云大厦 36 小时** | 12 人 · 7 地 · 24 刻 | 科技公司隐秘裁员传闻下的高管、核心研发、HR 与自救联盟 |
 | **❄️ 12 人经典群像局** | **霜环七号：极夜庇护所** | 12 人 · 7 地 · 24 刻 | 零下极夜穹顶里的能源配给、秘库悬疑、工团对峙与信任危机 |
 | **🗳️ 12 人经典群像局** | **回声谷：选前谣言风暴** | 12 人 · 7 地 · 24 刻 | 选前 48 小时信息茧房、匿名黑料扩散与舆论阵营撕裂 |
 
@@ -256,7 +258,7 @@ flowchart LR
 ### 方式一：浏览器零安装直试（GitHub Pages）
 
 直接打开 👉 **[https://behalcyon.github.io/worldloom/](https://behalcyon.github.io/worldloom/)**  
-无需后端与账号，纯浏览器内置全套认知沙盘引擎；点击右上角引擎设置可随时填入自己的 OpenAI 兼容 API Key（仅存本机浏览器 `localStorage`）升级为真大模型驱动。
+无需后端与账号，纯浏览器内置全套认知沙盘引擎与 **「真模型高光战报馆」**（可直接阅读 `gemini-4-neon-medium` 三线实录并点击 **「从第 X 幕接管世界线」** 立刻开玩）；点击右上角引擎设置即可一键套用 **DeepSeek（~¥0.15/局）/ 硅基流动（免费额度）/ Gemini 2.5 Flash（免费层）/ 智谱 GLM Flash / OpenRouter** 等高速预设直连真大模型（API Key 仅存本机浏览器 `localStorage`）。
 
 ### 方式二：本地完整版（推荐 · 自动探测本地大模型与完整存档持久化）
 
@@ -275,17 +277,39 @@ npm start
 
 ---
 
-## 🧠 多模型大脑矩阵（零配置能跑，接真大模型更封神）
+## 🧠 多模型大脑矩阵 & V4.5 极速转化三大突破
 
-Worldloom 采用 **System 1（本地高速规则 / BDI-OCEAN 演化）+ System 2（大模型深度心智推理）** 的双系统混合架构，启动时会自动探测你本机已安装的所有 AI 引擎：
+Worldloom 采用 **System 1（本地高速规则 / BDI-OCEAN 演化）+ System 2（大模型深度心智推理）** 的双系统混合架构。在 **V4.5** 中，我们对真实大模型速度、零门槛接入门槛与首次体验转化做了三项核心重构：
+
+1. **⚡ 3 倍提速的双速并行大模型引擎（Dual-Speed Parallel LLM Engine）**  
+   默认开启 `fastSimulation: true` 后，后台幕间推演通过 `Promise.all` **并发调度 NPC 认知决策与世界导演宏观事件**，并自动路由至快模型 / 低思考预算（约 3–10 秒/幕）；而 **1v1 深度私聊、多人圆桌对质、终局毒舌总评与 AI 逐回小说精修** 始终锁定主深度模型，速度与文笔兼得。
+2. **🔌 6 大高速平价真模型一键预设 + 实时测速与清晰诊断**  
+   引擎配置面板内置 **DeepSeek 官方（`~¥0.15/局`）**、**硅基流动 SiliconFlow（注册送免费额度）**、**Google Gemini 2.5 Flash（每日免费层）**、**智谱 GLM Flash（中文免费快模型）**、**OpenRouter** 与 **本地 Ollama** 一键卡片——点击自动填入 Base URL、主模型与幕间快模型，并内置实机延迟测速与一键 CORS / 鉴权错误诊断。
+3. **🎬 零门槛真模型高光战报馆 + 任意幕一键接管世界线**  
+   无需配置 API Key 即可直接在主大厅 / GitHub Pages 浏览真实 `gemini-4-neon-medium` 跑出的**三线 10 幕实录、同室两副面孔对照与 AI 逐回成书第 1–2 回**；在任意高光节点点击 **「从第 X 幕接管世界线」**，立刻带着真实硬账本与关键态势切入沙盘改写命运！
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/22-replay-gallery.png" alt="零门槛真模型高光战报馆与同室两副面孔对照" />
+      <p align="center"><b>① 真模型高光战报馆 & 任意幕接管</b>：零 Key 试读 <code>gemini-4-neon-medium</code> 三线实录、两副面孔对照与 AI 成书第 1–2 回，一键从第 X 幕接管世界线</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/23-fast-provider-presets.png" alt="6大高速平价真模型一键预设与极速幕间双速调度" />
+      <p align="center"><b>② 极速双速调度 + 6 大一键高速预设</b>：开启 3x 极速幕间并行路由，10 秒接入 DeepSeek（~¥0.15/局）、硅基流动、Gemini 2.5 Flash、智谱 GLM Flash、OpenRouter 或 Ollama</p>
+    </td>
+  </tr>
+</table>
+
+启动时还会自动探测你本机已安装的所有 AI 引擎：
 
 | 引擎接入方式 | 触发方式 | 特点与推荐度 |
 |---|---|---|
 | **本地 BDI 认知引擎** | 零配置开箱即用 | 毫秒级响应、零费用、100% 离线，适合快速试跑支线结构与机制 |
 | **Antigravity ACP 本地桥接** | 本机自动探测（默认推荐 `gemini-4-neon-medium`） | **实测体验最佳**，支持深度权谋对话、硬账本演算、多人圆桌与毒舌 AI 总评 |
-| **本地开源模型服务** | 自动探测 `Ollama` / `LM Studio` / `vLLM` / `LocalAI` | 数据完全不出本机，免费跑长篇小说推演 |
+| **6 大高速平价 API 一键预设** | 界面一键填入或 `.env` | **DeepSeek（`~¥0.15/局`）** / **硅基流动（免费额度）** / **Gemini 2.5 Flash（免费层）** / **智谱 GLM Flash** / **OpenRouter**，自带实时测速与双速快慢模型分离 |
+| **本地开源模型服务** | 自动探测 `Ollama` / `LM Studio` / `vLLM` / `LocalAI` | 数据完全不出本机，支持主模型 + 快模型双速配置，免费跑长篇小说推演 |
 | **本地 Agent CLI** | 自动探测 `Claude CLI` / `Codex CLI` | 复用你已登录的本地 CLI 订阅额度 |
-| **任意 OpenAI 兼容 API** | 界面填入或配置 `.env` | 支持 DeepSeek / Kimi / 智谱 / Qwen / OpenAI / OpenRouter 等任意服务商 |
 
 <details>
 <summary><b>查看可选 <code>.env</code> 环境变量配置（均非必填，支持零配置直启）</b></summary>
@@ -322,7 +346,7 @@ HOST=127.0.0.1
 worldloom/
 ├── shared/                     # 前后端共享领域类型 + 四大现实硬规律包 + 迷雾规则 + 小说/简报 Markdown 导出引擎
 ├── server/
-│   ├── src/engine/             # 认知核心、因果剧情、言行反噬账本、蒙特卡洛压测、先知复盘、32 项自动化测试
+│   ├── src/engine/             # 认知核心、因果剧情、言行反噬账本、蒙特卡洛压测、先知复盘、36 项自动化测试
 │   ├── src/graph/              # Local Temporal GraphRAG（零外部依赖本地时序知识图谱）
 │   ├── src/llm/                # Antigravity ACP / 本地 CLI / Ollama / OpenAI 兼容统一调度与热降级
 │   ├── src/scenarios/          # 8 套原创剧本（80 位角色 · 23 种终局）+ WorldForge 一句话创世与长文体检导入
@@ -332,11 +356,11 @@ worldloom/
 └── docs/screenshots/           # 实机高清截图画廊
 ```
 
-我们用 **32 项自动化逻辑、因果与 V4 突破审计测试**（`engine.test.ts` + `logicAudit.test.ts` + `v4Breakthrough.test.ts`）持续守住沙盘底线——不靠口头承诺，每次改动直接跑检验：
+我们用 **36 项自动化逻辑、因果、V4 突破与 V4.5 极速调度审计测试**（`engine.test.ts` 13 + `logicAudit.test.ts` 13 + `v4Breakthrough.test.ts` 10）持续守住沙盘底线——不靠口头承诺，每次改动直接跑检验：
 
 ```bash
 npm run typecheck   # shared / server / client 全量 TypeScript 严格类型校验
-npm test            # 运行 32 项核心引擎、严苛逻辑审计与 V4 六大突破测试（Vitest）
+npm test            # 运行 36 项核心引擎、严苛逻辑审计、V4 突破与 V4.5 双速路由测试（Vitest）
 npm run build       # 构建完整前后端生产包
 npm run build:pages # 构建零后端静态 GitHub Pages 演示包
 ```
@@ -345,6 +369,7 @@ npm run build:pages # 构建零后端静态 GitHub Pages 演示包
 - **0% 复读与反套话校验**：多剧本 24 刻连续演化零精确重复发言、低跨角色开场撞句率、零 AI 技术术语/元信息泄露
 - **反事实分叉与蒙特卡洛压测校验**：平行世界线显著量化分化与不同结局收敛；蒙特卡洛多路概率守恒（`存活 + 崩盘 + 混乱 = 100%`）且最惨失败线可精确复现并钻入救火
 - **V4 迷雾、言行反噬、长文体检与硬规律包校验**：迷雾空间遮蔽与罗生门揭雾回放、跨对象矛盾承诺逐字拆穿、长文防降智审计抽离、多视角换魂与同屏防窥流转，以及四大现实硬规律包数值严格守恒（零 `NaN`/越界/时代穿帮）
+- **V4.5 双速并行路由、高速预设与任意幕接管校验**：`fastSimulation` 后台并行快模型路由与深度对话模型隔离、6 大高速平价预设校验、任意高光幕状态快照接管，以及《裁员前夜》4 视角与企业现金流/劳动合规硬账本完整性审计
 
 ---
 

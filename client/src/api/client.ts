@@ -1,4 +1,5 @@
 import type {
+  CheckpointForkPayload,
   ClueItem,
   CognitionMode,
   DomainLawPack,
@@ -125,6 +126,15 @@ export const api = {
         request<{ world: WorldState }>('/api/worlds', {
           method: 'POST',
           body: JSON.stringify({ scenarioId }),
+        })
+    ),
+  createWorldFromCheckpoint: (payload: CheckpointForkPayload) =>
+    callApi(
+      (b) => b.createWorldFromCheckpoint(payload),
+      () =>
+        request<{ world: WorldState }>('/api/worlds/from-checkpoint', {
+          method: 'POST',
+          body: JSON.stringify(payload),
         })
     ),
   getDomainPacks: () =>

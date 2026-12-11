@@ -3,6 +3,7 @@ import { AlertTriangle, Eye, Flame, Loader2, Lock, Sparkles, Swords, Users, X } 
 import {
   isFogOfWarActive,
   isZoneShrouded,
+  type CheckpointForkPayload,
   type ConfrontationScene,
   type DomainLawPackId,
   type EvidenceConfrontationResponse,
@@ -29,6 +30,7 @@ import { InspectorPanel, type InspectorTab } from './components/InspectorPanel.j
 import { MarkdownExportModal } from './components/MarkdownExportModal.js';
 import { MonteCarloModal } from './components/MonteCarloModal.js';
 import { ProviderSettingsModal } from './components/ProviderSettingsModal.js';
+import { ReplayShowcaseModal } from './components/ReplayShowcaseModal.js';
 import { SaveArchiveModal } from './components/SaveArchiveModal.js';
 import { ScenarioGallery } from './components/ScenarioGallery.js';
 import { StoryBriefingModal } from './components/StoryBriefingModal.js';
@@ -116,6 +118,10 @@ export const App: React.FC = () => {
   const [loadingSaves, setLoadingSaves] = useState(false);
   const [restoringWorld, setRestoringWorld] = useState<boolean>(() => Boolean(getSavedActiveWorldId()));
   const [showProviderSettings, setShowProviderSettings] = useState(false);
+  const [replayModalState, setReplayModalState] = useState<{
+    tab?: 'runs' | 'contrast' | 'novel';
+    runId?: string;
+  } | null>(null);
   const [showStoryBriefing, setShowStoryBriefing] = useState(false);
   const [briefingFirstEntry, setBriefingFirstEntry] = useState(false);
   const [coachDismissed, setCoachDismissed] = useState(false);
@@ -326,6 +332,36 @@ export const App: React.FC = () => {
     setSelectedNpcId(null);
     setInspectorTab('feed');
     setShowStoryBriefing(false);
+  };
+
+  const handleForkReplayCheckpoint = async (payload: CheckpointForkPayload) => {
+    try {
+      const res = await api.createWorldFromCheckpoint(payload);
+      setReplayModalState(null);
+      resetTrackingRefs(res.world);
+      activeWorldIdRef.current = res.world.worldId;
+      persistActiveWorld(res.world.worldId);
+      setUiMode('story');
+      setWorld(res.world);
+      setSelectedNpcId(null);
+      setInspectorTab('feed');
+      setCoachDismissed(false);
+      setBriefingFirstEntry(false);
+      setShowStoryBriefing(false);
+      soundscape.fork();
+      showNotification(
+        `已从高光战报第 ${res.world.environment.tick} 幕接管世界线！`,
+        `${payload.sourceReplayTitle ? `${payload.sourceReplayTitle} · ` : ''}${res.world.environment.clockLabel}`,
+        'success'
+      );
+    } catch (err) {
+      showNotification(
+        '接管世界线失败',
+        err instanceof Error ? err.message : String(err),
+        'crisis'
+      );
+      throw err;
+    }
   };
 
   const handleOpenSaveArchive = async () => {
@@ -726,7 +762,21 @@ export const App: React.FC = () => {
           onOpenSaveArchive={() => void handleOpenSaveArchive()}
           onOpenWorldForge={() => setShowWorldForge(true)}
           onOpenProviderSettings={() => setShowProviderSettings(true)}
+          onOpenReplayGallery={(opts) => setReplayModalState(opts || { tab: 'runs' })}
+          onForkReplayCheckpoint={handleForkReplayCheckpoint}
         />
+        {replayModalState && (
+          <ReplayShowcaseModal
+            initialTab={replayModalState.tab}
+            initialRunId={replayModalState.runId}
+            onClose={() => setReplayModalState(null)}
+            onForkCheckpoint={handleForkReplayCheckpoint}
+            onOpenProviderSettings={() => {
+              setReplayModalState(null);
+              setShowProviderSettings(true);
+            }}
+          />
+        )}
         {showSaveArchive && (
           <SaveArchiveModal
             savedWorlds={savedWorlds}

@@ -15,7 +15,7 @@ import { AntigravityCliAdapter } from './antigravityCli.js';
 import { LocalCliAdapter } from './localCliAdapter.js';
 import { LocalCognitiveEngine } from './localCognitive.js';
 import { discoverLocalModelsAndClis } from './localDiscovery.js';
-import { OpenAICompatAdapter } from './openaiCompat.js';
+import { OpenAICompatAdapter, formatOpenAICompatError } from './openaiCompat.js';
 import type { CognitiveRequest, CognitiveResponse, NpcDeliberationContext, NpcDeliberationResult } from './types.js';
 
 function extractJsonObject(raw: string): Record<string, unknown> | null {
@@ -64,6 +64,7 @@ export class ProviderManager {
     this.config = {
       activeProvider: explicitProvider || (envHasLlm ? 'openai_compat' : 'local_cognitive'),
       cognitionMode: (process.env.WORLDLOOM_COGNITION_MODE as CognitionMode) || 'hybrid',
+      fastSimulation: process.env.WORLDLOOM_FAST_SIM !== 'false',
       antigravity: {
         binaryPath: process.env.AGY_BINARY_PATH || 'agy',
         appDataDir: process.env.AGY_APP_DATA_DIR || '',
@@ -79,6 +80,7 @@ export class ProviderManager {
         baseUrl: process.env.LLM_BASE_URL || 'http://127.0.0.1:11434/v1',
         apiKey: process.env.LLM_API_KEY || '',
         model: process.env.LLM_MODEL_NAME || '',
+        fastModel: process.env.LLM_FAST_MODEL_NAME || '',
       },
     };
 
@@ -101,7 +103,10 @@ export class ProviderManager {
     this.claudeAdapter = new LocalCliAdapter('claude_cli', 'claude');
     this.codexAdapter = new LocalCliAdapter('codex_cli', 'codex');
 
-    this.openaiAdapter = new OpenAICompatAdapter(this.config.openaiCompat);
+    this.openaiAdapter = new OpenAICompatAdapter({
+      ...this.config.openaiCompat,
+      fastSimulation: this.config.fastSimulation,
+    });
     this.localEngine = new LocalCognitiveEngine();
   }
 
@@ -161,8 +166,12 @@ export class ProviderManager {
           baseUrl: liveLocal.baseUrl,
           apiKey: '',
           model: liveLocal.models[0],
+          fastModel: this.config.openaiCompat.fastModel || '',
         };
-        this.openaiAdapter.updateOptions(this.config.openaiCompat);
+        this.openaiAdapter.updateOptions({
+          ...this.config.openaiCompat,
+          fastSimulation: this.config.fastSimulation,
+        });
       } else if (acpInfo.authenticated) {
         this.config.activeProvider = 'antigravity_acp';
       } else if (disc.detectedEnvProviders.length > 0) {
@@ -172,8 +181,12 @@ export class ProviderManager {
           baseUrl: envP.suggestedBaseUrl,
           apiKey: process.env[envP.envVar] || '',
           model: envP.suggestedModel,
+          fastModel: this.config.openaiCompat.fastModel || '',
         };
-        this.openaiAdapter.updateOptions(this.config.openaiCompat);
+        this.openaiAdapter.updateOptions({
+          ...this.config.openaiCompat,
+          fastSimulation: this.config.fastSimulation,
+        });
       } else {
         this.config.activeProvider = 'local_cognitive';
       }
@@ -248,11 +261,13 @@ export class ProviderManager {
       config: {
         activeProvider: this.config.activeProvider,
         cognitionMode: this.config.cognitionMode,
+        fastSimulation: this.config.fastSimulation !== false,
         antigravity: { ...this.config.antigravity },
         openaiCompat: {
           baseUrl: this.config.openaiCompat.baseUrl,
           hasApiKey: Boolean(this.config.openaiCompat.apiKey),
           model: this.config.openaiCompat.model,
+          fastModel: this.config.openaiCompat.fastModel || '',
         },
       },
       acp,
@@ -291,9 +306,13 @@ export class ProviderManager {
         const isLocal =
           this.config.openaiCompat.baseUrl.includes('127.0.0.1') ||
           this.config.openaiCompat.baseUrl.includes('localhost');
+        const primary = this.config.openaiCompat.model || this.config.openaiCompat.fastModel || 'LLM';
+        const fast = this.config.openaiCompat.fastModel?.trim();
+        const dualSuffix =
+          this.config.fastSimulation !== false && fast && fast !== primary ? ` / ⚡${fast}` : '';
         return isLocal
-          ? `🟢 本地大模型 (${this.config.openaiCompat.model})`
-          : `外部大模型 (${this.config.openaiCompat.model})`;
+          ? `🟢 本地大模型 (${primary}${dualSuffix})`
+          : `外部大模型 (${primary}${dualSuffix})`;
       }
       return '⚡ 本地 BDI 认知引擎（免授权）';
     }
@@ -306,6 +325,10 @@ export class ProviderManager {
       this.userLockedProvider = true;
     }
     if (patch.cognitionMode) this.config.cognitionMode = patch.cognitionMode;
+    if (patch.fastSimulation !== undefined) {
+      this.config.fastSimulation = Boolean(patch.fastSimulation);
+      this.openaiAdapter.updateOptions({ fastSimulation: this.config.fastSimulation });
+    }
 
     if (patch.antigravity) {
       if (patch.antigravity.model !== undefined || patch.antigravity.effort !== undefined) {
@@ -332,13 +355,28 @@ export class ProviderManager {
       this.config.openaiCompat = {
         ...this.config.openaiCompat,
         ...patch.openaiCompat,
+        baseUrl:
+          patch.openaiCompat.baseUrl !== undefined
+            ? patch.openaiCompat.baseUrl.trim()
+            : this.config.openaiCompat.baseUrl,
+        model:
+          patch.openaiCompat.model !== undefined
+            ? patch.openaiCompat.model.trim()
+            : this.config.openaiCompat.model,
+        fastModel:
+          patch.openaiCompat.fastModel !== undefined
+            ? patch.openaiCompat.fastModel.trim()
+            : this.config.openaiCompat.fastModel,
         // Preserve existing API key if UI sends empty string when not updating key
         apiKey:
           patch.openaiCompat.apiKey && patch.openaiCompat.apiKey.trim().length > 0
             ? patch.openaiCompat.apiKey.trim()
             : this.config.openaiCompat.apiKey,
       };
-      this.openaiAdapter.updateOptions(this.config.openaiCompat);
+      this.openaiAdapter.updateOptions({
+        ...this.config.openaiCompat,
+        fastSimulation: this.config.fastSimulation,
+      });
     }
 
     this.lastFallbackReason = undefined;
@@ -414,23 +452,36 @@ export class ProviderManager {
               ? 'Codex CLI'
               : '外部大模型';
 
+    if (provider === 'openai_compat') {
+      return formatOpenAICompatError(err, {
+        baseUrl: this.config.openaiCompat.baseUrl,
+        model: this.openaiAdapter.resolveModelForRequest(req.priority),
+        timeoutMs: req.timeoutMs || (req.priority === 'simulation' ? 18000 : 45000),
+        isBrowser: false,
+      });
+    }
+
     if (/timed?\s*out|timeout|abort/i.test(rawMsg)) {
       const msMatch = rawMsg.match(/after\s+(\d+)\s*ms/i);
       const timeoutMs = msMatch
         ? Number(msMatch[1])
-        : req.timeoutMs || (req.priority === 'simulation' ? 22000 : 60000);
+        : req.timeoutMs || (req.priority === 'simulation' ? 18000 : 50000);
       const sec = Math.max(1, Math.round(timeoutMs / 1000));
       if (provider === 'antigravity_acp') {
-        return `Antigravity ACP 响应超时 (${sec}s)，建议在引擎设置切换 gemini-4-hydrogen 或「快速」思考度`;
+        return `Antigravity ACP 响应超时 (${sec}s)，建议在引擎设置切换 gemini-4-hydrogen 或开启「极速幕间调度」`;
       }
       return `${providerName} 响应超时 (${sec}s)，请检查网络或切换更快模型`;
+    }
+
+    if (/429|rate[_\s-]?limit/i.test(rawMsg)) {
+      return `${providerName} 触发限流 (429)，请稍候重试或开启「极速幕间调度」`;
     }
 
     if (/auth|login|unauthenticated|sign in|401|403|api key/i.test(rawMsg)) {
       if (provider === 'antigravity_acp') {
         return 'Antigravity ACP 认证失败，请在引擎设置重新登录授权';
       }
-      return `${providerName} 认证失败，请检查接口密钥或登录状态`;
+      return `${providerName} Key 无效或额度不足，请检查接口密钥或登录状态`;
     }
 
     if (/empty response|返回空/i.test(rawMsg)) {
@@ -459,20 +510,29 @@ export class ProviderManager {
       return { response: null, fallbackReason: reason };
     }
 
+    // Dual-speed routing: when fastSimulation !== false, background `simulation` steps use
+    // `low` effort on ACP/CLI and `openaiCompat.fastModel || model` on OpenAI-compat,
+    // while `interactive` 1v1 chats, roundtables, verdicts & novel writers stay on the deep primary model!
+    const useFastSimEffort = req.priority === 'simulation' && this.config.fastSimulation !== false;
+    const routedReq: CognitiveRequest =
+      useFastSimEffort && !req.effortOverride
+        ? { ...req, effortOverride: 'low' }
+        : req;
+
     try {
       let res: CognitiveResponse;
       if (this.config.activeProvider === 'antigravity_acp') {
-        res = await this.acpClient.generate(req);
+        res = await this.acpClient.generate(routedReq);
         this.stats.acpCalls += 1;
       } else if (this.config.activeProvider === 'antigravity_cli') {
-        res = await this.cliAdapter.generate(req);
+        res = await this.cliAdapter.generate(routedReq);
         this.stats.acpCalls += 1;
       } else if (this.config.activeProvider === 'claude_cli') {
-        res = await this.claudeAdapter.generate(req);
+        res = await this.claudeAdapter.generate(routedReq);
       } else if (this.config.activeProvider === 'codex_cli') {
-        res = await this.codexAdapter.generate(req);
+        res = await this.codexAdapter.generate(routedReq);
       } else if (this.config.activeProvider === 'openai_compat') {
-        res = await this.openaiAdapter.generate(req);
+        res = await this.openaiAdapter.generate(routedReq);
       } else {
         const reason = this.describeUnavailableReason();
         this.lastFallbackReason = reason;
@@ -547,8 +607,8 @@ export class ProviderManager {
         systemPrompt,
         userPrompt,
         jsonMode: true,
-        maxTokens: 520,
-        timeoutMs: ctx.playerMessage ? 60000 : 22000,
+        maxTokens: ctx.playerMessage ? 600 : 380,
+        timeoutMs: ctx.playerMessage ? 50000 : 18000,
         priority: ctx.playerMessage ? 'interactive' : 'simulation',
         sessionKey: ctx.playerMessage ? `chat:${ctx.npc.id}` : `sim:${ctx.npc.id}`,
         onDelta,

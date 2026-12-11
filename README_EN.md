@@ -10,14 +10,14 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Try_in_Browser-f59e0b?style=for-the-badge)](https://behalcyon.github.io/worldloom/)
 [![Scenarios](https://img.shields.io/badge/Built--in-8_Worlds_·_80_Characters_·_23_Endings-38bdf8?style=for-the-badge)](#worlds)
-[![Logic Audits](https://img.shields.io/badge/Logic_Audits-32%2F32_Passing-10b981?style=for-the-badge)](#architecture)
+[![Logic Audits](https://img.shields.io/badge/Logic_Audits-36%2F36_Passing-10b981?style=for-the-badge)](#architecture)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge)](./LICENSE)
 
 <br />
 
 ![Worldloom Scenario Lobby](./docs/screenshots/01-gallery.png)
 
-> **Zero-Backend Live Demo**: 👉 **[https://behalcyon.github.io/worldloom/](https://behalcyon.github.io/worldloom/)** (runs out-of-the-box with a built-in zero-latency BDI-OCEAN engine; connect a local model or OpenAI-compatible API key anytime for full dual-process LLM reasoning)
+> **Zero-Backend Live Demo**: 👉 **[https://behalcyon.github.io/worldloom/](https://behalcyon.github.io/worldloom/)** (browse the zero-barrier **Featured Real-LLM Replay Gallery** & take over any act in 1 click; runs out-of-the-box with a built-in local BDI-OCEAN engine, or plug in 6 1-click fast provider presets like DeepSeek / SiliconFlow / Gemini 2.5 Flash anytime)
 
 </div>
 
@@ -41,6 +41,8 @@ Most "AI roleplay" tools fall apart after ten minutes: NPCs sycophantically bend
 ## 🔥 Real-LLM Proof Beats Feature Buzzwords
 
 > Every quote, hard ledger figure, ending, and AI critique below comes directly from **three complete 10-act playthroughs** of our flagship historical institutional scenario ***Silk Over Rice: Seven Days in Ming Zhejiang (1561)*** (`ming_silk_reform`) running live on **`Antigravity ACP · gemini-4-neon-medium`** — zero hand-editing.
+>
+> 💡 **Zero-Barrier Replay Gallery & 1-Click Act Takeover**: No API key required to experience the real-LLM magic — open the **Featured Real-LLM Replay Gallery** directly from the Lobby or [GitHub Pages Demo](https://behalcyon.github.io/worldloom/) to inspect all 3 `gemini-4-neon-medium` playthroughs, the **Two-Faces Contrast**, and **AI-authored novel Chapters 1–2**, then click **"Take Over From Act X" (`从第 X 幕接管世界线`)** on any milestone to drop straight into the live sandbox with that exact ledger state!
 
 ### 1. Same Room, Same Officials — Change Your Identity, Watch Everyone's Mask Flip
 
@@ -211,16 +213,16 @@ flowchart LR
 
 ## 🌍 8 Built-in Living Worlds + WorldForge One-Sentence Creation
 
-Ships with **8 handcrafted scenarios, 80 distinct characters (bespoke vector portraits, backstories & named bonds), and 23 unlockable endings**:
+Ships with **8 handcrafted scenarios, 80 distinct characters (bespoke vector portraits, backstories & named bonds), and 23 unlockable endings** — now featuring **3 full Hard-Ledger flagship scenarios** (*Silk Over Rice*, *Eve of Layoffs*, and *48-Hour Celebrity PR Meltdown*):
 
 | Tier | Scenario | Scale & Pace | Highlights |
 |---|---|---|---|
-| **👑 Flagship Institutional** | **Silk Over Rice: 1561 Ming Zhejiang** (`改稻为桑`) | 8 NPCs · 5 Zones · 10 Acts · **4 Roles** | Hu Zongxian / Hai Rui / Yang Jinshui / Director; 4 real-time Hard Ledger counters & Ming court politics |
+| **👑 Flagship Hard-Ledger** | **Silk Over Rice: 1561 Ming Zhejiang** (`改稻为桑`) | 8 NPCs · 5 Zones · 10 Acts · **4 Roles** | Hu Zongxian / Hai Rui / Yang Jinshui / Director; **Ming Fiscal & Court Hard Ledger** (silk, grain, payroll, imperial alert) |
+| **💼 Flagship Hard-Ledger Epic** | **Eve of Layoffs: Nebula Tower 36h** (`裁员前夜`) | 12 NPCs · 7 Zones · 24 Ticks · **4 Roles** | Shen Zhiyuan (Strategy & Ops VP) / Lu Ran (Chief Architect) / Su Wan (Sr. HRBP) / Director; **Corporate Runway & Labor Hard Ledger** |
+| **⚡ Fast Hard-Ledger Flagship** | **48-Hour Celebrity PR Meltdown** (`顶流塌房 48 小时`) | 6 NPCs · 4 Zones · 8 Acts · **3 Roles** | Cheng Lan (Crisis PR Strategist) / Lin Chuxia (Ex-Partner with Receipts) / Director; **PR Virality & Optics Hard Ledger** |
 | **⚡ High-Tension Fast Run** | **Poisoned Tea in Fengyi Palace** (`深宫毒茶`) | 6 NPCs · 4 Zones · 8 Acts · **3 Roles** | Empress / Consort / Imperial Physician; palace intrigue, clue-gathering & courtroom showdowns |
-| **⚡ High-Tension Fast Run** | **48-Hour Celebrity PR Meltdown** (`顶流塌房 48 小时`) | 6 NPCs · 4 Zones · 8 Acts · **3 Roles** | Manager / Idol / Investigative Reporter; viral scandal war-room & crisis communications |
 | **🏛️ 12-NPC Epic** | **Eve of Red Cliffs (208 AD)** (`赤壁前夜`) | 12 NPCs · 7 Zones · 24 Ticks | War vs. surrender factions in Jiangdong before the Battle of Red Cliffs |
 | **🏛️ 12-NPC Epic** | **Chang'an Grain Market Crisis** (`长安米市`) | 12 NPCs · 7 Zones · 24 Ticks | Merchant hoarding, street rumor contagion & Tang dynasty market stabilization |
-| **💼 12-NPC Epic** | **Eve of Layoffs: Nebula Tower 36h** (`裁员前夜`) | 12 NPCs · 7 Zones · 24 Ticks | Tech company restructuring leaks, execs, core engineers, HR & unionizing staff |
 | **❄️ 12-NPC Epic** | **Frost Ring Seven: Polar Shelter** (`霜环七号`) | 12 NPCs · 7 Zones · 24 Ticks | Sub-zero dome rationing, secret vault rumors, miners' guild & survival dilemmas |
 | **🗳️ 12-NPC Epic** | **Echo Valley: Election Rumor Storm** (`回声谷`) | 12 NPCs · 7 Zones · 24 Ticks | Pre-election misinformation cascades, anonymous leaks & polarized coalitions |
 
@@ -248,7 +250,7 @@ Paste a novel premise, real business conflict, historical episode, or policy dil
 ### Option 1: Zero-Install Browser Demo (GitHub Pages)
 
 Open 👉 **[https://behalcyon.github.io/worldloom/](https://behalcyon.github.io/worldloom/)**  
-Runs entirely client-side with zero backend. Click **Engine Settings** in the top bar anytime to plug in your own OpenAI-compatible API key (stored strictly in local browser `localStorage`).
+Runs entirely client-side with zero backend — jump straight into the **Featured Real-LLM Replay Gallery** (explore 3 live `gemini-4-neon-medium` runs and click **"从第 X 幕接管世界线"** to take over any act immediately), or click **Engine Settings** in the top bar to pick from **6 1-click fast & affordable provider presets** (DeepSeek `~¥0.15/run`, SiliconFlow free tier, Gemini 2.5 Flash free tier, Zhipu GLM Flash, OpenRouter; API keys stay strictly in browser `localStorage`).
 
 ### Option 2: Full Local Studio (Recommended — Auto-Discovers Local LLMs & Persistent Saves)
 
@@ -267,17 +269,39 @@ Open **`http://127.0.0.1:4321`**
 
 ---
 
-## 🧠 Multi-Model Brain Matrix (Works Offline, Shines With Real LLMs)
+## 🧠 Multi-Model Brain Matrix & V4.5 Speed & Conversion Breakthroughs
 
-Worldloom pairs **System 1 (fast local BDI-OCEAN simulation)** with **System 2 (deep LLM reasoning)** and automatically discovers local engines at startup:
+Worldloom pairs **System 1 (fast local BDI-OCEAN simulation)** with **System 2 (deep LLM reasoning)**. **V4.5** delivers three major conversion and speed upgrades so anyone can experience real-LLM narrative depth in seconds:
+
+1. **⚡ 3x Faster Dual-Speed Parallel LLM Engine (`fastSimulation: true`)**  
+   Background acts parallelize NPC deliberation and World Director macro events via `Promise.all` and route them to fast models / low reasoning effort (~3–10s/act), while high-craft **1v1 interrogations, multi-NPC roundtables, AI endgame verdicts, and AI novel chapter polishing** stay pinned to your deep model.
+2. **🔌 6 1-Click Fast & Affordable Provider Presets + Live Latency & CORS Diagnostics**  
+   Pre-configured 1-click cards for **DeepSeek (`~¥0.15/run`)**, **SiliconFlow (free tier)**, **Gemini 2.5 Flash (free tier)**, **Zhipu GLM Flash**, **OpenRouter**, and **Local Ollama** — auto-filling Base URL, deep model, and fast act model with an instant connectivity/latency probe and clear CORS/auth diagnostics.
+3. **🎬 Zero-Barrier Featured Real-LLM Replay Gallery + 1-Click Takeover From Any Act**  
+   Available right on the Lobby and GitHub Pages demo with zero API key needed — browse real `gemini-4-neon-medium` 3-line runs, side-by-side **Two-Faces Contrast**, and **AI-authored novel Chapters 1–2**, then click **"从第 X 幕接管世界线" (Take Over From Act X)** to jump straight into the live simulation from that exact checkpoint!
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/screenshots/22-replay-gallery.png" alt="Featured Real-LLM Replay Gallery and Two-Faces Contrast" />
+      <p align="center"><b>1. Featured Real-LLM Replay Gallery & Act Takeover</b>: Browse real <code>gemini-4-neon-medium</code> 3-line runs, Two-Faces contrast & AI novel Chapters 1–2, then take over from any act in 1 click</p>
+    </td>
+    <td width="50%">
+      <img src="./docs/screenshots/23-fast-provider-presets.png" alt="Dual-Speed Parallel Routing and 6 Fast Provider Presets" />
+      <p align="center"><b>2. 3x Dual-Speed Routing + 6 Fast Provider Presets</b>: Parallel fast-model act routing with 1-click presets for DeepSeek (~¥0.15/run), SiliconFlow, Gemini 2.5 Flash, Zhipu GLM Flash, OpenRouter & Ollama</p>
+    </td>
+  </tr>
+</table>
+
+At local startup, Worldloom also automatically discovers installed engines on your machine:
 
 | Provider | Discovery / Setup | Best For |
 |---|---|---|
 | **Built-in Local BDI Engine** | Zero config, built in | Instant 1ms prototyping, offline branch exploration, zero token cost |
 | **Antigravity ACP Bridge** | Auto-detected locally (defaults to `gemini-4-neon-medium`) | **Flagship narrative depth** — live hard-ledger dialogue, roundtables & AI polish |
-| **Local Open-Weight Servers** | Auto-detects `Ollama` / `LM Studio` / `vLLM` / `LocalAI` | 100% private local novel & strategy simulation |
+| **6 1-Click Fast API Presets** | 1-click in-UI presets or `.env` | **DeepSeek (`~¥0.15/run`)**, **SiliconFlow (free tier)**, **Gemini 2.5 Flash (free tier)**, **Zhipu GLM Flash**, **OpenRouter** with dual-speed model split & instant latency test |
+| **Local Open-Weight Servers** | Auto-detects `Ollama` / `LM Studio` / `vLLM` / `LocalAI` | 100% private local novel & strategy simulation with deep + fast model split |
 | **Local Agent CLIs** | Auto-detects `Claude CLI` / `Codex CLI` | Reusing existing local CLI subscriptions |
-| **Any OpenAI-Compatible API** | In-UI settings or `.env` | DeepSeek, OpenRouter, Kimi, Qwen, OpenAI, etc. |
 
 <details>
 <summary><b>Optional <code>.env</code> Configuration (Zero-Config Works Out of the Box)</b></summary>
@@ -314,7 +338,7 @@ Binds strictly to `127.0.0.1` loopback by default so your private creative draft
 worldloom/
 ├── shared/                     # Shared domain types + 4 Domain Law Packs + Fog rules + Novel & Briefing Markdown engine
 ├── server/
-│   ├── src/engine/             # Cognitive core, causal plot, Promise Hypocrisy, Monte Carlo, OracleAgent, 32 Vitest audits
+│   ├── src/engine/             # Cognitive core, causal plot, Promise Hypocrisy, Monte Carlo, OracleAgent, 36 Vitest audits
 │   ├── src/graph/              # Local Temporal GraphRAG (zero external cloud DB dependency)
 │   ├── src/llm/                # Antigravity ACP / Local CLI / Ollama / OpenAI-compat router & graceful fallback
 │   ├── src/scenarios/          # 8 original scenarios (80 characters · 23 endings) + WorldForge & Manuscript Audit ingestion
@@ -324,11 +348,11 @@ worldloom/
 └── docs/screenshots/           # Verified live UI screenshots
 ```
 
-We enforce simulation rigor with **32 automated logic, causality & V4 breakthrough audits** (`engine.test.ts` + `logicAudit.test.ts` + `v4Breakthrough.test.ts`):
+We enforce simulation rigor with **36 automated logic, causality, V4 breakthrough & V4.5 fast-routing audits** (`engine.test.ts` 13 + `logicAudit.test.ts` 13 + `v4Breakthrough.test.ts` 10):
 
 ```bash
 npm run typecheck   # Full strict TypeScript check across shared / server / client
-npm test            # Run all 32 core engine, ruthless logic audit & V4 breakthrough tests (Vitest)
+npm test            # Run all 36 core engine, ruthless logic audit, V4 & V4.5 breakthrough tests (Vitest)
 npm run build       # Build production full-stack bundle
 npm run build:pages # Build zero-backend GitHub Pages static bundle
 ```

@@ -1,12 +1,16 @@
 /// <reference types="vite/client" />
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Brain,
   CheckCircle2,
   Cpu,
   ExternalLink,
+  Gauge,
   Globe,
   KeyRound,
+  Layers,
+  Lightbulb,
   LogIn,
   Radar,
   RefreshCw,
@@ -17,7 +21,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import type { CognitionMode, ProviderKind, ProviderStatusResponse } from '@worldloom/shared';
+import {
+  FAST_PROVIDER_PRESETS,
+  type CognitionMode,
+  type FastProviderPreset,
+  type ProviderKind,
+  type ProviderStatusResponse,
+} from '@worldloom/shared';
 import { api } from '../api/client.js';
 
 interface Props {
@@ -26,35 +36,33 @@ interface Props {
   onClose: () => void;
 }
 
-const STATIC_DEMO_BYOK_PRESETS = [
-  { label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  { label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash' },
-  { label: 'Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-2.5-flash' },
-  { label: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct' },
-] as const;
-
 function formatAcpModelOptionLabel(modelId: string, displayName: string): string {
   const lower = modelId.toLowerCase();
   if (lower.includes('gemini-4-hydrogen')) {
-    return `${displayName} — ⚡ 极速推荐（2~4秒/轮，连续对话最稳）`;
+    return `${displayName} — 极速推荐（2~4秒/轮，连续对话最稳）`;
   }
   if (lower.includes('gemini-3.8-flash') || lower.includes('gemini-3.7-flash')) {
-    return `${displayName} — ⚡ 极速响应`;
+    return `${displayName} — 极速响应`;
   }
   if (lower.includes('gemini-4-neon')) {
-    return `${displayName} — 🧠 深度推理（较慢，建议配「快速」思考度）`;
+    return `${displayName} — 深度推理（较慢，建议开启极速幕间调度）`;
   }
   if (lower.includes('flash')) {
-    return `${displayName} — ⚡ 极速响应`;
+    return `${displayName} — 极速响应`;
   }
   if (lower.includes('carbon')) {
-    return `${displayName} — ⚖️ 均衡推理`;
+    return `${displayName} — 均衡推理`;
   }
   return `${displayName} (${modelId})`;
 }
 
+function normalizeUrlKey(url: string): string {
+  return url.trim().replace(/\/+$/, '').toLowerCase();
+}
+
 export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onClose }) => {
   const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
+  const apiKeyInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeProvider, setActiveProvider] = useState<ProviderKind>(() => {
     const initial = status?.config.activeProvider || 'local_cognitive';
@@ -65,6 +73,9 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
   });
   const [cognitionMode, setCognitionMode] = useState<CognitionMode>(
     status?.config.cognitionMode || 'hybrid'
+  );
+  const [fastSimulation, setFastSimulation] = useState<boolean>(
+    status?.config.fastSimulation !== false
   );
   const [binaryPath, setBinaryPath] = useState(status?.config.antigravity.binaryPath || 'agy');
   const [appDataDir, setAppDataDir] = useState(status?.config.antigravity.appDataDir || '');
@@ -80,10 +91,23 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
   );
   const [apiKey, setApiKey] = useState('');
   const [llmModel, setLlmModel] = useState(status?.config.openaiCompat.model || '');
+  const [fastModel, setFastModel] = useState(status?.config.openaiCompat.fastModel || '');
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(() => {
+    const cur = normalizeUrlKey(status?.config.openaiCompat.baseUrl || '');
+    if (!cur) return null;
+    return FAST_PROVIDER_PRESETS.find((p) => normalizeUrlKey(p.baseUrl) === cur)?.id || null;
+  });
 
   const [busy, setBusy] = useState(false);
   const [testingAi, setTestingAi] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    latencyMs?: number;
+    model?: string;
+    sample?: string;
+    error?: string;
+  } | null>(null);
   const [oauthUrl, setOauthUrl] = useState<string | null>(null);
   const [oauthCode, setOauthCode] = useState('');
 
@@ -165,33 +189,52 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
     }
   };
 
-  const activateStaticByok = () => {
+  const activateOpenAiByok = () => {
     setActiveProvider('openai_compat');
     if (cognitionMode === 'local') {
       setCognitionMode('hybrid');
     }
   };
 
-  const applyStaticPreset = (presetBaseUrl: string, presetModel: string) => {
-    setBaseUrl(presetBaseUrl);
-    setLlmModel(presetModel);
-    activateStaticByok();
+  const applyFastPreset = (preset: FastProviderPreset) => {
+    setSelectedPresetId(preset.id);
+    setBaseUrl(preset.baseUrl);
+    setLlmModel(preset.defaultModel);
+    setFastModel(preset.fastModel);
+    activateOpenAiByok();
+    setTestResult(null);
+    setFeedback(
+      preset.id === 'ollama'
+        ? `已填入「${preset.name}」配置（主模型 ${preset.defaultModel} · 快模型 ${preset.fastModel}），本地服务无需 API Key，点击保存或实测即可。`
+        : `已填入「${preset.name}」高速配置（主模型 ${preset.defaultModel} · 快模型 ${preset.fastModel}），请粘贴 API Key 后点击「实测当前大模型连通与速度」。`
+    );
+    window.requestAnimationFrame(() => {
+      apiKeyInputRef.current?.focus();
+    });
   };
+
+  const selectedPreset =
+    FAST_PROVIDER_PRESETS.find((p) => p.id === selectedPresetId) ||
+    FAST_PROVIDER_PRESETS.find((p) => normalizeUrlKey(p.baseUrl) === normalizeUrlKey(baseUrl)) ||
+    null;
 
   const buildConfigPatch = () =>
     isStaticDemo
       ? {
           activeProvider,
           cognitionMode,
+          fastSimulation,
           openaiCompat: {
             baseUrl: baseUrl.trim(),
             apiKey: apiKey.trim(),
             model: llmModel.trim(),
+            fastModel: fastModel.trim() || undefined,
           },
         }
       : {
           activeProvider,
           cognitionMode,
+          fastSimulation,
           antigravity: {
             binaryPath,
             appDataDir,
@@ -201,9 +244,10 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
             fastSimulationModel,
           },
           openaiCompat: {
-            baseUrl,
-            apiKey,
-            model: llmModel,
+            baseUrl: baseUrl.trim(),
+            apiKey: apiKey.trim(),
+            model: llmModel.trim(),
+            fastModel: fastModel.trim() || undefined,
           },
         };
 
@@ -272,21 +316,215 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
 
   const handleTestLiveAi = async () => {
     setTestingAi(true);
-    setFeedback('正在向当前大模型发送实测探针，请稍候（约 2–5 秒）…');
+    setTestResult(null);
+    setFeedback('正在向当前大模型发送实测探针，请稍候（约 2–6 秒）…');
     try {
-      // Save current model/effort first so the test runs against the selected model!
+      // Save current model/effort/fastModel first so the test runs against the selected model!
       const updated = await api.updateProviderConfig(buildConfigPatch());
       onUpdated(updated);
       const res = await api.testProvider();
-      setFeedback(
-        `✅ 实测连通成功！模型：${res.model} · 耗时 ${(res.latencyMs / 1000).toFixed(2)}s · 实测回复：“${res.sample}”`
-      );
+      const latencyMs = Math.round(res.latencyMs);
+      setTestResult({
+        ok: true,
+        latencyMs,
+        model: res.model,
+        sample: res.sample,
+      });
+      setFeedback(null);
     } catch (err) {
-      setFeedback(`❌ 实测失败：${err instanceof Error ? err.message : String(err)}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      setTestResult({
+        ok: false,
+        error: msg,
+      });
+      setFeedback(null);
     } finally {
       setTestingAi(false);
     }
   };
+
+  const renderFastPresetGrid = () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+        <span
+          style={{
+            fontSize: 12,
+            color: '#F3D28B',
+            fontWeight: 700,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+          }}
+        >
+          <Zap size={13} color="#E8BE76" />
+          一键填入高速平价真模型（~3–6 秒/步）
+        </span>
+        <span style={{ fontSize: 10.8, color: '#8F9BB0' }}>
+          点选即自动填入 Base URL、主模型与幕间快模型并定位 API Key
+        </span>
+      </div>
+
+      <div
+        data-testid="fast-provider-preset-grid"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: 7,
+        }}
+      >
+        {FAST_PROVIDER_PRESETS.map((preset) => {
+          const isSelected = selectedPreset?.id === preset.id;
+          return (
+            <div
+              key={preset.id}
+              role="button"
+              tabIndex={0}
+              data-testid={`fast-preset-${preset.id}`}
+              onClick={() => applyFastPreset(preset)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  applyFastPreset(preset);
+                }
+              }}
+              style={{
+                padding: '8px 10px',
+                borderRadius: 9,
+                cursor: 'pointer',
+                background: isSelected
+                  ? 'linear-gradient(145deg, rgba(212, 163, 89, 0.2), rgba(16, 22, 34, 0.92))'
+                  : 'rgba(10, 14, 22, 0.72)',
+                border: `1px solid ${isSelected ? '#E8BE76' : 'rgba(232, 223, 200, 0.14)'}`,
+                boxShadow: isSelected ? '0 0 0 1px rgba(232, 190, 118, 0.28)' : 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 5,
+                transition: 'border-color 0.15s ease, background 0.15s ease',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <strong style={{ fontSize: 12.2, color: isSelected ? '#FAF3E3' : '#E3EAF5' }}>
+                  {preset.name}
+                </strong>
+                {preset.recommended && (
+                  <span
+                    className="pill"
+                    style={{
+                      fontSize: 9.8,
+                      padding: '1px 6px',
+                      borderColor: 'rgba(232, 190, 118, 0.55)',
+                      background: 'rgba(212, 163, 89, 0.16)',
+                      color: '#F3D28B',
+                    }}
+                  >
+                    推荐
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                <span
+                  className="pill mono"
+                  style={{
+                    fontSize: 9.8,
+                    padding: '1px 6px',
+                    borderColor: 'rgba(75, 163, 155, 0.45)',
+                    background: 'rgba(75, 163, 155, 0.12)',
+                    color: '#9BE3DC',
+                  }}
+                >
+                  {preset.speedLabel}
+                </span>
+                <span
+                  className="pill"
+                  style={{
+                    fontSize: 9.8,
+                    padding: '1px 6px',
+                    borderColor: 'rgba(212, 163, 89, 0.38)',
+                    background: 'rgba(212, 163, 89, 0.1)',
+                    color: '#EED29A',
+                  }}
+                >
+                  {preset.costLabel}
+                </span>
+                <span
+                  className="pill"
+                  style={{
+                    fontSize: 9.8,
+                    padding: '1px 6px',
+                    borderColor: preset.browserDirectCors
+                      ? 'rgba(75, 163, 155, 0.38)'
+                      : 'rgba(224, 90, 71, 0.38)',
+                    color: preset.browserDirectCors ? '#8EE0D8' : '#FFB0A3',
+                  }}
+                >
+                  {preset.browserDirectCors ? '浏览器直连' : '仅本地后端'}
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  fontSize: 10.4,
+                  color: '#8F9BB0',
+                }}
+              >
+                <span
+                  className="mono"
+                  style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                  title={`${preset.defaultModel}${preset.fastModel !== preset.defaultModel ? ` / 快: ${preset.fastModel}` : ''}`}
+                >
+                  {preset.defaultModel}
+                </span>
+                <a
+                  href={preset.docsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    color: '#E8BE76',
+                    textDecoration: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 3,
+                    flexShrink: 0,
+                  }}
+                >
+                  <span>获取 Key</span>
+                  <ExternalLink size={10} />
+                </a>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {selectedPreset?.freeTierNote && (
+        <div
+          style={{
+            fontSize: 11,
+            color: '#C7D3E5',
+            padding: '6px 9px',
+            borderRadius: 7,
+            background: 'rgba(212, 163, 89, 0.08)',
+            border: '1px solid rgba(212, 163, 89, 0.25)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <Sparkles size={12} color="#E8BE76" style={{ flexShrink: 0 }} />
+          <span>
+            <strong style={{ color: '#F5E4BE' }}>{selectedPreset.name}：</strong>
+            {selectedPreset.freeTierNote}
+          </span>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -417,7 +655,10 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
                         }}
                       >
                         <div>
-                          <strong style={{ fontSize: 12, color: '#8EE0D8' }}>🟢 {srv.name}</strong>
+                          <strong style={{ fontSize: 12, color: '#8EE0D8', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <CheckCircle2 size={12} color="#4BA39B" />
+                            {srv.name}
+                          </strong>
                           <span className="mono" style={{ fontSize: 10.5, color: '#8F9BB0', marginLeft: 8 }}>
                             {srv.baseUrl} · 免授权直连
                           </span>
@@ -508,7 +749,10 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
                   lineHeight: 1.5,
                 }}
               >
-                <strong>💡 为什么内置引擎无需授权就能直接玩，而 Antigravity ACP 需要独立登录？</strong>
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <Lightbulb size={13} color="#E8BE76" />
+                  为什么内置引擎无需授权就能直接玩，而 Antigravity ACP 需要独立登录？
+                </strong>
                 <br />
                 1. <strong>零授权即开即玩</strong>：当前内置的 <strong>本地 BDI-OCEAN 因果认知引擎</strong> 已默认启用（含 48 角色专属语态、防重复、多轮记忆与谎言检测），<strong>完全不需要任何授权或 API Key</strong>。<br />
                 2. 若需外接真实大模型：本机若已登录 <code className="mono">claude</code> / <code className="mono">codex</code> CLI 或启动 Ollama / LM Studio，可在上方一键免额外授权直连；而独立 <code className="mono">agy acp</code> 进程出于安全沙箱隔离不会私自读取 T3 Code 内部凭据，需填自己的 <code className="mono">--app-data-dir</code> 或在终端执行一次 <code className="mono">agy acp --login</code>。
@@ -516,39 +760,100 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
             </div>
           )}
 
-          {/* 2. Dual-Process Mode */}
+          {/* 2. Dual-Process Mode & Dual-Speed Simulation Control */}
           <div className="section-card">
-            <div className="section-title">认知调度模式</div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+            <div className="section-title">认知调度模式与双速提速</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
               {(
                 isStaticDemo
                   ? ([
-                      { id: 'local', title: '⚡ 仅内置本地引擎', desc: '0 延迟、0 配置、0 费用，完整支持因果链、对峙、托梦与多结局' },
-                      { id: 'hybrid', title: '🧠 混合双系统（推荐）', desc: '日常 2.5D 演化走内置引擎，关键对话与深度思考走你配置的大模型 API' },
-                      { id: 'full_ai', title: '🌌 全量自定义大模型', desc: '每刻高活跃角色优先调用下方填写的 OpenAI 兼容 API 进行实时推理' },
+                      { id: 'local', icon: Zap, title: '仅内置本地引擎', desc: '0 延迟、0 配置、0 费用，完整支持因果链、对峙、托梦与多结局' },
+                      { id: 'hybrid', icon: Brain, title: '混合双系统（推荐）', desc: '日常演化走快调度，关键对话与深度思考走你配置的大模型 API' },
+                      { id: 'full_ai', icon: Sparkles, title: '全量自定义大模型', desc: '每刻高活跃角色优先调用下方填写的 OpenAI 兼容 API 进行实时推理' },
                     ] as const)
                   : ([
-                      { id: 'local', title: '⚡ 仅内置本地引擎', desc: '0 延迟、0 授权、0 费用，完整支持因果链、对峙、托梦与多结局' },
-                      { id: 'hybrid', title: '🧠 混合双系统（推荐）', desc: '快节奏 2.5D 演化走本地，关键深度思考优先走已接入的本地大模型 / CLI' },
-                      { id: 'full_ai', title: '🌌 全量外部大模型', desc: '每刻高活跃角色全量调用选定的本地模型 / CLI 进行实时流式推理' },
+                      { id: 'local', icon: Zap, title: '仅内置本地引擎', desc: '0 延迟、0 授权、0 费用，完整支持因果链、对峙、托梦与多结局' },
+                      { id: 'hybrid', icon: Brain, title: '混合双系统（推荐）', desc: '快节奏演化与关键深度思考均衡调度，响应流畅兼顾深度' },
+                      { id: 'full_ai', icon: Sparkles, title: '全量外部大模型', desc: '每刻高活跃角色全量调用选定的本地模型 / API / CLI 实时推理' },
                     ] as const)
-              ).map((m) => (
+              ).map((m) => {
+                const ModeIcon = m.icon;
+                return (
+                  <div
+                    key={m.id}
+                    onClick={() => setCognitionMode(m.id)}
+                    style={{
+                      padding: '9px 10px',
+                      borderRadius: 8,
+                      cursor: 'pointer',
+                      background: cognitionMode === m.id ? 'rgba(212,163,89,0.14)' : 'rgba(10,14,20,0.65)',
+                      border: `1px solid ${cognitionMode === m.id ? '#E8BE76' : 'var(--border-subtle)'}`,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontWeight: 700,
+                        fontSize: 12,
+                        marginBottom: 3,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        color: cognitionMode === m.id ? '#FAF3E3' : '#DDE5F2',
+                      }}
+                    >
+                      <ModeIcon size={13} color={cognitionMode === m.id ? '#E8BE76' : '#8EE0D8'} />
+                      {m.title}
+                    </div>
+                    <div style={{ fontSize: 10.8, color: '#9BA4B5', lineHeight: 1.45 }}>{m.desc}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Prominent Dual-Speed Fast Simulation Toggle */}
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 9,
+                padding: '9px 11px',
+                borderRadius: 9,
+                cursor: 'pointer',
+                background: fastSimulation
+                  ? 'linear-gradient(120deg, rgba(75, 163, 155, 0.14), rgba(212, 163, 89, 0.08))'
+                  : 'rgba(10, 14, 22, 0.65)',
+                border: `1px solid ${
+                  fastSimulation ? 'rgba(75, 163, 155, 0.5)' : 'var(--border-subtle)'
+                }`,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={fastSimulation}
+                onChange={(e) => setFastSimulation(e.target.checked)}
+                data-testid="provider-fast-sim-toggle"
+                style={{ marginTop: 3, accentColor: '#4BA39B', cursor: 'pointer' }}
+              />
+              <div style={{ fontSize: 11.6, lineHeight: 1.5, color: '#EDE5D2' }}>
                 <div
-                  key={m.id}
-                  onClick={() => setCognitionMode(m.id)}
                   style={{
-                    padding: '9px 10px',
-                    borderRadius: 8,
-                    cursor: 'pointer',
-                    background: cognitionMode === m.id ? 'rgba(212,163,89,0.14)' : 'rgba(10,14,20,0.65)',
-                    border: `1px solid ${cognitionMode === m.id ? '#E8BE76' : 'var(--border-subtle)'}`,
+                    fontWeight: 700,
+                    color: fastSimulation ? '#9BE3DC' : '#D4DFEE',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
                   }}
                 >
-                  <div style={{ fontWeight: 700, fontSize: 12, marginBottom: 3 }}>{m.title}</div>
-                  <div style={{ fontSize: 10.8, color: '#9BA4B5', lineHeight: 1.45 }}>{m.desc}</div>
+                  <Gauge size={13} color={fastSimulation ? '#4BA39B' : '#9BA4B5'} />
+                  极速幕间调度（后台幕自动用快模型/低思考提速 3 倍，私聊与圆桌保持深度模型）
                 </div>
-              ))}
-            </div>
+                <div style={{ color: '#9BA6B8', fontSize: 10.8, marginTop: 2 }}>
+                  {fastSimulation
+                    ? '已开启（推荐）：后台幕间推演并行调用快模型/低思考（约 3–10 秒/幕），1v1 私聊、多人对质、终局判词与小说成书保持主深度模型。'
+                    : '已关闭：后台幕间推演与所有互动统一使用主模型与主思考深度（单幕耗时更长）。'}
+                </div>
+              </div>
+            </label>
           </div>
 
           {/* 3. Fine-Grained Provider Tabs */}
@@ -557,16 +862,20 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
               <div className="section-title">引擎选择 & OpenAI 兼容 API (BYOK)</div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
                 <button
+                  type="button"
                   className={`btn btn-sm ${activeProvider === 'local_cognitive' ? 'btn-primary' : ''}`}
                   onClick={() => setActiveProvider('local_cognitive')}
                 >
-                  ⚡ 内置本地因果引擎（默认免配）
+                  <Zap size={12} />
+                  内置本地因果引擎（默认免配）
                 </button>
                 <button
+                  type="button"
                   className={`btn btn-sm ${activeProvider === 'openai_compat' ? 'btn-primary' : ''}`}
-                  onClick={activateStaticByok}
+                  onClick={activateOpenAiByok}
                 >
-                  🔑 自定义 OpenAI 兼容 API (BYOK)
+                  <KeyRound size={12} />
+                  自定义 OpenAI 兼容 API (BYOK)
                 </button>
               </div>
 
@@ -587,91 +896,101 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
                 >
                   <Zap size={14} color="#4BA39B" style={{ flexShrink: 0 }} />
                   <span>
-                    当前选用内置零延迟本地因果引擎，无需 API Key 即可直接畅玩；若想升级为实时大模型对话，直接填写下方配置即可自动切换。
+                    当前选用内置零延迟本地因果引擎，无需 API Key 即可直接畅玩；点选下方任意一家高速平价真模型预设并填入 Key 即可 10 秒升级。
                   </span>
                 </div>
               )}
 
               <div
                 style={{
-                  padding: '10px 12px',
+                  padding: '11px 12px',
                   borderRadius: 9,
                   background: 'rgba(10, 14, 20, 0.62)',
                   border: `1px solid ${activeProvider === 'openai_compat' ? 'rgba(212, 163, 89, 0.48)' : 'var(--border-subtle)'}`,
-                  opacity: activeProvider === 'openai_compat' ? 1 : 0.9,
+                  opacity: activeProvider === 'openai_compat' ? 1 : 0.94,
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 9,
+                  gap: 11,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                  <span style={{ fontSize: 11.2, color: '#C2CCE0', fontWeight: 600 }}>常用接口速填：</span>
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    {STATIC_DEMO_BYOK_PRESETS.map((preset) => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        className="btn btn-sm"
-                        style={{ padding: '2px 8px', fontSize: 10.8 }}
-                        onClick={() => applyStaticPreset(preset.baseUrl, preset.model)}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {renderFastPresetGrid()}
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
                   <div style={{ gridColumn: '1 / -1' }}>
                     <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
-                      API Base URL（支持 DeepSeek / OpenRouter / Gemini / 硅基流动等 OpenAI 兼容接口）
+                      API Base URL（支持 DeepSeek / 硅基流动 / Gemini / 智谱 / OpenRouter 等 OpenAI 兼容接口）
                     </label>
                     <input
                       className="input mono"
+                      data-testid="provider-base-url-input"
                       value={baseUrl}
                       onChange={(e) => {
                         setBaseUrl(e.target.value);
-                        activateStaticByok();
+                        setSelectedPresetId(null);
+                        activateOpenAiByok();
                       }}
                       placeholder="https://api.deepseek.com/v1"
                     />
                   </div>
-                  <div>
+                  <div style={{ gridColumn: '1 / -1' }}>
                     <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
                       <KeyRound size={11} style={{ marginRight: 4 }} />
-                      API Key（仅存于本机浏览器 localStorage）
+                      API Key（仅存于本机浏览器 localStorage，绝不上传至任何中转服务器）
                     </label>
                     <input
+                      ref={apiKeyInputRef}
                       className="input mono"
+                      data-testid="provider-api-key-input"
                       type="password"
                       value={apiKey}
                       onChange={(e) => {
                         setApiKey(e.target.value);
-                        activateStaticByok();
+                        activateOpenAiByok();
                       }}
                       placeholder={
                         status?.config.openaiCompat.hasApiKey
                           ? '已保存在浏览器 localStorage（留空则沿用原密钥）'
-                          : '粘贴你的 sk-... 密钥'
+                          : selectedPreset
+                            ? `粘贴你的 ${selectedPreset.apiKeyHint} 密钥`
+                            : '粘贴你的 sk-... 密钥'
                       }
                     />
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>模型名称</label>
+                    <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
+                      主模型名称（私聊 / 圆桌 / 小说）
+                    </label>
                     <input
                       className="input mono"
+                      data-testid="provider-model-input"
                       value={llmModel}
                       onChange={(e) => {
                         setLlmModel(e.target.value);
-                        activateStaticByok();
+                        activateOpenAiByok();
                       }}
                       placeholder="如 deepseek-chat / gemini-2.5-flash"
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
+                      <Layers size={11} style={{ marginRight: 4 }} />
+                      幕间推演快模型（留空则同主模型）
+                    </label>
+                    <input
+                      className="input mono"
+                      data-testid="provider-fast-model-input"
+                      value={fastModel}
+                      onChange={(e) => {
+                        setFastModel(e.target.value);
+                        activateOpenAiByok();
+                      }}
+                      placeholder="如 deepseek-chat / Qwen/Qwen2.5-72B-Instruct"
                     />
                   </div>
                 </div>
 
                 <div style={{ fontSize: 10.8, color: '#8F9BB0', lineHeight: 1.45 }}>
-                  说明：请求由浏览器直接发往上述地址（需服务商支持浏览器 CORS）；若未填密钥或网络超时，将自动无感回落至内置本地因果引擎。
+                  说明：请求由浏览器直接发往上述地址（推荐标注「浏览器直连」的服务商）；若未填密钥或网络超时，将自动无感回落至内置本地因果引擎。
                 </div>
               </div>
             </div>
@@ -681,8 +1000,8 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
                 {(
                   [
-                    { id: 'local_cognitive', label: '⚡ 内置本地认知引擎' },
-                    { id: 'openai_compat', label: 'Ollama / LM Studio / OpenAI 接口' },
+                    { id: 'local_cognitive', label: '内置本地认知引擎' },
+                    { id: 'openai_compat', label: '高速平价 API / Ollama (BYOK)' },
                     { id: 'claude_cli', label: 'Claude Code CLI' },
                     { id: 'codex_cli', label: 'Codex CLI' },
                     { id: 'antigravity_acp', label: 'Antigravity ACP' },
@@ -691,18 +1010,24 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
                 ).map((p) => (
                   <button
                     key={p.id}
+                    type="button"
                     className={`btn btn-sm ${activeProvider === p.id ? 'btn-primary' : ''}`}
                     onClick={() => setActiveProvider(p.id)}
                   >
+                    {p.id === 'local_cognitive' && <Zap size={12} />}
+                    {p.id === 'openai_compat' && <KeyRound size={12} />}
                     {p.label}
                   </button>
                 ))}
               </div>
 
               {activeProvider === 'local_cognitive' && (
-                <div style={{ fontSize: 12, color: '#A4AEC0', display: 'flex', alignItems: 'center', gap: 8, padding: '6px 2px' }}>
-                  <Zap size={15} color="#4BA39B" />
-                  内置本地 BDI-OCEAN 因果认知引擎无需任何外部网络与登录授权，支持 48 位独立角色语态、信息隔离、多轮记忆与对峙，开箱即玩。
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+                  <div style={{ fontSize: 12, color: '#A4AEC0', display: 'flex', alignItems: 'center', gap: 8, padding: '6px 2px' }}>
+                    <Zap size={15} color="#4BA39B" style={{ flexShrink: 0 }} />
+                    内置本地 BDI-OCEAN 因果认知引擎无需任何外部网络与登录授权，开箱即玩；若想 10 秒接入真实大模型，可直接点选下方任一高速平价预设：
+                  </div>
+                  {renderFastPresetGrid()}
                 </div>
               )}
 
@@ -931,37 +1256,133 @@ export const ProviderSettingsModal: React.FC<Props> = ({ status, onUpdated, onCl
               )}
 
               {activeProvider === 'openai_compat' && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
-                      API Base URL（Ollama 默认 http://127.0.0.1:11434/v1，LM Studio 默认 http://127.0.0.1:1234/v1，本地地址留空 Key 即可）
-                    </label>
-                    <input className="input mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
-                      <KeyRound size={11} style={{ marginRight: 4 }} />
-                      API Key（本地服务可留空）
-                    </label>
-                    <input
-                      className="input mono"
-                      type="password"
-                      value={apiKey}
-                      onChange={(e) => setApiKey(e.target.value)}
-                      placeholder="本地 Ollama / LM Studio 无需填写"
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>模型名称</label>
-                    <input
-                      className="input mono"
-                      value={llmModel}
-                      onChange={(e) => setLlmModel(e.target.value)}
-                      placeholder="如 qwen2.5:7b / deepseek-r1:8b"
-                    />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
+                  {renderFastPresetGrid()}
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 9 }}>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
+                        API Base URL（支持 DeepSeek / 硅基流动 / Gemini / 智谱 / OpenRouter / 本地 Ollama）
+                      </label>
+                      <input
+                        className="input mono"
+                        data-testid="provider-base-url-input"
+                        value={baseUrl}
+                        onChange={(e) => {
+                          setBaseUrl(e.target.value);
+                          setSelectedPresetId(null);
+                        }}
+                      />
+                    </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
+                        <KeyRound size={11} style={{ marginRight: 4 }} />
+                        API Key（本地 Ollama / LM Studio 可留空）
+                      </label>
+                      <input
+                        ref={apiKeyInputRef}
+                        className="input mono"
+                        data-testid="provider-api-key-input"
+                        type="password"
+                        value={apiKey}
+                        onChange={(e) => setApiKey(e.target.value)}
+                        placeholder={
+                          status?.config.openaiCompat.hasApiKey
+                            ? '已保存在本机配置（留空则沿用原密钥）'
+                            : selectedPreset
+                              ? selectedPreset.apiKeyHint
+                              : '粘贴 API Key（本地 Ollama 无需填写）'
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
+                        主模型名称（私聊 / 圆桌 / 小说）
+                      </label>
+                      <input
+                        className="input mono"
+                        data-testid="provider-model-input"
+                        value={llmModel}
+                        onChange={(e) => setLlmModel(e.target.value)}
+                        placeholder="如 deepseek-chat / qwen2.5:14b"
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, color: '#A4AEC0', marginBottom: 4 }}>
+                        <Layers size={11} style={{ marginRight: 4 }} />
+                        幕间推演快模型（留空则同主模型）
+                      </label>
+                      <input
+                        className="input mono"
+                        data-testid="provider-fast-model-input"
+                        value={fastModel}
+                        onChange={(e) => setFastModel(e.target.value)}
+                        placeholder="如 deepseek-chat / Qwen/Qwen2.5-72B-Instruct"
+                      />
+                    </div>
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Enhanced Test-Connection Result Banner */}
+          {testResult && (
+            <div
+              data-testid="provider-test-result"
+              style={{
+                padding: '10px 12px',
+                borderRadius: 9,
+                background: testResult.ok ? 'rgba(75, 163, 155, 0.14)' : 'rgba(224, 90, 71, 0.13)',
+                border: `1px solid ${testResult.ok ? 'rgba(75, 163, 155, 0.55)' : 'rgba(224, 90, 71, 0.5)'}`,
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 9,
+              }}
+            >
+              {testResult.ok ? (
+                <CheckCircle2 size={16} color="#4BA39B" style={{ flexShrink: 0, marginTop: 1 }} />
+              ) : (
+                <AlertTriangle size={16} color="#FF8E7E" style={{ flexShrink: 0, marginTop: 1 }} />
+              )}
+              <div style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {testResult.ok ? (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <strong className="mono" style={{ fontSize: 12.5, color: '#9BE3DC' }}>
+                        连通成功 · 耗时 {testResult.latencyMs}ms
+                        {typeof testResult.latencyMs === 'number' && testResult.latencyMs >= 1000
+                          ? ` (${(testResult.latencyMs / 1000).toFixed(2)}s)`
+                          : ''}
+                      </strong>
+                      {testResult.model && (
+                        <span
+                          className="pill mono"
+                          style={{
+                            fontSize: 10.2,
+                            borderColor: 'rgba(75, 163, 155, 0.45)',
+                            color: '#D9F7F3',
+                          }}
+                        >
+                          {testResult.model}
+                        </span>
+                      )}
+                    </div>
+                    {testResult.sample && (
+                      <div style={{ fontSize: 11.6, color: '#DCE9E7', lineHeight: 1.5 }}>
+                        实测回复：「{testResult.sample}」
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <strong style={{ fontSize: 12.4, color: '#FFD2CA' }}>连通失败 · 诊断与排查建议</strong>
+                    <div style={{ fontSize: 11.6, color: '#FFB8AC', lineHeight: 1.55, overflowWrap: 'anywhere' }}>
+                      {testResult.error}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           )}
 

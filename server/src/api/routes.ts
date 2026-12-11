@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import {
   DOMAIN_LAW_PACKS,
+  type CheckpointForkPayload,
   type CognitionMode,
   type DomainLawPackId,
   type HotSeatPlayer,
@@ -248,6 +249,20 @@ export function createApiRouter(deps: {
     }
     const world = engine.createWorldFromScenario(scenario);
     res.json({ world });
+  });
+
+  router.post('/worlds/from-checkpoint', (req, res) => {
+    try {
+      const payload = req.body as CheckpointForkPayload;
+      if (!payload || !payload.scenarioId) {
+        res.status(400).json({ error: 'scenarioId is required' });
+        return;
+      }
+      const world = engine.createWorldFromCheckpoint(payload);
+      res.json({ world });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   router.get('/worlds/:worldId', (req, res) => {

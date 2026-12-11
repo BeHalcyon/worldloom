@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   DOMAIN_LAW_PACKS,
+  FAST_PROVIDER_PRESETS,
   buildNovelChapterMarkdown,
   buildRashomonRevealTimeline,
   buildSituationBriefingMarkdown,
@@ -14,10 +15,12 @@ import {
   isFogOfWarActive,
   isNpcVisibleToPlayer,
   isZoneShrouded,
+  type CheckpointForkPayload,
   type DomainLawPackId,
   type HotSeatPlayer,
   type WorldState,
 } from '@worldloom/shared';
+import { OpenAICompatAdapter, formatOpenAICompatError } from '../llm/openaiCompat.js';
 import { ProviderManager } from '../llm/providerManager.js';
 import { getScenarioById } from '../scenarios/index.js';
 import { WorldForge, auditAndIngestDocument } from '../scenarios/worldForge.js';
@@ -778,6 +781,468 @@ describe('Worldloom V4 Breakthrough Verification Suite (All 6 Breakthroughs)', (
     expect(cleared.domainPackId).toBe('none');
     expect(cleared.scenarioLedger).toBeUndefined();
     expect(cleared.institutionalRules).toBeUndefined();
+
+    engine.disposeAll();
+  });
+});
+
+describe('Worldloom V4.5 Verification Suite (Fast Providers, Dual-Speed Parallelism, Checkpoint Takeover & Flagship Ledgers)', () => {
+  // ==========================================================================
+  // V4.5 #1: Curated Fast Provider Presets & Actionable Chinese Error Diagnostics
+  // ==========================================================================
+  it('V4.5 #1: validates all 6 curated FAST_PROVIDER_PRESETS, CORS flags & formatOpenAICompatError diagnostics', async () => {
+    expect(FAST_PROVIDER_PRESETS.length).toBe(6);
+    expect(FAST_PROVIDER_PRESETS.map((p) => p.id)).toEqual([
+      'deepseek',
+      'siliconflow',
+      'gemini_flash',
+      'zhipu_glm',
+      'openrouter',
+      'ollama',
+    ]);
+
+    const byId = new Map(FAST_PROVIDER_PRESETS.map((p) => [p.id, p]));
+    for (const preset of FAST_PROVIDER_PRESETS) {
+      expect(preset.name.trim().length).toBeGreaterThan(2);
+      expect(preset.badge.trim().length).toBeGreaterThan(2);
+      expect(preset.baseUrl).toMatch(/^https?:\/\/.+/);
+      expect(preset.defaultModel.trim().length).toBeGreaterThan(2);
+      expect(preset.fastModel.trim().length).toBeGreaterThan(2);
+      expect(preset.speedLabel.trim().length).toBeGreaterThan(2);
+      expect(preset.costLabel.trim().length).toBeGreaterThan(2);
+      expect(preset.apiKeyHint.trim().length).toBeGreaterThan(2);
+      expect(preset.docsUrl).toMatch(/^https:\/\/.+/);
+    }
+
+    // Verified browser-direct CORS flags: 5 cloud providers support direct browser fetch, local Ollama does not
+    for (const corsId of ['deepseek', 'siliconflow', 'gemini_flash', 'zhipu_glm', 'openrouter']) {
+      expect(byId.get(corsId)?.browserDirectCors, `Expected ${corsId}.browserDirectCors=true`).toBe(true);
+    }
+    expect(byId.get('ollama')?.browserDirectCors).toBe(false);
+    expect(byId.get('deepseek')?.recommended).toBe(true);
+    expect(byId.get('siliconflow')?.recommended).toBe(true);
+    expect(byId.get('gemini_flash')?.recommended).toBe(true);
+
+    // formatOpenAICompatError actionable Chinese diagnostics across all failure classes
+    const authErr = formatOpenAICompatError(new Error('HTTP 401 unauthorized invalid_api_key'), {
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+      isBrowser: false,
+    });
+    expect(authErr).toContain('API Key 无效或额度不足');
+
+    const rateErr = formatOpenAICompatError(new Error('HTTP 429 rate_limit exceeded'), {
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      model: 'deepseek-ai/DeepSeek-V3',
+      isBrowser: false,
+    });
+    expect(rateErr).toContain('触发限流 (HTTP 429)');
+
+    const abortErr = new Error('The operation was aborted');
+    abortErr.name = 'AbortError';
+    const timeoutMsg = formatOpenAICompatError(abortErr, {
+      baseUrl: 'https://api.deepseek.com/v1',
+      timeoutMs: 18000,
+      isBrowser: false,
+    });
+    expect(timeoutMsg).toContain('请求超时 (18s)');
+    expect(timeoutMsg).toContain('DeepSeek');
+
+    const browserCorsMsg = formatOpenAICompatError(new TypeError('Failed to fetch'), {
+      baseUrl: 'https://api.openai.com/v1',
+      isBrowser: true,
+    });
+    expect(browserCorsMsg).toContain('浏览器 CORS 拦截或网络不可达');
+    expect(browserCorsMsg).toContain('DeepSeek');
+
+    const localConnRefused = formatOpenAICompatError(new Error('fetch failed ECONNREFUSED 127.0.0.1:11434'), {
+      baseUrl: 'http://127.0.0.1:11434/v1',
+      isBrowser: false,
+    });
+    expect(localConnRefused).toContain('无法连接本地模型服务');
+    expect(localConnRefused).toContain('Ollama');
+
+    // Already-diagnosed error strings pass through untouched without double wrapping
+    const alreadyDiagnosed = '触发限流 (HTTP 429)，请稍候重试或改用快模型';
+    expect(formatOpenAICompatError(new Error(alreadyDiagnosed))).toBe(alreadyDiagnosed);
+
+    // Verify OpenAICompatAdapter HTTP status formatting (401 & 404) through mocked fetch
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const adapter = new OpenAICompatAdapter({
+        baseUrl: 'https://api.deepseek.com/v1',
+        apiKey: 'sk-invalid',
+        model: 'deepseek-chat',
+        fastModel: 'deepseek-chat',
+        fastSimulation: true,
+      });
+
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: 'Incorrect API key provided' } }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      await expect(
+        adapter.generate({
+          systemPrompt: 'sys',
+          userPrompt: 'usr',
+          priority: 'interactive',
+        })
+      ).rejects.toThrow(/API Key 无效或额度不足 \(HTTP 401\)/);
+
+      fetchSpy.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { message: 'model not found' } }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+      await expect(
+        adapter.generate({
+          systemPrompt: 'sys',
+          userPrompt: 'usr',
+          priority: 'interactive',
+        })
+      ).rejects.toThrow(/接口路径或模型名「deepseek-chat」不存在 \(HTTP 404\)/);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  // ==========================================================================
+  // V4.5 #2: Dual-Speed fastSimulation Routing & Parallel stepOnce Concurrency
+  // ==========================================================================
+  it('V4.5 #2: routes simulation vs interactive models via fastSimulation and executes stepOnce LLM calls concurrently with lastStepLatencyMs', async () => {
+    // 2a. Unit-level OpenAICompatAdapter dual-speed model resolution
+    const dualAdapter = new OpenAICompatAdapter({
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      apiKey: 'sk-sf-test',
+      model: 'deepseek-ai/DeepSeek-V3',
+      fastModel: 'Qwen/Qwen2.5-72B-Instruct',
+      fastSimulation: true,
+    });
+    expect(dualAdapter.isConfigured()).toBe(true);
+    expect(dualAdapter.resolveModelForRequest('simulation')).toBe('Qwen/Qwen2.5-72B-Instruct');
+    expect(dualAdapter.resolveModelForRequest('interactive')).toBe('deepseek-ai/DeepSeek-V3');
+    expect(dualAdapter.resolveModelForRequest(undefined)).toBe('deepseek-ai/DeepSeek-V3');
+
+    dualAdapter.updateOptions({ fastSimulation: false });
+    expect(dualAdapter.resolveModelForRequest('simulation')).toBe('deepseek-ai/DeepSeek-V3');
+
+    // 2b. End-to-end ProviderManager dual-speed routing + parallel stepOnce overlap proof
+    const providerManager = new ProviderManager();
+    providerManager.updateConfig({
+      activeProvider: 'openai_compat',
+      cognitionMode: 'full_ai',
+      fastSimulation: true,
+      openaiCompat: {
+        baseUrl: 'https://api.siliconflow.cn/v1',
+        apiKey: 'sk-sf-mock-key',
+        model: 'deepseek-ai/DeepSeek-V3',
+        fastModel: 'Qwen/Qwen2.5-72B-Instruct',
+      },
+    });
+
+    const status = providerManager.getStatus();
+    expect(status.config.fastSimulation).toBe(true);
+    expect(status.config.openaiCompat.model).toBe('deepseek-ai/DeepSeek-V3');
+    expect(status.config.openaiCompat.fastModel).toBe('Qwen/Qwen2.5-72B-Instruct');
+    expect(status.effectiveEngine).toContain('deepseek-ai/DeepSeek-V3');
+    expect(status.effectiveEngine).toContain('Qwen/Qwen2.5-72B-Instruct');
+
+    const engine = new SimulationEngine(
+      providerManager,
+      {
+        onWorldUpdate: () => {},
+        onThoughtStream: () => {},
+        onNotification: () => {},
+      },
+      { storeDir: V4_TEST_STORE_DIR }
+    );
+
+    const observedModelsByPriority: Array<{ model: string }> = [];
+    let inFlight = 0;
+    let maxConcurrent = 0;
+    let totalStepCalls = 0;
+    const perCallDelayMs = 180;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      const parsedBody = JSON.parse(String(init?.body || '{}')) as { model?: string; messages?: Array<{ content?: string }> };
+      const requestedModel = String(parsedBody.model || '');
+      observedModelsByPriority.push({ model: requestedModel });
+
+      inFlight += 1;
+      maxConcurrent = Math.max(maxConcurrent, inFlight);
+      totalStepCalls += 1;
+
+      await new Promise((resolve) => setTimeout(resolve, perCallDelayMs));
+      inFlight -= 1;
+
+      const sysContent = String(parsedBody.messages?.[0]?.content || '');
+      const isDirectorPrompt = /导演|宏观|headline|macroEvent/i.test(sysContent);
+      const replyJson = isDirectorPrompt
+        ? JSON.stringify({
+            headline: '【浙西夜风】分水堤巡逻加紧，布政使司与织造局暗通款曲',
+            eventTitle: '夜巡截获粮船密信',
+            eventDescription: '淳安水陆码头夜间截获一封无印粮船调拨单，各方态度骤然紧绷。',
+            vitalDelta: { order: -1, trust: -1, resources: 0, panic: 2 },
+          })
+        : JSON.stringify({
+            observation: '察觉公堂内外暗流涌动，各方口径彼此试探',
+            causalChain: {
+              observedFact: '邻省平价粮尚未抵达，丝绸死单催文又至',
+              motiveEval: '既须保全浙西百姓口粮，又不可落人口实遭严党参劾',
+              strategicChoice: '先稳住局面暗中核对暗账，再择机向总督禀报',
+            },
+            innerMonologue: '这五十万匹丝绸背后藏着毁堤兼并的算盘，眼下须按捺锋芒先查清实据。',
+            chosenAction: 'investigate',
+            publicSpeech: '诸位大人，眼下春荒粮价未稳，改稻为桑须先核清淳安官仓底数方可定夺。',
+            isDeceptive: false,
+            moodDelta: { fear: 1, anger: 1, hope: 2, trust: 0, stress: 2 },
+          });
+
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: replyJson } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    });
+
+    try {
+      // Interactive probe routes to primary deep model; simulation probe routes to fastModel
+      const simRes = await providerManager.tryExternalGenerate({
+        systemPrompt: 'sim',
+        userPrompt: 'sim',
+        priority: 'simulation',
+      });
+      const interactiveRes = await providerManager.tryExternalGenerate({
+        systemPrompt: 'chat',
+        userPrompt: 'chat',
+        priority: 'interactive',
+      });
+      expect(simRes?.model).toBe('Qwen/Qwen2.5-72B-Instruct');
+      expect(interactiveRes?.model).toBe('deepseek-ai/DeepSeek-V3');
+
+      // Disabling fastSimulation routes simulation back to primary deep model
+      providerManager.updateConfig({ fastSimulation: false });
+      const simSlowRes = await providerManager.tryExternalGenerate({
+        systemPrompt: 'sim',
+        userPrompt: 'sim',
+        priority: 'simulation',
+      });
+      expect(simSlowRes?.model).toBe('deepseek-ai/DeepSeek-V3');
+
+      // Re-enable fastSimulation and verify stepOnce runs multiple LLM calls concurrently
+      providerManager.updateConfig({ fastSimulation: true });
+      observedModelsByPriority.length = 0;
+      inFlight = 0;
+      maxConcurrent = 0;
+      totalStepCalls = 0;
+
+      const ming = getScenarioById('ming_silk_reform')!;
+      const world = engine.createWorldFromScenario(ming);
+
+      const t0 = Date.now();
+      const stepped = (await engine.stepOnce(world.worldId))!;
+      const elapsedMs = Date.now() - t0;
+
+      // In full_ai mode, stepOnce fires >= 2 external simulation LLM calls in parallel via Promise.all
+      expect(totalStepCalls).toBeGreaterThanOrEqual(2);
+      expect(maxConcurrent).toBeGreaterThanOrEqual(2);
+      // Wall-clock time MUST overlap rather than serialize (strictly faster than sequential totalStepCalls * perCallDelayMs)
+      expect(elapsedMs).toBeLessThan(totalStepCalls * perCallDelayMs - 40);
+      // All background stepOnce calls routed through fastModel
+      expect(observedModelsByPriority.every((o) => o.model === 'Qwen/Qwen2.5-72B-Instruct')).toBe(true);
+      // lastStepLatencyMs recorded cleanly on world.aiStats
+      expect(typeof stepped.aiStats.lastStepLatencyMs).toBe('number');
+      expect(stepped.aiStats.lastStepLatencyMs!).toBeGreaterThanOrEqual(perCallDelayMs - 25);
+      expect(stepped.aiStats.lastStepLatencyMs!).toBeLessThanOrEqual(elapsedMs + 50);
+    } finally {
+      fetchSpy.mockRestore();
+      engine.disposeAll();
+    }
+  });
+
+  // ==========================================================================
+  // V4.5 #3: Checkpoint Takeover (`engine.createWorldFromCheckpoint`)
+  // ==========================================================================
+  it('V4.5 #3: createWorldFromCheckpoint restores exact tick, clockLabel, persona, povTimeline, vitals, ledger, flags, branchLabel & opening beat', async () => {
+    const { engine } = createV4Harness();
+    const ming = getScenarioById('ming_silk_reform')!;
+
+    const payload: CheckpointForkPayload = {
+      scenarioId: 'ming_silk_reform',
+      roleId: 'role_ming_hairui',
+      tick: 5,
+      headline: '【暗账风暴】淳安毁堤铁证初现，布政使司与织造局急欲切割',
+      vitals: {
+        order: 63,
+        trust: 57,
+        resources: 51,
+        panic: 41,
+        morale: 64,
+      },
+      ledgerValues: {
+        silk_quota: 28,
+        grain_days: 34,
+        war_fund: 62,
+        court_alert: 71,
+      },
+      narrativeFlags: ['dike_defended', 'secret_ledger_seized'],
+      branchLabel: '海瑞第5幕 · 暗账翻盘线',
+      sourceReplayTitle: '海瑞线 · 密疏直奏·严党震动',
+    };
+
+    const world = engine.createWorldFromCheckpoint(payload);
+
+    // Exact tick, clockLabel, headline & playMode
+    expect(world.scenarioId).toBe('ming_silk_reform');
+    expect(world.playMode).toBe('player');
+    expect(world.environment.tick).toBe(5);
+    expect(world.environment.clockLabel).toBe(ming.clockLabels![5]);
+    expect(world.environment.headline).toBe(payload.headline);
+
+    // Role persona, player avatar, POV timeline & auto-bound role mission
+    expect(world.playerPersona?.roleId).toBe('role_ming_hairui');
+    expect(world.playerPersona?.npcId).toBe('npc_hairui');
+    expect(world.playerPersona?.roleName).toBe('海瑞');
+    expect(world.player.name).toBe('海瑞');
+    expect(world.activeMission?.id).toBe('mis_ming_clean_law');
+    expect(world.povTimeline?.length).toBe(1);
+    expect(world.povTimeline![0]).toMatchObject({
+      fromTick: 5,
+      npcId: 'npc_hairui',
+      roleName: '海瑞',
+    });
+
+    // Exact vitals & Hard Ledger restoration
+    expect(world.environment.vitals).toEqual(payload.vitals);
+    const ledgerById = Object.fromEntries((world.scenarioLedger || []).map((item) => [item.id, item.value]));
+    expect(ledgerById).toEqual({
+      silk_quota: 28,
+      grain_days: 34,
+      war_fund: 62,
+      court_alert: 71,
+    });
+
+    // Narrative flags & branch metadata
+    expect(world.narrativeFlags).toEqual(expect.arrayContaining(['dike_defended', 'secret_ledger_seized']));
+    const activeBranch = world.branches.find((b) => b.id === world.activeBranchId)!;
+    expect(activeBranch.label).toBe('海瑞第5幕 · 暗账翻盘线');
+    expect(activeBranch.forkTick).toBe(5);
+    expect(activeBranch.currentTick).toBe(5);
+
+    // Opening TurnBeat & milestone event
+    expect(world.turnBeats?.length).toBe(1);
+    expect(world.latestTurnBeat?.tick).toBe(5);
+    expect(world.latestTurnBeat?.actTitle).toContain('第 5 幕');
+    expect(world.latestTurnBeat?.bridgeFromPrevAct).toContain('海瑞');
+    const milestone = world.events.find((ev) => ev.kind === 'milestone' && ev.tick === 5);
+    expect(milestone).toBeDefined();
+    expect(milestone!.title).toContain('从高光战报第 5 幕接管世界线');
+    expect(milestone!.description).toContain('海瑞');
+
+    // Prior dilemmas before tick 5 are settled so Act 5 takeover flows forward cleanly
+    expect((world.resolvedDilemmas || []).every((d) => d.tick < 5)).toBe(true);
+
+    // Stepping the checkpointed world advances cleanly to Act 6 with bounded ledgers
+    const afterStep = (await engine.stepOnce(world.worldId))!;
+    expect(afterStep.environment.tick).toBe(6);
+    expect(afterStep.environment.clockLabel).toBe(ming.clockLabels![6]);
+    expect(afterStep.aiStats.lastStepLatencyMs).toBeGreaterThanOrEqual(1);
+    assertLedgerBoundedNoNaN(afterStep, 'Checkpoint-Act6');
+
+    // Out-of-bounds tick clamps safely to maxTicks - 1, and unknown scenario throws clean error
+    const clampedWorld = engine.createWorldFromCheckpoint({
+      scenarioId: 'ming_silk_reform',
+      tick: 999,
+    });
+    expect(clampedWorld.environment.tick).toBe(ming.maxTicks - 1);
+    expect(() =>
+      engine.createWorldFromCheckpoint({
+        scenarioId: 'nonexistent_scenario_id',
+        tick: 2,
+      })
+    ).toThrow(/未找到剧本/);
+
+    engine.disposeAll();
+  });
+
+  // ==========================================================================
+  // V4.5 #4: All 3 Flagship Hard-Ledger Scenarios Integrity
+  // ==========================================================================
+  it('V4.5 #4: all 3 flagship Hard-Ledger scenarios (ming_silk_reform, layoff_eve, celebrity_scandal) hydrate domainPackId, 4-item ledger, institutionalRules & 3-4 playableRoles', () => {
+    const { engine } = createV4Harness();
+
+    const flagshipSpecs: Array<{
+      id: string;
+      expectedPackId: DomainLawPackId;
+      expectedLedgerIds: string[];
+      requireTemplateDomainPackId: boolean;
+      expectedRoleCountMin: number;
+      expectedRoleCountMax: number;
+    }> = [
+      {
+        id: 'ming_silk_reform',
+        expectedPackId: 'ming_fiscal_court',
+        expectedLedgerIds: ['silk_quota', 'grain_days', 'war_fund', 'court_alert'],
+        requireTemplateDomainPackId: false,
+        expectedRoleCountMin: 3,
+        expectedRoleCountMax: 4,
+      },
+      {
+        id: 'layoff_eve',
+        expectedPackId: 'corporate_runway_labor',
+        expectedLedgerIds: ['cash_runway', 'prod_stability', 'board_confidence', 'labor_compliance_risk'],
+        requireTemplateDomainPackId: true,
+        expectedRoleCountMin: 4,
+        expectedRoleCountMax: 4,
+      },
+      {
+        id: 'celebrity_scandal',
+        expectedPackId: 'pr_virality_optics',
+        expectedLedgerIds: ['brand_retention', 'public_credibility', 'pr_warchest', 'backlash_heat'],
+        requireTemplateDomainPackId: true,
+        expectedRoleCountMin: 3,
+        expectedRoleCountMax: 4,
+      },
+    ];
+
+    for (const spec of flagshipSpecs) {
+      const template = getScenarioById(spec.id);
+      expect(template, `Missing scenario ${spec.id}`).toBeDefined();
+      if (spec.requireTemplateDomainPackId) {
+        expect(template!.domainPackId).toBe(spec.expectedPackId);
+      }
+
+      const world = engine.createWorldFromScenario(template!);
+      expect(world.domainPackId).toBe(spec.expectedPackId);
+      expect(world.scenarioLedger?.length).toBe(4);
+      expect(world.scenarioLedger!.map((l) => l.id)).toEqual(spec.expectedLedgerIds);
+      expect(world.institutionalRules?.length).toBe(4);
+      assertLedgerBoundedNoNaN(world, `Flagship-${spec.id}`);
+
+      const roles = world.playableRoles || [];
+      expect(roles.length).toBeGreaterThanOrEqual(spec.expectedRoleCountMin);
+      expect(roles.length).toBeLessThanOrEqual(spec.expectedRoleCountMax);
+
+      // Every playable character role npcId must map cleanly to a real NPC in the world
+      const npcIds = new Set(world.npcs.map((n) => n.id));
+      const characterRoles = roles.filter((r) => r.mode === 'role');
+      expect(characterRoles.length).toBeGreaterThanOrEqual(2);
+      for (const role of characterRoles) {
+        expect(role.npcId && npcIds.has(role.npcId), `${spec.id} role ${role.id} npcId=${role.npcId} missing`).toBe(
+          true
+        );
+      }
+      expect(roles.some((r) => r.mode === 'god')).toBe(true);
+    }
+
+    // Also verify layoff_eve preserves 24 ticks with 25 authored 36-hour clockLabels
+    const layoffTemplate = getScenarioById('layoff_eve')!;
+    expect(layoffTemplate.maxTicks).toBe(24);
+    expect(layoffTemplate.clockLabels?.length).toBe(25);
 
     engine.disposeAll();
   });
