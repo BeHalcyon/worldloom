@@ -1397,10 +1397,10 @@ export const StoryStageView: React.FC<Props> = ({
               </div>
             )}
 
-            {/* 2–3 Punchy Causal Change Bullets */}
+            {/* Top 2 Punchy Causal Change Bullets (clean vertical rhythm for lush canvas space) */}
             {latestBeat.changes.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {latestBeat.changes.slice(0, 3).map((ch, idx) => {
+                {latestBeat.changes.slice(0, 2).map((ch, idx) => {
                   const toneStyle = CHANGE_TONE_STYLE[ch.tone] || CHANGE_TONE_STYLE.drama;
                   const matchedActor = world.npcs.find((n) => n.name === ch.actorName);
                   return (
@@ -1664,8 +1664,8 @@ export const StoryStageView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* A1.7. Compact Expandable V4 Status Strips: Promise Credit Ledger + Fog of War Intel Briefing */}
-        {(playerPromises.length > 0 || epistemicIntelLog.length > 0) && (
+        {/* A1.7. Compact Expandable V4 Status Strips: only show Promise Ledger when promises exist, and Fog Intel ONLY when Fog Mode is enabled */}
+        {(playerPromises.length > 0 || (Boolean(world.fogOfWarEnabled) && epistemicIntelLog.length > 0)) && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               {playerPromises.length > 0 && (
@@ -1675,7 +1675,7 @@ export const StoryStageView: React.FC<Props> = ({
                   data-testid="promise-ledger-bar"
                   onClick={() => setPromiseDrawerOpen((v) => !v)}
                   style={{
-                    flex: epistemicIntelLog.length > 0 ? '1 1 220px' : '1 1 100%',
+                    flex: Boolean(world.fogOfWarEnabled) && epistemicIntelLog.length > 0 ? '1 1 220px' : '1 1 100%',
                     justifyContent: 'space-between',
                     padding: '3.5px 9px',
                     fontSize: 11,
@@ -1719,7 +1719,7 @@ export const StoryStageView: React.FC<Props> = ({
                 </button>
               )}
 
-              {epistemicIntelLog.length > 0 && (
+              {Boolean(world.fogOfWarEnabled) && epistemicIntelLog.length > 0 && (
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -1955,8 +1955,8 @@ export const StoryStageView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* A2. Subtle Contextual 1-Line 「本幕行动建议」 Cue Bar (auto-hidden when Hypocrisy Alert occupies slot) */}
-        {!showHypocrisyCard && (
+        {/* A2. Urgent Contextual Cue Bar — ONLY shown when a dilemma is waiting or story is completed (keeps normal stage airy!) */}
+        {!showHypocrisyCard && (Boolean(world.activeDilemma) || world.status === 'completed') && (
           <div className="act-director-hint" data-testid="act-director-hint">
             <span className="act-director-hint-badge">本幕行动建议</span>
             <span className="act-director-hint-text" title={contextualActHint.text}>

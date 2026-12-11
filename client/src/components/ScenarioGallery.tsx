@@ -15,7 +15,6 @@ import {
   Scale,
   ScrollText,
   Sparkles,
-  SplitSquareHorizontal,
   User,
   Users,
   Wand2,
@@ -29,7 +28,7 @@ import type {
 } from '@worldloom/shared';
 import type { SavedWorldItem, ScenarioCardInfo } from '../api/client.js';
 import { SCENARIO_CAST_PREVIEW, SCENARIO_COVER_ART } from '../art/characterArt.js';
-import { DEFAULT_ACT5_FORK_CHECKPOINT, FEATURED_REPLAY_RUNS } from '../data/featuredReplays.js';
+import { DEFAULT_ACT5_FORK_CHECKPOINT } from '../data/featuredReplays.js';
 import { SCENARIO_GUIDES } from '../data/scenarioGuides.js';
 import { CharacterPortrait } from './CharacterPortrait.js';
 
@@ -257,13 +256,13 @@ export const ScenarioGallery: React.FC<Props> = ({
           </div>
         </header>
 
-        {/* Clean Atmospheric Editorial Header */}
-        <section style={{ textAlign: 'center', maxWidth: 780, margin: '0 auto 18px' }}>
+        {/* Clean Atmospheric Editorial Header + Slim 1-Line Discovery Ribbon */}
+        <section style={{ textAlign: 'center', maxWidth: 820, margin: '0 auto 18px' }}>
           <h1
             className="serif"
             style={{
-              margin: '0 0 10px',
-              fontSize: 'clamp(26px, 3vw, 38px)',
+              margin: '0 0 8px',
+              fontSize: 'clamp(26px, 3vw, 37px)',
               lineHeight: 1.2,
               fontWeight: 900,
               letterSpacing: '0.03em',
@@ -276,87 +275,100 @@ export const ScenarioGallery: React.FC<Props> = ({
           </h1>
           <p
             style={{
-              margin: 0,
-              fontSize: 14,
+              margin: '0 0 12px',
+              fontSize: 13.8,
               color: '#A7B2C4',
-              lineHeight: 1.6,
+              lineHeight: 1.55,
               letterSpacing: '0.01em',
             }}
           >
-            不用背规则，每一幕看清变故、找人说话或出招，亲手把故事推向截然不同的结局
+            不用背规则，每一幕看清变故、找人对话或摊牌，打完顺手生成电影海报或小说章节
           </p>
-        </section>
 
-        {/* Element A: Honest Engine Status & Fast BYOK Banner (shown when running in offline/local BDI mode) */}
-        {isOfflineLocalMode && (
-          <section
-            data-testid="offline-upgrade-banner"
+          {/* Single Slim Pill Ribbon — keeps 80%+ of first screen purely on the scenarios */}
+          <div
+            data-testid="featured-replay-strip"
             style={{
-              marginBottom: 14,
-              padding: '11px 16px',
-              borderRadius: 12,
-              background:
-                'linear-gradient(115deg, rgba(75, 163, 155, 0.14) 0%, rgba(16, 22, 33, 0.94) 52%, rgba(212, 163, 89, 0.14) 100%)',
-              border: '1px solid rgba(75, 163, 155, 0.42)',
-              boxShadow: '0 10px 28px rgba(0, 0, 0, 0.34)',
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 14,
+              justifyContent: 'center',
+              gap: 8,
               flexWrap: 'wrap',
+              padding: '6px 12px',
+              borderRadius: 99,
+              background: 'rgba(15, 22, 34, 0.82)',
+              border: '1px solid rgba(212, 163, 89, 0.28)',
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0, flex: '1 1 420px' }}>
-              <div
+            {isOfflineLocalMode && (
+              <span
+                data-testid="offline-upgrade-banner"
                 style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 9,
-                  background: 'rgba(75, 163, 155, 0.18)',
-                  border: '1px solid rgba(75, 163, 155, 0.45)',
-                  display: 'flex',
+                  display: 'inline-flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#8EE0D8',
-                  flexShrink: 0,
+                  gap: 6,
+                  fontSize: 11.8,
+                  color: '#B8C6DA',
                 }}
               >
-                <Zap size={16} />
-              </div>
-              <div style={{ fontSize: 12.4, color: '#E3EAF5', lineHeight: 1.55 }}>
-                当前处于<strong style={{ color: '#9BE3DC' }}>零延迟本地引擎模式</strong>
-                （适合快速体验机制与压力测试）· 10 秒填入{' '}
-                <strong style={{ color: '#F3D28B' }}>DeepSeek / 硅基流动 / Gemini Flash</strong>{' '}
-                即可解锁《大明1566》级真大模型交锋（免费额度或约 ¥0.15/局）
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={onOpenProviderSettings}
-                data-testid="offline-banner-config-btn"
-                style={{ padding: '7px 13px', fontSize: 12.2, fontWeight: 700 }}
-              >
-                <Zap size={13} />
-                配置高速真模型
-              </button>
-              {onOpenReplayGallery && (
+                <span className="live-dot" style={{ background: '#4BA39B' }} />
+                <span>当前为本地演示引擎</span>
                 <button
                   type="button"
-                  className="btn btn-teal btn-sm"
-                  onClick={() => onOpenReplayGallery({ tab: 'runs' })}
-                  data-testid="offline-banner-replays-btn"
-                  style={{ padding: '7px 13px', fontSize: 12.2, fontWeight: 600 }}
+                  className="btn btn-sm btn-primary"
+                  onClick={onOpenProviderSettings}
+                  data-testid="offline-banner-config-btn"
+                  style={{ padding: '3px 10px', fontSize: 11.4, fontWeight: 700, borderRadius: 99 }}
                 >
-                  <Award size={13} />
-                  先看真模型三线战报
+                  <Zap size={11.5} />
+                  10 秒接真模型
                 </button>
-              )}
-            </div>
-          </section>
-        )}
+              </span>
+            )}
+
+            {isOfflineLocalMode && (
+              <span style={{ width: 1, height: 14, background: 'rgba(232, 223, 200, 0.16)' }} />
+            )}
+
+            {onOpenReplayGallery && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                data-testid="open-replay-contrast-btn"
+                onClick={() => onOpenReplayGallery({ tab: 'runs' })}
+                style={{
+                  padding: '3px 10px',
+                  fontSize: 11.8,
+                  color: '#F3D28B',
+                  borderRadius: 99,
+                }}
+              >
+                <Sparkles size={12} color="#E8BE76" />
+                看真模型实测效果 &amp; 小说试读
+              </button>
+            )}
+
+            {onForkReplayCheckpoint && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                data-testid="quick-fork-act5-btn"
+                disabled={forkingAct5}
+                onClick={() => void handleQuickForkAct5()}
+                style={{
+                  padding: '3px 9px',
+                  fontSize: 11.5,
+                  color: '#9BE3DC',
+                  borderRadius: 99,
+                }}
+              >
+                {forkingAct5 ? <Loader2 size={11.5} className="story-spin" /> : <GitBranch size={11.5} />}
+                {forkingAct5 ? '切入中…' : '跳进第 5 幕接管'}
+              </button>
+            )}
+          </div>
+        </section>
 
         {/* Top Quick-Resume Banner (Zero-Scroll Resume of Most Recent Run) */}
         {latestSaved && (
@@ -490,210 +502,6 @@ export const ScenarioGallery: React.FC<Props> = ({
             </div>
           </section>
         )}
-
-        {/* Element B: Featured Real-LLM Replay Showcase Strip */}
-        <section
-          data-testid="featured-replay-strip"
-          style={{
-            marginBottom: 22,
-            padding: '14px 18px',
-            borderRadius: 14,
-            background:
-              'linear-gradient(140deg, rgba(32, 23, 21, 0.96) 0%, rgba(16, 21, 32, 0.98) 54%, rgba(20, 29, 40, 0.96) 100%)',
-            border: '1px solid rgba(212, 163, 89, 0.44)',
-            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(246, 235, 214, 0.06)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 12,
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <Sparkles size={15} color="#E8BE76" />
-              <h2
-                className="serif"
-                style={{ margin: 0, fontSize: 15.5, fontWeight: 900, color: '#FAF3E3', letterSpacing: '0.02em' }}
-              >
-                真大模型三线实测陈列馆 · 《改稻为桑：嘉靖四十年》
-              </h2>
-              <span
-                className="pill mono"
-                style={{
-                  fontSize: 10.5,
-                  borderColor: 'rgba(212, 163, 89, 0.45)',
-                  background: 'rgba(212, 163, 89, 0.12)',
-                  color: '#F3D28B',
-                }}
-              >
-                gemini-4-neon-medium · 实测 0 降级
-              </span>
-            </div>
-            <span style={{ fontSize: 11.5, color: '#9BA6B8' }}>
-              同一套硬账本，扮演不同身份触发截然不同的朝野终局，可任意切入一幕亲自接管
-            </span>
-          </div>
-
-          {/* 3 Real Runs Side-by-Side */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
-              gap: 10,
-            }}
-          >
-            {FEATURED_REPLAY_RUNS.map((run) => {
-              const silkItem = run.finalLedger.find((l) => l.id === 'silk_quota');
-              const alertItem = run.finalLedger.find((l) => l.id === 'court_alert');
-              const alertColor =
-                alertItem && alertItem.value >= 80
-                  ? '#FF9A8B'
-                  : alertItem && alertItem.value >= 45
-                    ? '#F3D28B'
-                    : '#8EE0D8';
-              return (
-                <button
-                  key={run.id}
-                  type="button"
-                  onClick={() => onOpenReplayGallery?.({ tab: 'runs', runId: run.id })}
-                  data-testid={`featured-run-card-${run.id}`}
-                  style={{
-                    textAlign: 'left',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    background: 'rgba(10, 14, 22, 0.72)',
-                    border: `1px solid ${run.accentColor}52`,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 5,
-                    transition: 'border-color 0.16s ease, background 0.16s ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                      <span
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: '50%',
-                          background: run.accentColor,
-                          flexShrink: 0,
-                        }}
-                      />
-                      <strong className="serif" style={{ fontSize: 14, color: '#FAF3E3' }}>
-                        {run.roleName}
-                      </strong>
-                      <span
-                        className="pill mono"
-                        style={{
-                          fontSize: 10,
-                          padding: '1px 6px',
-                          borderColor: `${run.accentColor}66`,
-                          background: `${run.accentColor}1E`,
-                          color: '#FAF3E3',
-                        }}
-                      >
-                        {run.endingRank}级
-                      </span>
-                    </div>
-                    <span
-                      className="mono"
-                      style={{
-                        fontSize: 11.2,
-                        fontWeight: 700,
-                        color: alertColor,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {silkItem ? `${silkItem.value}/50` : '50/50'} · 警觉{alertItem ? alertItem.value : 0}°
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 11.8, fontWeight: 600, color: '#E8BE76' }}>
-                    《{run.endingTitle}》
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: '#9AA7BB',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {run.shortTagline}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* 3 Instant-Gratification Action Buttons */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-              paddingTop: 2,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                data-testid="open-replay-contrast-btn"
-                onClick={() => onOpenReplayGallery?.({ tab: 'contrast' })}
-                style={{
-                  padding: '6px 12px',
-                  fontSize: 12,
-                  borderColor: 'rgba(212, 163, 89, 0.42)',
-                  background: 'rgba(212, 163, 89, 0.1)',
-                  color: '#F5E4BE',
-                }}
-              >
-                <SplitSquareHorizontal size={13} color="#E8BE76" />
-                看同堂两副面孔
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                data-testid="open-replay-novel-btn"
-                onClick={() => onOpenReplayGallery?.({ tab: 'novel' })}
-                style={{
-                  padding: '6px 12px',
-                  fontSize: 12,
-                  borderColor: 'rgba(75, 163, 155, 0.44)',
-                  background: 'rgba(75, 163, 155, 0.1)',
-                  color: '#A7ECE5',
-                }}
-              >
-                <BookOpen size={13} color="#4BA39B" />
-                试读 AI 成书小说
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              data-testid="quick-fork-act5-btn"
-              disabled={!onForkReplayCheckpoint || forkingAct5}
-              onClick={() => void handleQuickForkAct5()}
-              style={{ padding: '7px 14px', fontSize: 12.2, fontWeight: 800 }}
-            >
-              {forkingAct5 ? <Loader2 size={13} className="story-spin" /> : <GitBranch size={13} />}
-              {forkingAct5 ? '正在切入第 5 幕…' : '从第 5 幕暗账风暴接管'}
-            </button>
-          </div>
-        </section>
 
         {/* Section 1: Hero Quick-Starter 6-Character Showcase */}
         {quickStarters.length > 0 && (

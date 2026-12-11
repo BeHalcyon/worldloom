@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
   BookOpen,
+  ChevronDown,
   Clock,
   Cpu,
   Eye,
@@ -15,6 +16,7 @@ import {
   Pause,
   Play,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Target,
   Trophy,
@@ -152,6 +154,27 @@ export const TopTelemetryBar: React.FC<Props> = ({
   const isHotSeatActive = hotSeatCount >= 2;
   const currentSeatNumber = Math.min(hotSeatCount, Math.max(1, (world.activeSeatIndex ?? 0) + 1));
 
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToolsMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toolsMenuOpen]);
+
   const handleFogButtonClick = () => {
     if (fogRevealed) {
       onOpenFogReveal?.();
@@ -160,7 +183,7 @@ export const TopTelemetryBar: React.FC<Props> = ({
     }
   };
 
-  // ---- STORY MODE: Minimal 52px Cinema Header (Spacious, Zero Horizontal Overflow @ 1440x900) ----
+  // ---- STORY MODE: Minimal 52px Cinema Header (Spacious 3-Control Right Dock) ----
   if (uiMode === 'story') {
     const isGodView = world.playerPersona
       ? world.playerPersona.mode === 'god'
@@ -171,6 +194,8 @@ export const TopTelemetryBar: React.FC<Props> = ({
       0,
       Math.min(100, Math.round((world.environment.tick / Math.max(1, world.environment.maxTicks)) * 100))
     );
+    const activeSpecialModesCount =
+      (fogActive || fogEnabled ? 1 : 0) + (isHotSeatActive ? 1 : 0);
 
     return (
       <header
@@ -179,10 +204,12 @@ export const TopTelemetryBar: React.FC<Props> = ({
         style={{
           height: 52,
           minHeight: 52,
-          padding: '0 12px',
-          gap: 9,
-          overflow: 'hidden',
-          background: 'rgba(12, 16, 24, 0.95)',
+          padding: '0 16px',
+          gap: 12,
+          overflow: 'visible',
+          position: 'relative',
+          zIndex: 40,
+          background: 'rgba(12, 16, 24, 0.96)',
         }}
       >
         {/* 1. Left: Back to Lobby + Story Title + Act Progress Pill */}
@@ -311,197 +338,295 @@ export const TopTelemetryBar: React.FC<Props> = ({
           <VitalGauge label="危机" value={world.environment.vitals.panic} color="#E07A5F" invertWarn spacious />
         </div>
 
-        {/* 4. Right: V4 Warroom Triggers + Archive + Review + Poster + Export + Director + Engine + Sound */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4.5, flexShrink: 0 }}>
-          {/* V4 #1 Fog of War Toggle / Rashomon Reveal Pill */}
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={handleFogButtonClick}
-            data-testid="topbar-fog-btn"
-            aria-pressed={fogEnabled && !fogRevealed}
-            title={
-              fogRevealed
-                ? '战争迷雾已揭开：点击打开幕后罗生门真相回放'
-                : fogActive || fogEnabled
-                  ? '迷雾模式已开启：遮蔽远地动态与NPC真实内心（再次点击关闭）'
-                  : '开启战争迷雾模式：隐藏远地角色与真实心声，终局可一键揭雾回放'
-            }
-            style={{
-              padding: '4px 7px',
-              fontSize: 10.8,
-              borderRadius: 99,
-              borderColor: fogRevealed
-                ? 'rgba(232, 190, 118, 0.62)'
-                : fogActive || fogEnabled
-                  ? 'rgba(167, 148, 252, 0.78)'
-                  : 'rgba(139, 127, 214, 0.3)',
-              background: fogRevealed
-                ? 'rgba(139, 127, 214, 0.22)'
-                : fogActive || fogEnabled
-                  ? 'rgba(139, 127, 214, 0.26)'
-                  : 'rgba(23, 30, 43, 0.8)',
-              color: fogRevealed ? '#F6E0A8' : fogActive || fogEnabled ? '#ECE6FF' : '#B8C1D6',
-              boxShadow: fogActive || fogEnabled ? '0 0 10px rgba(139, 127, 214, 0.3)' : undefined,
-              gap: 4,
-            }}
-          >
-            {fogRevealed ? (
-              <Eye size={11.5} color="#F2CE82" />
-            ) : fogActive || fogEnabled ? (
-              <EyeOff size={11.5} color="#C7B8FF" />
-            ) : (
-              <EyeOff size={11.5} color="#8E9AB4" />
-            )}
-            <span>{fogRevealed ? '揭雾' : fogActive || fogEnabled ? '迷雾开' : '迷雾'}</span>
-          </button>
-
-          {/* V4 #3 Monte Carlo Stress Test Button */}
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onOpenMonteCarlo}
-            data-testid="topbar-montecarlo-btn"
-            title="启动 20 路蒙特卡洛压力测试（Pre-Mortem）：预测崩盘率并钻入最惨世界线救火"
-            style={{
-              padding: '4px 7px',
-              fontSize: 10.8,
-              borderColor: 'rgba(232, 146, 79, 0.48)',
-              background: 'rgba(224, 122, 71, 0.12)',
-              color: '#FAD3A8',
-              gap: 3.5,
-            }}
-          >
-            <Zap size={11.5} color="#F2B463" />
-            <span>压测</span>
-          </button>
-
-          {/* V4 #5 Hot-Seat Multi-Human / Multi-POV Button */}
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={onOpenHotSeat}
-            data-testid="topbar-hotseat-btn"
-            title={
-              isHotSeatActive
-                ? `多人同屏混战进行中（当前席位 ${currentSeatNumber}/${hotSeatCount}）· 点击配置席位或查看换魂轨迹`
-                : '配置多人同屏混战（Hot-Seat × AI）或查看多视角换魂轨迹'
-            }
-            style={{
-              padding: '4px 7px',
-              fontSize: 10.8,
-              borderColor: isHotSeatActive
-                ? 'rgba(75, 163, 155, 0.7)'
-                : 'rgba(232, 223, 200, 0.22)',
-              background: isHotSeatActive ? 'rgba(75, 163, 155, 0.22)' : undefined,
-              color: isHotSeatActive ? '#9BECE4' : '#E7DEC9',
-              gap: 3.5,
-            }}
-          >
-            <Users size={11.5} color={isHotSeatActive ? '#7DE4D9' : '#D4A359'} />
-            <span className={isHotSeatActive ? 'mono' : undefined}>
-              {isHotSeatActive ? `席位 ${currentSeatNumber}/${hotSeatCount}` : '多人'}
-            </span>
-          </button>
-
-          <div
-            style={{
-              width: 1,
-              height: 16,
-              background: 'rgba(232, 223, 200, 0.14)',
-              flexShrink: 0,
-            }}
-          />
-
-          {onOpenSaveArchive && (
+        {/* 4. Right: Ultra-Clean 3-Control Navigation (Review + Tools Popover + Model + Sound) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
+          {/* Active Mode Quick Indicator Pills (only shown when Fog or Hot-Seat is actively running) */}
+          {(fogActive || fogEnabled || fogRevealed) && (
             <button
               type="button"
               className="btn btn-sm"
-              onClick={onOpenSaveArchive}
-              data-testid="topbar-archive-btn"
-              title="查看历史推演存档、切局或删除"
+              onClick={handleFogButtonClick}
+              data-testid="topbar-fog-active-pill"
+              title={fogRevealed ? '点击查看罗生门真相回放' : '迷雾模式进行中，点击关闭'}
               style={{
-                padding: '4px 7px',
+                padding: '4px 8px',
                 fontSize: 10.8,
-                borderColor: 'rgba(232, 223, 200, 0.22)',
-                color: '#EFE6D2',
+                borderRadius: 99,
+                borderColor: fogRevealed ? 'rgba(232, 190, 118, 0.62)' : 'rgba(167, 148, 252, 0.72)',
+                background: 'rgba(139, 127, 214, 0.22)',
+                color: fogRevealed ? '#F6E0A8' : '#ECE6FF',
                 gap: 4,
               }}
             >
-              <FolderOpen size={11.5} color="#E8BE76" />
-              存档
+              {fogRevealed ? <Eye size={11.5} color="#F2CE82" /> : <EyeOff size={11.5} color="#C7B8FF" />}
+              <span>{fogRevealed ? '揭雾回放' : '迷雾中'}</span>
             </button>
           )}
 
+          {isHotSeatActive && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onOpenHotSeat}
+              data-testid="topbar-hotseat-active-pill"
+              title="管理多人混战席位"
+              style={{
+                padding: '4px 8px',
+                fontSize: 10.8,
+                borderRadius: 99,
+                borderColor: 'rgba(75, 163, 155, 0.7)',
+                background: 'rgba(75, 163, 155, 0.2)',
+                color: '#9BECE4',
+                gap: 4,
+              }}
+            >
+              <Users size={11.5} color="#7DE4D9" />
+              <span className="mono">
+                席位 {currentSeatNumber}/{hotSeatCount}
+              </span>
+            </button>
+          )}
+
+          {/* Control 1: Review / Ending */}
           <button
             type="button"
             className={`btn btn-sm ${hasEnding ? 'btn-primary' : ''}`}
             onClick={onOpenEndingCodex}
             data-testid="topbar-review-btn"
-            title="打开走势曲线、本局操盘复盘与多重结局图鉴"
+            title="走势曲线、本局复盘、电影海报与结局图鉴"
             style={{
-              padding: '4px 7px',
-              fontSize: 10.8,
+              padding: '5px 10px',
+              fontSize: 11.4,
               borderColor: hasEnding ? '#F2C96B' : 'rgba(212, 163, 89, 0.42)',
-              gap: 4,
+              gap: 5,
             }}
           >
-            <BarChart3 size={11.5} color={hasEnding ? '#100d08' : '#E8BE76'} />
-            复盘
+            <BarChart3 size={12} color={hasEnding ? '#100d08' : '#E8BE76'} />
+            <span>{hasEnding ? '终局复盘' : '复盘'}</span>
           </button>
 
-          <button
-            type="button"
-            className="btn btn-sm btn-teal"
-            onClick={onOpenPoster}
-            data-testid="topbar-poster-btn"
-            title="一键生成电影级分享海报"
-            style={{ padding: '4px 7px', fontSize: 10.8, gap: 4 }}
-          >
-            <Newspaper size={11.5} />
-            特刊
-          </button>
-
-          {onOpenExport && (
+          {/* Control 2: Progressive-Disclosure Tools Popover */}
+          <div ref={toolsMenuRef} style={{ position: 'relative' }}>
             <button
               type="button"
               className="btn btn-sm"
-              onClick={onOpenExport}
-              data-testid="topbar-export-btn"
-              title="一键导出推演记录为「小说章节」或「局势分析简报」Markdown"
+              onClick={() => setToolsMenuOpen((v) => !v)}
+              data-testid="topbar-tools-menu-btn"
+              aria-expanded={toolsMenuOpen}
+              title="更多玩法与导出工具（海报、导出小说、迷雾、压力测试、多人混战、存档、专业沙盘）"
               style={{
-                padding: '4px 7px',
-                fontSize: 10.8,
-                borderColor: 'rgba(139, 127, 214, 0.48)',
-                color: '#E0D9FF',
-                gap: 4,
+                padding: '5px 10px',
+                fontSize: 11.4,
+                borderColor: toolsMenuOpen ? 'rgba(232, 190, 118, 0.65)' : 'rgba(232, 223, 200, 0.24)',
+                background: toolsMenuOpen ? 'rgba(212, 163, 89, 0.14)' : 'rgba(20, 27, 40, 0.85)',
+                color: '#EFE6D2',
+                gap: 5,
               }}
             >
-              <FileText size={11.5} color="#B8A9FF" />
-              导出
+              <SlidersHorizontal size={12} color="#E8BE76" />
+              <span>工具箱</span>
+              {activeSpecialModesCount > 0 && (
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: 9.5,
+                    padding: '0 5px',
+                    borderRadius: 99,
+                    background: 'rgba(139, 127, 214, 0.35)',
+                    color: '#E5DCFF',
+                  }}
+                >
+                  {activeSpecialModesCount}
+                </span>
+              )}
+              <ChevronDown
+                size={12}
+                style={{
+                  transform: toolsMenuOpen ? 'rotate(180deg)' : 'none',
+                  transition: 'transform 0.16s ease',
+                  color: '#9BA6B8',
+                }}
+              />
             </button>
-          )}
 
-          {onToggleUiMode && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={onToggleUiMode}
-              data-testid="toggle-ui-mode-btn"
-              title="切换到完整导演台、关系图谱与世界线对照视图"
-              style={{
-                padding: '4px 7px',
-                fontSize: 10.8,
-                borderColor: 'rgba(232, 223, 200, 0.2)',
-                color: '#E5DCCB',
-                gap: 4,
-              }}
-            >
-              <Layers size={11.5} color="#D4A359" />
-              专业沙盘
-            </button>
-          )}
+            {toolsMenuOpen && (
+              <div
+                data-testid="topbar-tools-popover"
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 8px)',
+                  right: 0,
+                  width: 274,
+                  padding: 8,
+                  borderRadius: 12,
+                  background: 'rgba(14, 19, 30, 0.98)',
+                  border: '1px solid rgba(212, 163, 89, 0.38)',
+                  boxShadow: '0 20px 52px rgba(0, 0, 0, 0.68)',
+                  zIndex: 95,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                }}
+              >
+                <div style={{ fontSize: 10.2, fontWeight: 700, color: '#8F9BB0', padding: '3px 8px 2px', letterSpacing: '0.04em' }}>
+                  成果导出与档案
+                </div>
 
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  data-testid="topbar-poster-btn"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    onOpenPoster();
+                  }}
+                  style={{ justifyContent: 'space-between', padding: '7px 9px', fontSize: 12, color: '#FAF2E1' }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <Newspaper size={13.5} color="#4BA39B" />
+                    生成电影级分享海报
+                  </span>
+                  <span style={{ fontSize: 10, color: '#7D8B9F' }}>1080×1600</span>
+                </button>
+
+                {onOpenExport && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    data-testid="topbar-export-btn"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      onOpenExport();
+                    }}
+                    style={{ justifyContent: 'space-between', padding: '7px 9px', fontSize: 12, color: '#FAF2E1' }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <FileText size={13.5} color="#B8A9FF" />
+                      导出小说正文 / 局势简报
+                    </span>
+                    <span style={{ fontSize: 10, color: '#7D8B9F' }}>.md</span>
+                  </button>
+                )}
+
+                {onOpenSaveArchive && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    data-testid="topbar-archive-btn"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      onOpenSaveArchive();
+                    }}
+                    style={{ justifyContent: 'space-between', padding: '7px 9px', fontSize: 12, color: '#FAF2E1' }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <FolderOpen size={13.5} color="#E8BE76" />
+                      历史存档库
+                    </span>
+                    <span style={{ fontSize: 10, color: '#7D8B9F' }}>切局/删除</span>
+                  </button>
+                )}
+
+                <div style={{ height: 1, background: 'rgba(232, 223, 200, 0.1)', margin: '4px 4px' }} />
+
+                <div style={{ fontSize: 10.2, fontWeight: 700, color: '#8F9BB0', padding: '2px 8px', letterSpacing: '0.04em' }}>
+                  进阶玩法与推演实验室
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  data-testid="topbar-fog-btn"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    handleFogButtonClick();
+                  }}
+                  style={{ justifyContent: 'space-between', padding: '7px 9px', fontSize: 12, color: '#FAF2E1' }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    {fogRevealed ? <Eye size={13.5} color="#F2CE82" /> : <EyeOff size={13.5} color="#C7B8FF" />}
+                    {fogRevealed ? '罗生门幕后真相回放' : '战争迷雾模式（盲演）'}
+                  </span>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: 10,
+                      padding: '1px 6px',
+                      borderRadius: 99,
+                      background: fogActive || fogEnabled ? 'rgba(139, 127, 214, 0.28)' : 'rgba(255,255,255,0.06)',
+                      color: fogRevealed ? '#F6E0A8' : fogActive || fogEnabled ? '#DDD2FF' : '#8F9BB0',
+                    }}
+                  >
+                    {fogRevealed ? '已揭雾' : fogActive || fogEnabled ? '开启中' : '关闭'}
+                  </span>
+                </button>
+
+                {onOpenMonteCarlo && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    data-testid="topbar-montecarlo-btn"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      onOpenMonteCarlo();
+                    }}
+                    style={{ justifyContent: 'space-between', padding: '7px 9px', fontSize: 12, color: '#FAF2E1' }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <Zap size={13.5} color="#F2B463" />
+                      20 路蒙特卡洛压力测试
+                    </span>
+                    <span style={{ fontSize: 10, color: '#7D8B9F' }}>风险预演</span>
+                  </button>
+                )}
+
+                {onOpenHotSeat && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost"
+                    data-testid="topbar-hotseat-btn"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      onOpenHotSeat();
+                    }}
+                    style={{ justifyContent: 'space-between', padding: '7px 9px', fontSize: 12, color: '#FAF2E1' }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <Users size={13.5} color="#7DE4D9" />
+                      同屏多人混战 / 换魂轨迹
+                    </span>
+                    <span style={{ fontSize: 10, color: isHotSeatActive ? '#8EE6DC' : '#7D8B9F' }}>
+                      {isHotSeatActive ? `席位 ${currentSeatNumber}/${hotSeatCount}` : '2-4人'}
+                    </span>
+                  </button>
+                )}
+
+                {onToggleUiMode && (
+                  <>
+                    <div style={{ height: 1, background: 'rgba(232, 223, 200, 0.1)', margin: '4px 4px' }} />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      data-testid="toggle-ui-mode-btn"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        onToggleUiMode();
+                      }}
+                      style={{ justifyContent: 'space-between', padding: '7px 9px', fontSize: 12, color: '#E5DCCB' }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <Layers size={13.5} color="#D4A359" />
+                        切换到专业导演沙盘
+                      </span>
+                      <span style={{ fontSize: 10, color: '#7D8B9F' }}>图谱/分叉</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Control 3: Model / Engine Status */}
           <button
             type="button"
             className="btn btn-sm"
@@ -509,15 +634,15 @@ export const TopTelemetryBar: React.FC<Props> = ({
             data-testid="topbar-engine-btn"
             title={providerStatus?.effectiveEngine || '本地大模型自动探测与引擎设置'}
             style={{
-              padding: '4px 7px',
-              fontSize: 10.8,
+              padding: '5px 10px',
+              fontSize: 11.4,
               borderColor: 'rgba(75, 163, 155, 0.48)',
-              gap: 4,
+              gap: 5,
             }}
           >
             <span className="live-dot" style={{ background: '#4BA39B' }} />
-            {liveLocal || acpAuth ? <Sparkles size={11} color="#4BA39B" /> : <Cpu size={11} color="#4BA39B" />}
-            <span>{liveLocal ? '本地' : acpAuth ? 'ACP' : '引擎'}</span>
+            {liveLocal || acpAuth ? <Sparkles size={11.5} color="#4BA39B" /> : <Cpu size={11.5} color="#4BA39B" />}
+            <span>{liveLocal ? '本地模型' : acpAuth ? 'ACP' : '模型'}</span>
           </button>
 
           <button
@@ -527,7 +652,7 @@ export const TopTelemetryBar: React.FC<Props> = ({
             title="切换音效"
             style={{ padding: '4px 5px' }}
           >
-            {soundEnabled ? <Volume2 size={13.5} /> : <VolumeX size={13.5} />}
+            {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
           </button>
         </div>
       </header>
